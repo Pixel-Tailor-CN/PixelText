@@ -132,6 +132,10 @@ class SettingsViewModel(
         settingsRepository.setUnreadBadgeEnabled(enabled)
     }
 
+    fun setAutoHideBottomBarEnabled(enabled: Boolean) {
+        settingsRepository.setAutoHideBottomBarEnabled(enabled)
+    }
+
     fun setNavigationTransitionStyle(style: NavigationTransitionStyle) {
         settingsRepository.setNavigationTransitionStyle(style)
     }

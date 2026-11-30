@@ -85,6 +85,7 @@ fun HomeScreen(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route ?: CONVERSATIONS_ROUTE
     var areNavigationControlsVisible by remember { mutableStateOf(true) }
+    val isBottomBarVisible = !settings.autoHideBottomBarEnabled || areNavigationControlsVisible
     var isConversationFloatingActionButtonVisible by remember { mutableStateOf(false) }
     var showNewChatSheet by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
@@ -95,7 +96,7 @@ fun HomeScreen(
         onPauseOrDispose { }
     }
 
-    LaunchedEffect(currentRoute) {
+    LaunchedEffect(currentRoute, settings.autoHideBottomBarEnabled) {
         areNavigationControlsVisible = true
     }
 
@@ -108,7 +109,7 @@ fun HomeScreen(
         contentWindowInsets = WindowInsets(0),
         bottomBar = {
             AnimatedVisibility(
-                visible = areNavigationControlsVisible,
+                visible = isBottomBarVisible,
                 enter = slideInVertically(
                     animationSpec = tween(NAVIGATION_CONTROLS_ANIMATION_DURATION_MILLIS),
                     initialOffsetY = { it },

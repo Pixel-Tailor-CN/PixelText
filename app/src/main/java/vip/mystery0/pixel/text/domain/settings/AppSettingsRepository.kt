@@ -24,6 +24,7 @@ data class AppSettings(
     val verificationCodeRetentionDays: Int =
         AppSettingsKeys.DEFAULT_VERIFICATION_CODE_RETENTION_DAYS,
     val unreadBadgeEnabled: Boolean = AppSettingsKeys.DEFAULT_UNREAD_BADGE_ENABLED,
+    val autoHideBottomBarEnabled: Boolean = AppSettingsKeys.DEFAULT_AUTO_HIDE_BOTTOM_BAR_ENABLED,
     val navigationTransitionStyle: NavigationTransitionStyle =
         AppSettingsKeys.DEFAULT_NAVIGATION_TRANSITION_STYLE,
     val messageTimeDisplayFormat: MessageTimeDisplayFormat =
@@ -104,6 +105,7 @@ interface AppSettingsRepository {
     fun setVerificationCodeAutoDeleteEnabled(enabled: Boolean)
     fun setVerificationCodeRetentionDays(days: Int)
     fun setUnreadBadgeEnabled(enabled: Boolean)
+    fun setAutoHideBottomBarEnabled(enabled: Boolean)
     fun setNavigationTransitionStyle(style: NavigationTransitionStyle)
     fun setMessageTimeDisplayFormat(format: MessageTimeDisplayFormat)
     fun setRightSwipeAction(action: ConversationSwipeAction)
@@ -131,6 +133,7 @@ interface AppSettingsRepository {
     fun isVerificationCodeAutoDeleteEnabled(): Boolean
     fun getVerificationCodeRetentionDays(): Int
     fun isUnreadBadgeEnabled(): Boolean
+    fun isAutoHideBottomBarEnabled(): Boolean
     fun getNavigationTransitionStyle(): NavigationTransitionStyle
     fun getMessageTimeDisplayFormat(): MessageTimeDisplayFormat
     fun getRightSwipeAction(): ConversationSwipeAction
@@ -167,6 +170,7 @@ object AppSettingsKeys {
         "verification_code_auto_delete_enabled"
     const val KEY_VERIFICATION_CODE_RETENTION_DAYS = "verification_code_retention_days"
     const val KEY_UNREAD_BADGE_ENABLED = "unread_badge_enabled"
+    const val KEY_AUTO_HIDE_BOTTOM_BAR_ENABLED = "auto_hide_bottom_bar_enabled"
     const val KEY_NAVIGATION_TRANSITION_STYLE = "navigation_transition_style"
     const val KEY_MESSAGE_TIME_DISPLAY_FORMAT = "message_time_display_format"
     const val KEY_RIGHT_SWIPE_ACTION = "right_swipe_action"
@@ -204,6 +208,7 @@ object AppSettingsKeys {
     const val MIN_VERIFICATION_CODE_RETENTION_DAYS = 1
     const val MAX_VERIFICATION_CODE_RETENTION_DAYS = 365
     const val DEFAULT_UNREAD_BADGE_ENABLED = true
+    const val DEFAULT_AUTO_HIDE_BOTTOM_BAR_ENABLED = true
     val DEFAULT_NAVIGATION_TRANSITION_STYLE = NavigationTransitionStyle.DEFAULT
     val DEFAULT_MESSAGE_TIME_DISPLAY_FORMAT = MessageTimeDisplayFormat.HUMANIZED
     val DEFAULT_RIGHT_SWIPE_ACTION = ConversationSwipeAction.TOGGLE_READ

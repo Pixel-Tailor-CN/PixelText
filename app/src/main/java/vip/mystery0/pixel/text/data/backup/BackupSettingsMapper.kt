@@ -9,6 +9,7 @@ import vip.mystery0.pixel.text.data.repository.AppSettingsRepositoryImpl
 import vip.mystery0.pixel.text.domain.settings.AppSettingsKeys
 import vip.mystery0.pixel.text.domain.settings.ConversationSwipeAction
 import vip.mystery0.pixel.text.domain.settings.MessageTimeDisplayFormat
+import vip.mystery0.pixel.text.domain.settings.NavigationTransitionStyle
 import vip.mystery0.pixel.text.domain.settings.SpamAutoAction
 import vip.mystery0.pixel.text.domain.settings.SmsNotificationIcon
 import vip.mystery0.pixel.text.domain.settings.NotificationQuickActionConfig
@@ -85,6 +86,7 @@ class BackupSettingsMapper(
                 "verification_code_retention_days" -> backupRequire(entry.value.toInt() in 1..365)
                 "resource_auto_check_interval_hours" -> backupRequire(entry.value.toLong() >= 1)
                 "spam_auto_action" -> backupRequire(SpamAutoAction.entries.any { it.storageValue == entry.value })
+                "navigation_transition_style" -> backupRequire(NavigationTransitionStyle.entries.any { it.storageValue == entry.value })
                 "message_time_display_format" -> backupRequire(MessageTimeDisplayFormat.entries.any { it.storageValue == entry.value })
                 "right_swipe_action", "left_swipe_action" -> backupRequire(ConversationSwipeAction.entries.any { it.storageValue == entry.value })
                 "sms_notification_icon_id" -> backupRequire(SmsNotificationIcon.fromId(entry.value).storageId == entry.value)
@@ -172,8 +174,10 @@ class BackupSettingsMapper(
                 bool("show_verification_code_content_by_default", true)
                 bool("verification_code_auto_delete_enabled", false)
                 bool("unread_badge_enabled", true)
+                bool("auto_hide_bottom_bar_enabled", true)
                 bool("resource_auto_check_enabled", false)
                 add(PortablePreference("spam_auto_action", "string", "none"))
+                add(PortablePreference("navigation_transition_style", "string", AppSettingsKeys.DEFAULT_NAVIGATION_TRANSITION_STYLE.storageValue))
                 add(PortablePreference("verification_code_retention_days", "int", "7"))
                 add(PortablePreference("message_time_display_format", "string", "humanized"))
                 add(PortablePreference("right_swipe_action", "string", "toggle_read"))

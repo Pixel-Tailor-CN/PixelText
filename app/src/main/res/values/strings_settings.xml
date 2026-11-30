@@ -142,6 +142,7 @@
     <string name="settings_transition_none">None</string>
     <string name="settings_transition_none_desc">Switch screens immediately</string>
     <string name="settings_unread_badge_title">Bottom bar unread badge</string>
+    <string name="settings_auto_hide_bottom_bar_title">Hide bottom bar on scroll</string>
     <string name="settings_section_display_conversations">Conversations</string>
     <string name="settings_conversation_appearance_title">Conversation appearance</string>
     <string name="settings_conversation_appearance_summary">Bubbles, background, input bar, and SIM info</string>

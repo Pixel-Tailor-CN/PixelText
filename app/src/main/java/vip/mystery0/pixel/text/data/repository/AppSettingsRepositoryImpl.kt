@@ -119,6 +119,10 @@ class AppSettingsRepositoryImpl(context: Context) : AppSettingsRepository {
         updatePrefs { putBoolean(AppSettingsKeys.KEY_UNREAD_BADGE_ENABLED, enabled) }
     }
 
+    override fun setAutoHideBottomBarEnabled(enabled: Boolean) {
+        updatePrefs { putBoolean(AppSettingsKeys.KEY_AUTO_HIDE_BOTTOM_BAR_ENABLED, enabled) }
+    }
+
     override fun setNavigationTransitionStyle(style: NavigationTransitionStyle) {
         updatePrefs {
             putString(AppSettingsKeys.KEY_NAVIGATION_TRANSITION_STYLE, style.storageValue)
@@ -276,6 +280,12 @@ class AppSettingsRepositoryImpl(context: Context) : AppSettingsRepository {
             AppSettingsKeys.DEFAULT_UNREAD_BADGE_ENABLED,
         )
 
+    override fun isAutoHideBottomBarEnabled(): Boolean =
+        prefs.getBoolean(
+            AppSettingsKeys.KEY_AUTO_HIDE_BOTTOM_BAR_ENABLED,
+            AppSettingsKeys.DEFAULT_AUTO_HIDE_BOTTOM_BAR_ENABLED,
+        )
+
     override fun getNavigationTransitionStyle(): NavigationTransitionStyle =
         NavigationTransitionStyle.fromStorageValue(
             prefs.getString(
@@ -397,6 +407,7 @@ class AppSettingsRepositoryImpl(context: Context) : AppSettingsRepository {
             verificationCodeAutoDeleteEnabled = isVerificationCodeAutoDeleteEnabled(),
             verificationCodeRetentionDays = getVerificationCodeRetentionDays(),
             unreadBadgeEnabled = isUnreadBadgeEnabled(),
+            autoHideBottomBarEnabled = isAutoHideBottomBarEnabled(),
             navigationTransitionStyle = getNavigationTransitionStyle(),
             messageTimeDisplayFormat = getMessageTimeDisplayFormat(),
             rightSwipeAction = getRightSwipeAction(),

@@ -142,6 +142,7 @@
     <string name="settings_transition_none">无动画</string>
     <string name="settings_transition_none_desc">直接切换页面</string>
     <string name="settings_unread_badge_title">底部未读数量</string>
+    <string name="settings_auto_hide_bottom_bar_title">滚动时隐藏底部栏</string>
     <string name="settings_section_display_conversations">会话列表与详情</string>
     <string name="settings_conversation_appearance_title">会话详情显示</string>
     <string name="settings_conversation_appearance_summary">气泡、背景、输入区域与 SIM 信息</string>

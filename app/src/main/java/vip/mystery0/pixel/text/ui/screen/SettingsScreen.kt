@@ -83,6 +83,7 @@ import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.UploadFile
+import androidx.compose.material.icons.rounded.VerticalAlignBottom
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
@@ -420,6 +421,16 @@ fun SettingsScreen(
                         title = { Text(stringResource(R.string.settings_unread_badge_title)) },
                         icon = {
                             Icon(Icons.Rounded.Notifications, contentDescription = null)
+                        },
+                    )
+                },
+                SettingsEntry("auto_hide_bottom_bar") {
+                    SwitchPreference(
+                        value = settings.autoHideBottomBarEnabled,
+                        onValueChange = viewModel::setAutoHideBottomBarEnabled,
+                        title = { Text(stringResource(R.string.settings_auto_hide_bottom_bar_title)) },
+                        icon = {
+                            Icon(Icons.Rounded.VerticalAlignBottom, contentDescription = null)
                         },
                     )
                 },
