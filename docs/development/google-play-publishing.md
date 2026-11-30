@@ -2,7 +2,10 @@
 
 ## 触发与构建
 
-[内部测试发布工作流](../../.github/workflows/google-play-internal.yml)仅监听 `main` 主分支的 push，仅当本次推送最后一个提交的信息包含 `ci`（不区分大小写、按子串匹配）时运行。例如 `ci: 发布内部测试版本` 或 `fix: 修复卡片展示 [ci]`。
+[内部测试发布工作流](../../.github/workflows/google-play-internal.yml)支持两种触发方式：
+
+1. 监听 `main` 主分支的 push，仅当本次推送最后一个提交的信息包含 `ci`（不区分大小写、按子串匹配）时运行。例如 `ci: 发布内部测试版本` 或 `fix: 修复卡片展示 [ci]`。
+2. 通过 GitHub Actions 手动 `workflow_dispatch` 触发（默认不设置 `changesNotSentForReview`，必要时可勾选 `changes_not_sent_for_review`）。
 
 一次 push 包含多个提交时，仅检查最后一个提交；不会逐个提交构建。其他分支推送、删除分支、推送标签不会触发此流程。不带 `ci` 的推送会跳过此工作流的发布任务；独立的 PR Release 运行检测工作流不受影响。GitHub 自带的 `[skip ci]` 等跳过指令仍然生效。
 
@@ -66,7 +69,7 @@ Get-Content -Raw -LiteralPath 'C:\secure\pixeltext-publisher.json' | gh secret s
 
 当前上传步骤不自动跳过已上传版本：若上传已经成功，重复上传会明确失败。若只是凭据校验或构建阶段失败，修复配置后可以重跑；若包已经上传但提交渠道失败，应先在 Play Console 确认状态，必要时复用已上传的包完成发布，不盲目重新上传。
 
-上传步骤使用 `changesNotSentForReview: true`。内部测试轨道不需要审核，若省略该参数，Play 会以 `Changes cannot be sent for review automatically. Please set the query parameter changesNotSentForReview to true.` 拒绝提交，表现为“包已上传但发布失败”。使用该参数后编辑会直接提交到内部测试轨道，不自动送审；需要审核的变更在 Console 中手动送审。
+上传步骤默认不设置 `changesNotSentForReview`。当 Play Console 允许自动送审时，携带 `changesNotSentForReview: true` 会被 Play 以 `Changes are sent for review automatically. The query parameter changesNotSentForReview must not be set.` 拒绝；若因应用存在待处理的审核驳回等状态导致 Play 返回 `Changes cannot be sent for review automatically. Please set the query parameter changesNotSentForReview to true.`，可通过 `workflow_dispatch` 勾选 `changes_not_sent_for_review` 重试发布。
 
 `status: completed` 表示发布到内部测试，不会推广到生产。已有正式版本仍可能存在待处理编辑、审核或权限状态，须以实际 API 返回和 Console 状态为准。
 

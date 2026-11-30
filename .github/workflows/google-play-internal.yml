@@ -4,14 +4,23 @@ on:
   push:
     branches:
       - main
+  workflow_dispatch:
+    inputs:
+      changes_not_sent_for_review:
+        description: '设置 changesNotSentForReview=true（仅当 Play 拒绝自动送审时开启）'
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
 
 jobs:
   build-and-publish:
-    # 每次推送仅检查最后一个提交的信息，contains 不区分大小写。
-    if: github.event.deleted == false && contains(github.event.head_commit.message, 'ci')
+    # push 时仅检查最后一个提交的信息，contains 不区分大小写；支持手动 workflow_dispatch 触发。
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.deleted == false && contains(github.event.head_commit.message, 'ci'))
     runs-on: ubuntu-latest
     timeout-minutes: 45
     # 主分支发布任务共用队列，避免同时提交 Play 编辑事务。
@@ -183,6 +192,7 @@ jobs:
         run: chmod a+x ./gradlew && ./gradlew --no-daemon :app:bundleRelease
 
       - name: Publish to Google Play internal testing
+        if: ${{ inputs.changes_not_sent_for_review != true }}
         uses: r0adkll/upload-google-play@v1
         with:
           serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
@@ -190,7 +200,17 @@ jobs:
           releaseFiles: app/build/outputs/bundle/release/app-release.aab
           tracks: internal
           status: completed
-          # 内部测试无需审核；自动送审会被 Play 拒绝并导致提交渠道失败。
+          releaseName: ${{ steps.release-metadata.outputs.name }}
+
+      - name: Publish to Google Play internal testing (changesNotSentForReview)
+        if: ${{ inputs.changes_not_sent_for_review == true }}
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: vip.mystery0.pixel.text
+          releaseFiles: app/build/outputs/bundle/release/app-release.aab
+          tracks: internal
+          status: completed
           changesNotSentForReview: true
           releaseName: ${{ steps.release-metadata.outputs.name }}
 
