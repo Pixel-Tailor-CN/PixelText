@@ -9,7 +9,9 @@
 
 一次 push 包含多个提交时，仅检查最后一个提交；不会逐个提交构建。其他分支推送、删除分支、推送标签不会触发此流程。不带 `ci` 的推送会跳过此工作流的发布任务；独立的 PR Release 运行检测工作流不受影响。GitHub 自带的 `[skip ci]` 等跳过指令仍然生效。
 
-流程保留资源同步、完整 Git 历史和已有 Release 签名配置，执行 `:app:bundleRelease`，通过 `r0adkll/upload-google-play@v1` 将 AAB 发布到 `internal` 渠道，状态为 `completed`。此工作流不提取 APK，不创建 GitHub Release。原有 [标签 Release 工作流](../../.github/workflows/release.yml) 保持不变，推送 `v*` 标签仍会构建并创建 GitHub Release。
+流程保留资源同步、完整 Git 历史和已有 Release 签名配置，执行 `:app:bundleRelease`，通过 `r0adkll/upload-google-play@v1` 将 AAB 发布到 `internal` 渠道，状态为 `completed`。此工作流不提取 APK，不创建 GitHub Release。
+
+[标签 Release 工作流](../../.github/workflows/release.yml)监听 `v*` 标签推送：先构建签名 AAB、提取通用 APK 并创建 GitHub Release，再由独立的 `submit-to-google-play` 任务从该 Release 下载已签名 AAB 与更新日志，按 `zh-CN` / `en-US` 生成 `whatsnew` 目录（均校验不超过 500 字符），提交到 Google Play `production` 正式渠道并自动送审（`status: completed`、`changesNotSentForReview: 'false'`）。若提交 Play 阶段因临时问题失败，可直接重跑该任务，无需重新构建与重发 GitHub Release。
 
 Play Console 发布名称采用 `版本号 (versionCode) · CI 年月日时分秒`，例如 `1.3.1 (411) · CI 2026-11-07 14:07:30`。版本号读取 `gradle/libs.versions.toml`，versionCode 使用 Git 提交数，时间记录本次 CI 开始构建 AAB 前的北京时间（UTC+8）。此名称仅用于标识内部测试发布，不改变 AAB 内的版本信息。
 
@@ -31,7 +33,7 @@ Google 官方已不再要求将 Play 开发者账号关联到 Cloud 项目，参
 ### 2. Play Console 授权
 
 1. 打开 [Play Console](https://play.google.com/console/) → 用户和权限 → 邀请新用户，填入服务账号邮箱。
-2. 仅添加 Pixel Text（`vip.mystery0.pixel.text`）的应用权限，授予“查看应用信息（只读）”和“向测试轨道发布应用”。不需要授予生产发布、财务或管理员权限。
+2. 仅添加 Pixel Text（`vip.mystery0.pixel.text`）的应用权限，授予“查看应用信息（只读）”、“向测试轨道发布应用”和“向生产环境发布、排除设备以及使用 Play 应用签名”（用于 `release.yml` 自动发布正式版）。不需要授予财务或管理员权限。
 3. 在应用的内部测试页面配置测试人员及加入测试链接；发布工具不负责维护名单。
 4. 核对“应用完整性”中的上传证书与 CI keystore 一致；当前已有正式版本，无需重新创建应用或首次上传。
 
