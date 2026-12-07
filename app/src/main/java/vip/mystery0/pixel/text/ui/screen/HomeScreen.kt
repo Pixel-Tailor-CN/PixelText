@@ -75,6 +75,7 @@ fun HomeScreen(
     onNavigateToSpam: () -> Unit,
     onNavigateToSettings: () -> Unit,
     onNavigateToDeveloperSupport: () -> Unit,
+    onNavigateToDiagnosticReport: (source: String, exceptionType: String, exceptionSummary: String) -> Unit = { _, _, _ -> },
     allowEngagementPrompt: Boolean = true,
 ) {
     val conversationListViewModel: ConversationListViewModel = koinViewModel()
@@ -244,6 +245,7 @@ fun HomeScreen(
                     onNavigateToArchive = onNavigateToArchive,
                     onNavigateToSpam = onNavigateToSpam,
                     onNavigateToSettings = onNavigateToSettings,
+                    onNavigateToDiagnosticReport = onNavigateToDiagnosticReport,
                     onScrollDirectionChanged = { isScrollingDown ->
                         areNavigationControlsVisible = !isScrollingDown
                     },

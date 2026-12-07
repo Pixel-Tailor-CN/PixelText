@@ -150,7 +150,10 @@ val appModule = module {
     single { BundledResourceVersionProvider(androidContext()) }
     single { HubResourceStore(androidContext()) }
     single { SenderProfileStore(androidContext()) }
-    single { PixelTextHubClient("https://pixeltext.api.mystery0.vip") }
+    single { PixelTextHubClient(PixelTextHubClient.DEFAULT_BASE_URL) }
+    single<vip.mystery0.pixel.text.domain.repository.DiagnosticLogRepository> {
+        vip.mystery0.pixel.text.data.repository.DiagnosticLogRepositoryImpl(androidContext(), get())
+    }
     single { MessageParser(androidContext(), get()) }
     single { HubResourceRepository(get(), get(), get(), get(), get(), get(),
         activateBundle = { candidate, commit -> get<vip.mystery0.pixel.text.domain.spam.learning.PersonalLearningCoordinator>().activateBundle(candidate, commit) }) }
@@ -331,4 +334,5 @@ val appModule = module {
     viewModel { SampleReportDetailViewModel(get()) }
     viewModel { VerificationCodeViewModel(get(), get(), get(), get()) }
     viewModel { UnreadBadgeViewModel(androidContext(), get(), get()) }
+    viewModel { vip.mystery0.pixel.text.viewmodel.DiagnosticReportViewModel(get()) }
 }

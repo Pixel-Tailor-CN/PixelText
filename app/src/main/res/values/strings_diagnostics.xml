@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="diag_screen_title">Diagnostic Logs</string>
+    <string name="diag_settings_entry_title">Diagnostic logs &amp; feedback</string>
+    <string name="diag_settings_entry_summary">Collect redacted logs and get a feedback code</string>
+    <string name="diag_intro_title">Share diagnostic logs with the developer</string>
+    <string name="diag_intro_body">Only device/ROM info, initialization metadata, crash stack traces, and app logs are included. SMS content, phone numbers, contacts, and attachments are never collected and sensitive fields are automatically redacted before upload.</string>
+    <string name="diag_note_label">Issue description (optional)</string>
+    <string name="diag_note_placeholder">Describe what happened or steps to reproduce</string>
+    <string name="diag_upload_button">Pack &amp; Upload Logs</string>
+    <string name="diag_uploading">Packing and uploading…</string>
+    <string name="diag_result_title">Feedback Code</string>
+    <string name="diag_result_hint">Share this code with the developer so they can download and inspect your diagnostic bundle. The archive expires automatically after retention.</string>
+    <string name="diag_result_meta">Size %1$s · Redacted: %2$d</string>
+    <string name="diag_copy_code">Copy code</string>
+    <string name="diag_copied_toast">Feedback code copied: %1$s</string>
+    <string name="diag_history_heading">Recent uploads</string>
+    <string name="diag_history_empty">No diagnostic logs uploaded yet.</string>
+    <string name="diag_source_manual">Manual report</string>
+    <string name="diag_source_crash">Crash report</string>
+    <string name="diag_source_init_error">Init error</string>
+
+    <string name="diag_error_invalid_request">Log archive rejected by server. Please try again.</string>
+    <string name="diag_error_too_large">Diagnostic archive exceeds the upload size limit.</string>
+    <string name="diag_error_rate_limited">Too many uploads. Please retry after %1$d s.</string>
+    <string name="diag_error_unavailable">Diagnostic upload service is temporarily unavailable.</string>
+    <string name="diag_error_unknown">Upload failed. Please check your network and try again.</string>
+
+    <string name="crash_screen_title">App Error Report</string>
+    <string name="crash_banner_title">Pixel Text ran into an unexpected error</string>
+    <string name="crash_banner_body">You can upload redacted diagnostic logs to get a feedback code, or copy the stack trace below to report the issue.</string>
+    <string name="crash_env_heading">Device &amp; App</string>
+    <string name="crash_stack_heading">Stack Trace</string>
+    <string name="crash_copy_stack">Copy stack</string>
+    <string name="crash_stack_copied">Stack trace copied</string>
+    <string name="crash_restart_app">Restart app</string>
+    <string name="crash_close_app">Close app</string>
+    <string name="conv_init_upload_logs">Upload logs</string>
+    <string name="conv_init_error_detail">Stage: %1$s · %2$s</string>
+</resources>

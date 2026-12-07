@@ -4,14 +4,21 @@ import com.squareup.moshi.JsonClass
 import com.squareup.moshi.Moshi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
+import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.asRequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.ResponseBody
 import retrofit2.Response
 import retrofit2.Retrofit
 import retrofit2.converter.moshi.MoshiConverterFactory
 import retrofit2.http.Body
 import retrofit2.http.GET
+import retrofit2.http.Multipart
 import retrofit2.http.POST
+import retrofit2.http.Part
 import retrofit2.http.Streaming
 import retrofit2.http.Url
 import retrofit2.http.Query
@@ -61,6 +68,60 @@ class PixelTextHubClient(
             reportBody(service.getReport(SampleReportDetailQuery(identity.androidId,
                 identity.installationId, reportId)), ReportOperation.DETAIL).report.detail()
         }
+
+    suspend fun uploadDiagnosticLog(
+        zipFile: File,
+        metadata: DiagnosticLogMetadata,
+        totalRedactions: Int = 0,
+    ): DiagnosticLogSubmission = withContext(Dispatchers.IO) {
+        val textPlain = "text/plain; charset=utf-8".toMediaType()
+        fun field(value: String): RequestBody = value.toRequestBody(textPlain)
+        val filePart = MultipartBody.Part.createFormData(
+            name = "file",
+            filename = zipFile.name,
+            body = zipFile.asRequestBody("application/zip".toMediaType()),
+        )
+        val response = service.uploadDiagnosticLog(
+            file = filePart,
+            source = field(metadata.source.apiValue),
+            appVersion = field(metadata.appVersion),
+            appVersionCode = field(metadata.appVersionCode.toString()),
+            androidVersion = field(metadata.androidVersion),
+            sdkInt = field(metadata.sdkInt.toString()),
+            deviceManufacturer = field(metadata.deviceManufacturer),
+            deviceModel = field(metadata.deviceModel),
+            buildFingerprint = field(metadata.buildFingerprint),
+            romDisplay = field(metadata.romDisplay),
+            exceptionType = field(metadata.exceptionType),
+            exceptionSummary = field(metadata.exceptionSummary),
+            userNote = field(metadata.userNote),
+        )
+        if (response.isSuccessful) {
+            val body = response.body()
+                ?: throw DiagnosticLogException("INVALID_RESPONSE", AppStrings.get(R.string.diag_error_unknown))
+            return@withContext DiagnosticLogSubmission(
+                feedbackCode = body.feedbackCode,
+                expiresAt = body.expiresAt,
+                sizeBytes = body.sizeBytes,
+                sha256 = body.sha256,
+                totalRedactions = totalRedactions,
+            )
+        }
+        val errorCode = response.errorBody()?.use { body ->
+            runCatching { moshi.adapter(DiagnosticLogErrorDto::class.java).fromJson(body.string())?.code }.getOrNull()
+        }.orEmpty()
+        val retryAfter = if (response.code() == 429) {
+            (response.headers()["Retry-After"]?.toLongOrNull() ?: 60L).coerceIn(1, 86400)
+        } else null
+        val message = when (response.code()) {
+            400 -> AppStrings.get(R.string.diag_error_invalid_request)
+            413 -> AppStrings.get(R.string.diag_error_too_large)
+            429 -> AppStrings.get(R.string.diag_error_rate_limited, (retryAfter ?: 60L).toInt())
+            503 -> AppStrings.get(R.string.diag_error_unavailable)
+            else -> AppStrings.get(R.string.diag_error_unknown)
+        }
+        throw DiagnosticLogException(errorCode.ifBlank { "HTTP_${response.code()}" }, message, retryAfter)
+    }
 
     private enum class ReportOperation { SUBMIT, LIST, DETAIL }
 
@@ -212,7 +273,8 @@ class PixelTextHubClient(
         return if (url.endsWith('/')) url else "$url/"
     }
 
-    private companion object {
+    companion object {
+        const val DEFAULT_BASE_URL = "https://pixeltext.api.mystery0.vip"
         private val moshi = Moshi.Builder().build()
         private val okHttpClient = OkHttpClient.Builder()
             .connectTimeout(10, TimeUnit.SECONDS)
@@ -239,6 +301,24 @@ private interface PixelTextHubService {
 
     @POST("api/v2/sample-reports/detail")
     suspend fun getReport(@Body body: SampleReportDetailQuery): Response<SampleReportDetailDto>
+
+    @Multipart
+    @POST("api/v1/diagnostic-logs")
+    suspend fun uploadDiagnosticLog(
+        @Part file: MultipartBody.Part,
+        @Part("source") source: RequestBody,
+        @Part("appVersion") appVersion: RequestBody,
+        @Part("appVersionCode") appVersionCode: RequestBody,
+        @Part("androidVersion") androidVersion: RequestBody,
+        @Part("sdkInt") sdkInt: RequestBody,
+        @Part("deviceManufacturer") deviceManufacturer: RequestBody,
+        @Part("deviceModel") deviceModel: RequestBody,
+        @Part("buildFingerprint") buildFingerprint: RequestBody,
+        @Part("romDisplay") romDisplay: RequestBody,
+        @Part("exceptionType") exceptionType: RequestBody,
+        @Part("exceptionSummary") exceptionSummary: RequestBody,
+        @Part("userNote") userNote: RequestBody,
+    ): Response<DiagnosticLogUploadResponse>
 
     @Streaming
     @GET
@@ -338,3 +418,17 @@ internal data class SenderProfileManifestResponse(
 
 class SenderProfileDownloadException(val statusCode: Int) :
     IllegalStateException("sender profile download failed status=$statusCode")
+
+@JsonClass(generateAdapter = true)
+internal data class DiagnosticLogUploadResponse(
+    val feedbackCode: String,
+    val expiresAt: String,
+    val sizeBytes: Long,
+    val sha256: String,
+)
+
+@JsonClass(generateAdapter = true)
+internal data class DiagnosticLogErrorDto(
+    val error: String? = null,
+    val code: String? = null,
+)

@@ -59,6 +59,13 @@
             android:relinquishTaskIdentity="true"
             android:theme="@android:style/Theme.NoDisplay" />
 
+        <!-- 独立崩溃报告与诊断日志上传页，在 :crash 进程运行避免主进程崩溃后二次失败。 -->
+        <activity
+            android:name=".ui.activity.ErrorReportActivity"
+            android:exported="false"
+            android:process=":crash"
+            android:theme="@style/Theme.PixelText" />
+
         <!-- 覆盖升级后同步已保存的桌面选择，避免默认别名变化导致重复入口。 -->
         <receiver
             android:name=".receiver.AppIdentityUpgradeReceiver"

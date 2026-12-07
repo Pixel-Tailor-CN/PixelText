@@ -10,6 +10,8 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.provider.Telephony
 import androidx.core.content.ContextCompat
+import vip.mystery0.pixel.text.data.diagnostics.AppCrashHandler
+import vip.mystery0.pixel.text.data.diagnostics.DiagnosticLogStore
 import vip.mystery0.pixel.text.data.source.SmsAccessState
 import vip.mystery0.pixel.text.data.source.smsAccessState
 import vip.mystery0.pixel.text.data.source.recordSmsAccessTransition
@@ -45,6 +47,11 @@ class PixelTextApp : Application() {
         super.onCreate()
         val localized = AppLocaleManager.localizedContext(this)
         AppStrings.init(localized)
+        DiagnosticLogStore.init(this)
+        if (isCrashReportProcess()) {
+            return
+        }
+        AppCrashHandler.install(this)
         AppLocaleManager.setOnLegacyLanguageChangedListener(::createNotificationChannels)
         createNotificationChannels(localized)
         startKoin {
@@ -110,5 +117,10 @@ class PixelTextApp : Application() {
             // 只在访问权限真正恢复时补齐暂停期间的消息与删除；普通冷启动只做增量同步。
             getKoin().get<MessageMirrorScheduler>().schedule(forceReconcile = true, reason = "sms_access_restored")
         }
+    }
+
+    private fun isCrashReportProcess(): Boolean {
+        val processName = runCatching { getProcessName() }.getOrNull().orEmpty()
+        return processName.endsWith(":crash")
     }
 }

@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="diag_screen_title">诊断日志反馈</string>
+    <string name="diag_settings_entry_title">诊断日志与问题反馈</string>
+    <string name="diag_settings_entry_summary">自动脱敏打包运行日志，获取反馈编号</string>
+    <string name="diag_intro_title">向开发者提供诊断日志</string>
+    <string name="diag_intro_body">仅采集设备/系统信息、初始化与同步状态元数据、崩溃堆栈和应用运行日志，绝不包含短信正文、手机号、联系人或彩信附件，并在上传前自动脱敏。</string>
+    <string name="diag_note_label">问题描述（可选）</string>
+    <string name="diag_note_placeholder">简述遇到的问题、ROM 名称或复现步骤</string>
+    <string name="diag_upload_button">打包并上传日志</string>
+    <string name="diag_uploading">正在脱敏打包并上传…</string>
+    <string name="diag_result_title">反馈编号</string>
+    <string name="diag_result_hint">将此编号告知开发者即可下载对应日志包分析问题，服务端会在保留期满后自动清理。</string>
+    <string name="diag_result_meta">压缩包 %1$s · 自动脱敏 %2$d 处</string>
+    <string name="diag_copy_code">复制编号</string>
+    <string name="diag_copied_toast">已复制反馈编号：%1$s</string>
+    <string name="diag_history_heading">最近上报记录</string>
+    <string name="diag_history_empty">暂无上报记录。</string>
+    <string name="diag_source_manual">手动上报</string>
+    <string name="diag_source_crash">崩溃捕获</string>
+    <string name="diag_source_init_error">初始化异常</string>
+
+    <string name="diag_error_invalid_request">服务端未能校验日志压缩包，请稍后重试。</string>
+    <string name="diag_error_too_large">诊断日志压缩包超出服务端体积上限。</string>
+    <string name="diag_error_rate_limited">上传过于频繁，请在 %1$d 秒后重试。</string>
+    <string name="diag_error_unavailable">诊断日志服务暂不可用，请稍后再试。</string>
+    <string name="diag_error_unknown">上传失败，请检查网络后重试。</string>
+
+    <string name="crash_screen_title">应用异常报告</string>
+    <string name="crash_banner_title">Pixel Text 遇到了意外错误</string>
+    <string name="crash_banner_body">你可以点击下方一键上传自动脱敏后的诊断日志以获取反馈编号，或复制异常堆栈反馈给开发者。</string>
+    <string name="crash_env_heading">环境信息</string>
+    <string name="crash_stack_heading">异常堆栈</string>
+    <string name="crash_copy_stack">复制堆栈</string>
+    <string name="crash_stack_copied">已复制异常堆栈</string>
+    <string name="crash_restart_app">重启应用</string>
+    <string name="crash_close_app">关闭应用</string>
+    <string name="conv_init_upload_logs">上传日志</string>
+    <string name="conv_init_error_detail">失败阶段：%1$s · %2$s</string>
+</resources>

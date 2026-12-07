@@ -56,6 +56,7 @@ import vip.mystery0.pixel.text.ui.screen.SAMPLE_SUBMISSION_DRAFT_SENDER
 import vip.mystery0.pixel.text.ui.screen.SampleSubmissionScreen
 import vip.mystery0.pixel.text.ui.screen.SettingsScreen
 import vip.mystery0.pixel.text.ui.screen.DeveloperSupportScreen
+import vip.mystery0.pixel.text.ui.screen.DiagnosticReportScreen
 import vip.mystery0.pixel.text.ui.screen.OpenSourceScreen
 import vip.mystery0.pixel.text.ui.screen.SmsNotificationIconSettingsScreen
 import vip.mystery0.pixel.text.ui.screen.AppIdentitySettingsScreen
@@ -182,7 +183,12 @@ fun AppNavigation(
                     },
                     onNavigateToSettings = {
                         navController.navigate("settings")
-                    }
+                    },
+                    onNavigateToDiagnosticReport = { source, exceptionType, exceptionSummary ->
+                        navController.navigate(
+                            diagnosticReportRoute(source, exceptionType, exceptionSummary),
+                        )
+                    },
                 )
             }
             composable("archived_conversations") {
@@ -216,12 +222,41 @@ fun AppNavigation(
             composable("developer_support") {
                 DeveloperSupportScreen(onNavigateBack = { navController.popBackStack() })
             }
+            composable(
+                route = "diagnostic_report?source={source}&exceptionType={exceptionType}&exceptionSummary={exceptionSummary}",
+                arguments = listOf(
+                    navArgument("source") {
+                        type = NavType.StringType
+                        defaultValue = "manual"
+                    },
+                    navArgument("exceptionType") {
+                        type = NavType.StringType
+                        defaultValue = ""
+                    },
+                    navArgument("exceptionSummary") {
+                        type = NavType.StringType
+                        defaultValue = ""
+                    },
+                ),
+            ) { entry ->
+                DiagnosticReportScreen(
+                    onNavigateBack = { navController.popBackStack() },
+                    initialSource = vip.mystery0.pixel.text.domain.hub.DiagnosticLogSource.fromApiValue(
+                        entry.arguments?.getString("source"),
+                    ),
+                    initialExceptionType = entry.arguments?.getString("exceptionType").orEmpty(),
+                    initialExceptionSummary = entry.arguments?.getString("exceptionSummary").orEmpty(),
+                )
+            }
             composable("settings") {
                 SettingsScreen(
                     onNavigateToPersonalLearning = { navController.navigate("personal_learning") },
                     onNavigateToBackup = { navController.navigate("backup_restore") },
                     onNavigateToOpenSource = { navController.navigate("open_source") },
                     onNavigateToDeveloperSupport = { navController.navigate("developer_support") },
+                    onNavigateToDiagnosticReport = {
+                        navController.navigate(diagnosticReportRoute("manual", "", ""))
+                    },
                     onNavigateBack = { navController.popBackStack() },
                     onNavigateToSampleReports = {
                         navController.navigate("sample_reports")
@@ -502,5 +537,14 @@ private fun conversationDetailRoute(
     val messageParameter = messageId?.let { "&messageId=$it" }.orEmpty()
     return "$baseRoute?contentFilter=${contentFilter.name}$messageParameter"
 }
+
+private fun diagnosticReportRoute(
+    source: String,
+    exceptionType: String,
+    exceptionSummary: String,
+): String =
+    "diagnostic_report?source=${Uri.encode(source)}" +
+        "&exceptionType=${Uri.encode(exceptionType)}" +
+        "&exceptionSummary=${Uri.encode(exceptionSummary)}"
 
 private const val SPAM_THRESHOLD = 0.7f

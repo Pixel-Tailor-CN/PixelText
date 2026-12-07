@@ -62,6 +62,7 @@ import vip.mystery0.pixel.text.util.AppLocaleManager
 import vip.mystery0.pixel.text.util.openAppReview
 import vip.mystery0.pixel.text.viewmodel.EngagementPromptViewModel
 import androidx.compose.material.icons.rounded.FilterAlt
+import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -184,6 +185,7 @@ fun SettingsScreen(
     onNavigateToBackup: () -> Unit = {},
     onNavigateToOpenSource: () -> Unit = {},
     onNavigateToDeveloperSupport: () -> Unit = {},
+    onNavigateToDiagnosticReport: () -> Unit = {},
     onNavigateToSenderWhitelist: () -> Unit = {},
     onNavigateToConversationDetailCustomization: () -> Unit = {},
     resourceUpdateCheckRequestId: Long? = null,
@@ -886,6 +888,14 @@ fun SettingsScreen(
                         title = { Text(stringResource(R.string.settings_open_source_title)) },
                         icon = { Icon(Icons.Rounded.Code, contentDescription = null) },
                         onClick = onNavigateToOpenSource,
+                    )
+                },
+                SettingsEntry("diagnostic_logs") {
+                    Preference(
+                        title = { Text(stringResource(R.string.diag_settings_entry_title)) },
+                        summary = { Text(stringResource(R.string.diag_settings_entry_summary)) },
+                        icon = { Icon(Icons.Rounded.BugReport, contentDescription = null) },
+                        onClick = onNavigateToDiagnosticReport,
                     )
                 },
             )))

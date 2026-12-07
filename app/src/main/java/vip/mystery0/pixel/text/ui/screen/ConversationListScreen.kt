@@ -163,6 +163,7 @@ fun ConversationListScreen(
     onNavigateToSpam: () -> Unit,
     onNavigateToSettings: () -> Unit,
     onNavigateToDeveloperSupport: () -> Unit = {},
+    onNavigateToDiagnosticReport: (source: String, exceptionType: String, exceptionSummary: String) -> Unit = { _, _, _ -> },
     allowEngagementPrompt: Boolean = true,
     engagementPromptViewModel: EngagementPromptViewModel = koinViewModel(),
     onScrollDirectionChanged: (isScrollingDown: Boolean) -> Unit = {},
@@ -712,15 +713,27 @@ fun ConversationListScreen(
                 when {
                     initialization.isNewerVersion -> Text(stringResource(R.string.conv_init_newer_version_desc))
                     permission -> Text(stringResource(R.string.conv_init_permission_desc))
-                    failed -> Text(
-                        stringResource(
-                            when (initialization.errorCategory) {
-                                "io_error", "IOException" -> R.string.conv_init_error_io
-                                "spam_projection_not_ready", "stale_spam_prediction" -> R.string.conv_init_error_spam_not_ready
-                                else -> R.string.conv_init_error_generic
-                            }
+                    failed -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            stringResource(
+                                when (initialization.errorCategory) {
+                                    "io_error", "IOException" -> R.string.conv_init_error_io
+                                    "spam_projection_not_ready", "stale_spam_prediction" -> R.string.conv_init_error_spam_not_ready
+                                    else -> R.string.conv_init_error_generic
+                                }
+                            )
                         )
-                    )
+                        val errorCode = initialization.errorCategory?.takeIf { it.isNotBlank() } ?: "unknown"
+                        Text(
+                            text = stringResource(
+                                R.string.conv_init_error_detail,
+                                initialization.nextPhase.name,
+                                errorCode,
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     else -> DataInitializationProgressContent(
                         phase = initialization.nextPhase,
                         progress = initializationProgress,
@@ -728,7 +741,22 @@ fun ConversationListScreen(
                 }
             },
             dismissButton = {
-                if (failed) TextButton(onClick = onNavigateToSettings) { Text(stringResource(R.string.conv_action_settings)) }
+                if (failed) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TextButton(onClick = {
+                            onNavigateToDiagnosticReport(
+                                "init_error",
+                                initialization.errorCategory.orEmpty(),
+                                "phase=${initialization.nextPhase.name} category=${initialization.errorCategory.orEmpty()}",
+                            )
+                        }) {
+                            Text(stringResource(R.string.conv_init_upload_logs))
+                        }
+                        TextButton(onClick = onNavigateToSettings) {
+                            Text(stringResource(R.string.conv_action_settings))
+                        }
+                    }
+                }
             },
             confirmButton = {
                 if (!initialization.isNewerVersion && (failed || permission)) {

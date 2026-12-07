@@ -7,6 +7,7 @@ import androidx.work.WorkerParameters
 import kotlinx.coroutines.CancellationException
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
+import vip.mystery0.pixel.text.data.diagnostics.DiagnosticLogStore
 import vip.mystery0.pixel.text.data.repository.initialization.DataInitializationCoordinator
 import vip.mystery0.pixel.text.data.repository.initialization.DataInitializationRepository
 import vip.mystery0.pixel.text.data.repository.initialization.InitializationSpamPendingException
@@ -73,22 +74,26 @@ class DataInitializationWorker(context: Context, parameters: WorkerParameters) :
             Result.failure()
         } catch (error: Exception) {
             val category = if (error is java.io.IOException) "io_error" else error.javaClass.simpleName
-            failure(category, InitializationStatus.FAILED)
+            failure(category, InitializationStatus.FAILED, error)
             Result.retry()
         } finally {
             repository.pauseProgress()
         }
     }
 
-    private suspend fun failure(category: String, status: InitializationStatus) {
+    private suspend fun failure(category: String, status: InitializationStatus, error: Throwable? = null) {
         val state = repository.read()
         if (!state.isCurrent && !state.isNewerVersion) {
             repository.save(state.epoch, state.copy(status = status, errorCategory = category))
         }
-        Log.w(
-            "DataInitialization",
-            "initialization incomplete phase=${state.nextPhase} category=$category attempt=$runAttemptCount"
-        )
+        val summary = "initialization incomplete phase=${state.nextPhase} category=$category attempt=$runAttemptCount"
+        if (error != null) {
+            Log.w("DataInitialization", summary, error)
+            DiagnosticLogStore.recordError("DataInitialization", summary, error)
+        } else {
+            Log.w("DataInitialization", summary)
+            DiagnosticLogStore.recordWarn("DataInitialization", summary)
+        }
     }
 
     private companion object {
