@@ -6,4 +6,5 @@
     <color name="ic_launcher_identity_zero_background">#D7EDE4</color>
     <color name="ic_launcher_identity_messages_background">#FFFFFF</color>
     <color name="ic_launcher_identity_message_new_background">#FFFFFF</color>
+    <color name="ic_launcher_identity_classic_sms_background">#FFFFFF</color>
 </resources>

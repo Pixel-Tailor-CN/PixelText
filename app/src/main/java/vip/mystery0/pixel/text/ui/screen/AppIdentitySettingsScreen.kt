@@ -293,6 +293,7 @@ private fun AppIdentityIcon(style: AppIconStyle, modifier: Modifier = Modifier) 
         AppIconStyle.MESSAGES -> R.mipmap.ic_launcher_identity_messages
         AppIconStyle.MESSAGE_NEW -> R.mipmap.ic_launcher_identity_message_new
         AppIconStyle.CLASSIC -> R.mipmap.ic_launcher
+        AppIconStyle.CLASSIC_SMS -> R.mipmap.ic_launcher_identity_classic_sms
     }
     // 使用平台的自适应图标蒙版，避免 Compose 直接读取 adaptive-icon XML。
     val bitmap = remember(context, resourceId) {

@@ -193,6 +193,7 @@
     <string name="domain_app_icon_style_messages">信息</string>
     <string name="domain_app_icon_style_message_new">信息（新）</string>
     <string name="domain_app_icon_style_classic">经典</string>
+    <string name="domain_app_icon_style_classic_sms">经典短信</string>
 
     <string name="domain_sms_notification_icon_double_bubble">双气泡</string>
     <string name="domain_sms_notification_icon_single_bubble">单气泡</string>

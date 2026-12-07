@@ -23,7 +23,8 @@ enum class AppIconStyle(val storageValue: String, @param:StringRes val labelRes:
     ZERO("zero", R.string.domain_app_icon_style_zero),
     MESSAGES("messages", R.string.domain_app_icon_style_messages),
     MESSAGE_NEW("message_new", R.string.domain_app_icon_style_message_new),
-    CLASSIC("classic", R.string.domain_app_icon_style_classic);
+    CLASSIC("classic", R.string.domain_app_icon_style_classic),
+    CLASSIC_SMS("classic_sms", R.string.domain_app_icon_style_classic_sms);
 
     val label: String get() = AppStrings.get(labelRes)
 }

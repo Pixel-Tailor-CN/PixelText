@@ -1,0 +1,182 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="72"
+    android:viewportHeight="72">
+    <group
+        android:pivotX="36"
+        android:pivotY="36"
+        android:scaleX="0.52"
+        android:scaleY="0.52"
+        android:translateY="-1.5">
+        <path
+            android:name="softShadow"
+            android:fillColor="#18000000"
+            android:pathData="M12.2,12 H60.5 Q67.8,12 68.4,19 V49.8 Q68.2,57.8 61,57.8 H36.7 L20.6,70 L20.5,57.9 H11.7 Q4.25,57.9 3.65,50.6 V19 Q3.65,12 12.2,12 Z" />
+        <path
+            android:name="shadow"
+            android:fillColor="#32000000"
+            android:pathData="M12.3,11.2 H60.4 Q66.8,11.2 67.3,17.9 V49.4 Q67.3,55.65 61.1,55.65 H36.3 L21.15,68.3 V55.65 H11.65 Q5.45,55.65 5.1,49.4 V17.9 Q5.45,11.2 12.3,11.2 Z" />
+        <path
+            android:name="bubbleRim"
+            android:pathData="M12.3,10.05 H59.7 C63.1,10.05 65.8,12.75 65.8,16.1 V48.45 C65.8,51.65 63.6,53.65 60.4,53.65 H36.15 L21.5,67.2 V53.65 H11.65 C8.5,53.65 6.2,51.55 6.2,48.45 V16.1 C6.2,12.75 8.9,10.05 12.3,10.05 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:endX="0"
+                    android:endY="67.2"
+                    android:startX="0"
+                    android:startY="10.05"
+                    android:type="linear">
+                    <item
+                        android:color="#BDD783"
+                        android:offset="0" />
+                    <item
+                        android:color="#A2D836"
+                        android:offset="0.028" />
+                    <item
+                        android:color="#99CC33"
+                        android:offset="0.13" />
+                    <item
+                        android:color="#719531"
+                        android:offset="0.68" />
+                    <item
+                        android:color="#628220"
+                        android:offset="0.755" />
+                    <item
+                        android:color="#789F29"
+                        android:offset="0.8" />
+                    <item
+                        android:color="#54741E"
+                        android:offset="1" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path
+            android:name="bubble"
+            android:pathData="M12.45,11.4 H59.55 C62.45,11.4 64.55,13.6 64.55,16.45 V48.12 C64.55,50.97 62.64,52.64 59.68,52.64 H35.76 L22.45,65.48 V52.64 H12.13 C9.32,52.64 7.45,50.95 7.45,48.12 V16.45 C7.45,13.6 9.55,11.4 12.45,11.4 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:endX="0"
+                    android:endY="65.35"
+                    android:startX="0"
+                    android:startY="11.3"
+                    android:type="linear">
+                    <item
+                        android:color="#A2D836"
+                        android:offset="0" />
+                    <item
+                        android:color="#96CA30"
+                        android:offset="0.029" />
+                    <item
+                        android:color="#95C633"
+                        android:offset="0.18" />
+                    <item
+                        android:color="#719625"
+                        android:offset="0.76" />
+                    <item
+                        android:color="#628328"
+                        android:offset="1" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path
+            android:name="eyesRim"
+            android:pathData="M23.70,26.9 a4.05,4.05 0,1 0 8.1,0 a4.05,4.05 0,1 0 -8.1,0 Z M38.70,26.9 a4.05,4.05 0,1 0 8.1,0 a4.05,4.05 0,1 0 -8.1,0 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:endX="0"
+                    android:endY="31.3"
+                    android:startX="0"
+                    android:startY="22.6"
+                    android:type="linear">
+                    <item
+                        android:color="#759C2D"
+                        android:offset="0" />
+                    <item
+                        android:color="#83AA34"
+                        android:offset="0.43" />
+                    <item
+                        android:color="#B3D471"
+                        android:offset="1" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path
+            android:name="eyes"
+            android:pathData="M24.80,26.9 a2.95,2.95 0,1 0 5.9,0 a2.95,2.95 0,1 0 -5.9,0 Z M39.80,26.9 a2.95,2.95 0,1 0 5.9,0 a2.95,2.95 0,1 0 -5.9,0 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:endX="0"
+                    android:endY="41.4"
+                    android:startX="0"
+                    android:startY="24.6"
+                    android:type="linear">
+                    <item
+                        android:color="#FFFFFF"
+                        android:offset="0" />
+                    <item
+                        android:color="#F7F7F4"
+                        android:offset="0.45" />
+                    <item
+                        android:color="#F4F3F5"
+                        android:offset="0.76" />
+                    <item
+                        android:color="#DDDCE3"
+                        android:offset="1" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path
+            android:name="smileRim"
+            android:pathData="M20,31.25 C26.75,37.5 43.45,38.05 51.1,31.25 L51.1,36.2 C44.1,44.05 28.1,44.95 20,36.48 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:endX="0"
+                    android:endY="42.4"
+                    android:startX="0"
+                    android:startY="31.1"
+                    android:type="linear">
+                    <item
+                        android:color="#537817"
+                        android:offset="0" />
+                    <item
+                        android:color="#658E22"
+                        android:offset="0.36" />
+                    <item
+                        android:color="#A3C75C"
+                        android:offset="0.72" />
+                    <item
+                        android:color="#799E2E"
+                        android:offset="1" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path
+            android:name="smile"
+            android:pathData="M20.95,32.95 C27.35,38.62 43.44,39.12 50.1,32.97 L50.1,35.84 C43.35,43.18 28.32,43.84 20.95,36.07 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:endX="0"
+                    android:endY="41.4"
+                    android:startX="0"
+                    android:startY="24.6"
+                    android:type="linear">
+                    <item
+                        android:color="#FFFFFF"
+                        android:offset="0" />
+                    <item
+                        android:color="#F7F7F4"
+                        android:offset="0.45" />
+                    <item
+                        android:color="#F4F3F5"
+                        android:offset="0.76" />
+                    <item
+                        android:color="#DDDCE3"
+                        android:offset="1" />
+                </gradient>
+            </aapt:attr>
+        </path>
+    </group>
+</vector>

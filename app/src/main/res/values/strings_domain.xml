@@ -193,6 +193,7 @@
     <string name="domain_app_icon_style_messages">Messages</string>
     <string name="domain_app_icon_style_message_new">Messages (New)</string>
     <string name="domain_app_icon_style_classic">Classic</string>
+    <string name="domain_app_icon_style_classic_sms">Classic SMS</string>
 
     <string name="domain_sms_notification_icon_double_bubble">Double Bubble</string>
     <string name="domain_sms_notification_icon_single_bubble">Single Bubble</string>
