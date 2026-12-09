@@ -21,20 +21,25 @@ fun AppEmptyState(
     text: String,
     modifier: Modifier = Modifier,
     @DrawableRes imageRes: Int = R.drawable.illustration_conversation_empty,
+    compact: Boolean = false,
 ) {
     BoxWithConstraints(
-        modifier = modifier.fillMaxWidth().padding(24.dp),
+        modifier = modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = if (compact) 8.dp else 24.dp),
         contentAlignment = Alignment.Center,
     ) {
-        val compact = constraints.hasBoundedHeight && maxHeight < 280.dp
-        val imageWidth = if (compact) (maxHeight * 0.65f).coerceAtMost(160.dp) else 240.dp
+        val shortViewport = constraints.hasBoundedHeight && maxHeight < 280.dp
+        val imageWidth = when {
+            shortViewport -> (maxHeight * 0.65f).coerceAtMost(160.dp)
+            compact -> 144.dp
+            else -> 240.dp
+        }
         val scrollModifier = if (constraints.hasBoundedHeight) {
             Modifier.verticalScroll(rememberScrollState())
         } else Modifier
         Column(
             modifier = Modifier.widthIn(max = 360.dp).then(scrollModifier),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 20.dp),
+            verticalArrangement = Arrangement.spacedBy(if (shortViewport || compact) 8.dp else 20.dp),
         ) {
             Image(
                 painter = painterResource(imageRes),

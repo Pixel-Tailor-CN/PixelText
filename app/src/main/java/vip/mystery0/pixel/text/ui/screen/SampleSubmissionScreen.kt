@@ -6,10 +6,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Edit
@@ -168,6 +170,7 @@ fun SampleSubmissionScreen(
                     Surface(
                         shape = RoundedCornerShape(16.dp),
                         color = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(
@@ -225,7 +228,9 @@ fun SampleSubmissionScreen(
                             label = { Text(stringResource(R.string.conv_sample_body_label)) },
                             minLines = 4,
                             isError = visibleContentError != null,
-                            supportingText = visibleContentError?.let { { Text(it) } },
+                            supportingText = {
+                                Text(visibleContentError ?: stringResource(R.string.conv_sample_body_privacy_hint))
+                            },
                         )
                         TextButton(
                             onClick = {
@@ -469,7 +474,7 @@ fun SampleSubmissionScreen(
                             TextButton(
                                 onClick = requestExit,
                                 modifier = Modifier.fillMaxWidth(),
-                            ) { Text(stringResource(R.string.conv_sample_keep_and_back)) }
+                            ) { Text(stringResource(R.string.conv_cd_back)) }
                         }
                     }
                 }
@@ -481,7 +486,7 @@ fun SampleSubmissionScreen(
         AlertDialog(
             onDismissRequest = onNavigateBack,
             title = { Text(stringResource(R.string.conv_sample_draft_choice_title)) },
-            text = { Text(stringResource(R.string.conv_sample_draft_choice_desc)) },
+            text = { Text(stringResource(R.string.conv_sample_draft_choice_desc), Modifier.verticalScroll(rememberScrollState())) },
             confirmButton = {
                 TextButton(onClick = {
                     confirmStep = false
@@ -509,7 +514,8 @@ fun SampleSubmissionScreen(
                     stringResource(
                         if (state.hasRetainedDraft) R.string.conv_sample_keep_draft_desc_overwrite
                         else R.string.conv_sample_keep_draft_desc
-                    )
+                    ),
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
                 )
             },
             confirmButton = {
@@ -519,7 +525,7 @@ fun SampleSubmissionScreen(
                 }) { Text(stringResource(R.string.conv_sample_keep_and_back)) }
             },
             dismissButton = {
-                Row {
+                FlowRow {
                     TextButton(onClick = {
                         showLeaveDialog = false
                         viewModel.discardAndLeave(onNavigateBack)
@@ -630,7 +636,7 @@ private fun SubmissionStepHeader(confirmStep: Boolean) {
                     Icon(
                         imageVector = Icons.Rounded.Check,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
                         modifier = Modifier.size(16.dp),
                     )
                 } else {
@@ -725,22 +731,13 @@ private fun ColumnScope.DesensitizationAssistantSheet(
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(0.dp),
-                    ) {
-                        state.tokens.forEach { token ->
-                            TokenChip(
-                                token = token,
-                                selected = state.isTokenSelected(token),
-                                onClick = {
-                                    if (token.selectable) {
-                                        onSelectRange(token.start, token.end)
-                                    }
-                                },
-                            )
-                        }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    state.tokens.forEach { token ->
+                        TokenChip(
+                            token = token,
+                            selected = state.isTokenSelected(token),
+                            onClick = { onSelectRange(token.start, token.end) },
+                        )
                     }
                 }
             }

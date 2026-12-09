@@ -60,8 +60,9 @@ class PersonalLearningViewModel(
     private val mirrorDatabase: MessageMirrorDatabase,
 ) : ViewModel() {
     val settings = settingsRepository.settings
-    val samples = repository.observeSamples().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-    val learningState = combine(coordinator.state, settings) { state, _ ->
+    val samples: StateFlow<List<LearningSample>?> = repository.observeSamples()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    val learningState: StateFlow<LearningState?> = combine(coordinator.state, settings) { state, _ ->
         val activeForCurrentBundle = withContext(Dispatchers.IO) {
             try {
                 val bundle = resources.currentModelBundle()
@@ -80,7 +81,7 @@ class PersonalLearningViewModel(
     }.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5_000),
-        coordinator.state.value.copy(hasActiveParameters = false),
+        null,
     )
 
     private val mutableInteraction = MutableStateFlow(LearningInteraction())

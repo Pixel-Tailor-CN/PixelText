@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="spam_guide_ui_title">短信识别演示</string>
+    <string name="spam_guide_ui_synced">实时同步你的当前设置</string>
+    <string name="spam_guide_ui_editing">正在试用不同的设置</string>
+    <string name="spam_guide_ui_intro">选一条示例短信，看看手机为什么放行或拦截它。</string>
+    <string name="spam_guide_ui_scenarios">选择示例短信</string>
+    <string name="spam_guide_ui_controls">试调识别设置</string>
+    <string name="spam_guide_ui_controls_hint">在这里试调不会改动手机设置。</string>
+    <string name="spam_guide_ui_model">本地模型识别</string>
+    <string name="spam_guide_ui_learning">个人学习</string>
+    <string name="spam_guide_ui_correction">模拟曾纠正过同类短信</string>
+    <string name="spam_guide_ui_contribute">模拟纠正时顺手脱敏贡献</string>
+    <string name="spam_guide_ui_demo_only">仅用于演示</string>
+    <string name="spam_guide_ui_restore">还原为当前设置</string>
+    <string name="spam_guide_ui_apply">应用到我的设置</string>
+    <string name="spam_guide_ui_pipeline">识别过程</string>
+    <string name="spam_guide_ui_replay">重新播放</string>
+    <string name="spam_guide_ui_pending">等待演示</string>
+    <string name="spam_guide_ui_running">正在检查</string>
+    <string name="spam_guide_ui_expand">展开说明</string>
+    <string name="spam_guide_ui_collapse">收起说明</string>
+    <string name="spam_guide_ui_expanded">已展开</string>
+    <string name="spam_guide_ui_collapsed">已收起</string>
+    <string name="spam_guide_ui_enable_cta">在演示中试试个人学习</string>
+    <string name="spam_guide_ui_settings_cta">查看待应用的设置</string>
+    <string name="spam_guide_settings_applied">已应用到手机设置</string>
+    <string name="spam_guide_settings_enabled_both">设置已应用，个人学习和本地模型识别都已开启</string>
+    <string name="spam_guide_settings_apply_failed">部分设置可能未保存，请核对后重试</string>
+    <string name="spam_guide_ui_corrected_this_sms">模拟已纠正这条短信</string>
+    <string name="spam_guide_ui_auto_delete">你之前选了自动删除。应用「骚扰短信不提醒」后，新收到的骚扰短信也会按该设置自动删除。</string>
+    <string name="spam_guide_ui_learning_privacy">从几条分错的短信开始纠正，手机就能用这些例子微调离线模型，逐渐学会你的收信习惯。学习全在本机完成，原短信不会上传。</string>
+    <string name="spam_guide_ui_shared_benefit">你也可以贡献脱敏样本。经你核对并确认上传、通过审核后，样本才有机会帮其他人识别类似短信。</string>
+</resources>

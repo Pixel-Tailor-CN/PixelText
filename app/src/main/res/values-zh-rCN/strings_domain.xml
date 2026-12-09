@@ -63,12 +63,12 @@
     <!-- 样本上报与 Hub -->
     <string name="domain_sample_report_status_pending">等待审核</string>
     <string name="domain_sample_report_status_reviewing">自动审核中</string>
-    <string name="domain_sample_report_status_manual_review">人工复核</string>
+    <string name="domain_sample_report_status_manual_review">工作人员审核中</string>
     <string name="domain_sample_report_status_approved">已通过</string>
     <string name="domain_sample_report_status_rejected">未通过</string>
-    <string name="domain_sample_report_status_restricted">暂不可采纳</string>
+    <string name="domain_sample_report_status_restricted">暂时无法采用</string>
     <string name="domain_sample_report_status_removed">已移除</string>
-    <string name="domain_sample_report_status_unknown">状态待确认</string>
+    <string name="domain_sample_report_status_unknown">审核状态暂不可用</string>
 
     <string name="domain_sample_category_verification_code">验证码</string>
     <string name="domain_sample_category_bank_transaction">银行动账</string>
@@ -77,8 +77,8 @@
     <string name="domain_sample_category_ticket">票务出行</string>
     <string name="domain_sample_category_missed_call">来电提醒</string>
     <string name="domain_sample_category_data_usage">流量提醒</string>
-    <string name="domain_sample_category_spam">垃圾短信</string>
-    <string name="domain_sample_category_normal">普通短信</string>
+    <string name="domain_sample_category_spam">骚扰短信</string>
+    <string name="domain_sample_category_normal">正常短信</string>
 
     <string name="domain_sensitive_type_name">姓名</string>
     <string name="domain_sensitive_type_phone">手机号</string>
@@ -92,35 +92,35 @@
     <string name="domain_sensitive_type_time">时间</string>
     <string name="domain_sensitive_type_date_time">日期时间</string>
 
-    <string name="domain_sample_report_name_identity">安装身份</string>
-    <string name="domain_sample_report_name_draft">保留草稿</string>
-    <string name="domain_sample_report_name_pending">待确认请求</string>
-    <string name="domain_sample_report_name_local_data">本机上报数据</string>
-    <string name="domain_sample_report_error_clear_pending">无法清除本机待确认请求，请重试</string>
-    <string name="domain_sample_report_error_clear_draft">无法清除本机草稿，请重试</string>
-    <string name="domain_sample_report_error_read_local">无法读取本机上报数据，请检查存储后重试</string>
-    <string name="domain_sample_report_error_draft_too_large">本机草稿过大，请减少内容后再保留</string>
-    <string name="domain_sample_report_error_write_local">无法保存本机上报数据，请检查存储后重试</string>
-    <string name="domain_sample_report_error_corrupt">%1$s损坏，已保留文件。请检查存储或恢复本次安装的数据后重试；不会自动更换身份或请求</string>
+    <string name="domain_sample_report_name_identity">用于查询贡献记录的凭据</string>
+    <string name="domain_sample_report_name_draft">样本草稿</string>
+    <string name="domain_sample_report_name_pending">等待提交结果的样本</string>
+    <string name="domain_sample_report_name_local_data">这台手机上的样本数据</string>
+    <string name="domain_sample_report_error_clear_pending">没能清除上次提交在本机留下的记录，请重试</string>
+    <string name="domain_sample_report_error_clear_draft">没能删除这份样本草稿，请重试</string>
+    <string name="domain_sample_report_error_read_local">无法读取这台手机上的样本数据，请检查存储空间后重试</string>
+    <string name="domain_sample_report_error_draft_too_large">这份样本太大，请缩短正文后再保存</string>
+    <string name="domain_sample_report_error_write_local">无法把样本数据存到这台手机，请检查存储空间后重试</string>
+    <string name="domain_sample_report_error_corrupt">%1$s无法读取。原文件已保留，请检查手机存储后重试。</string>
 
-    <string name="domain_sample_submit_pending_exists">有一条提交尚未确认，请先恢复本次提交</string>
+    <string name="domain_sample_submit_pending_exists">上一条样本还没有提交结果，请先打开那次提交</string>
     <string name="domain_sample_submit_invalid_device_id">无法读取有效的设备标识，暂不能提交</string>
-    <string name="domain_sample_submit_no_pending">没有待确认的提交，请返回重新打开页面</string>
-    <string name="domain_sample_submit_incomplete_response">服务响应不完整，已保留本次提交</string>
+    <string name="domain_sample_submit_no_pending">没有需要重试的提交，请返回后重新打开</string>
+    <string name="domain_sample_submit_incomplete_response">还没收到完整的提交结果，本机已保留你确认的内容</string>
     <string name="domain_sample_submit_rate_limited">请求过于频繁，请稍后重试</string>
     <string name="domain_sample_validation_too_short">样本文本至少需要 6 个字符</string>
     <string name="domain_sample_validation_too_large">样本文本不能超过 64 KiB，请减少内容</string>
     <string name="domain_sample_validation_sender_too_long">发送方不能超过 256 个字符</string>
-    <string name="domain_sample_validation_invalid_category">请选择有效的样本类别</string>
+    <string name="domain_sample_validation_invalid_category">请选择这条短信的类别</string>
     <string name="domain_sample_validation_versions_too_long">资源版本信息过长，请更新资源后重试</string>
 
     <string name="domain_hub_report_incomplete_response">服务响应不完整，请稍后重试</string>
-    <string name="domain_hub_report_invalid_cursor">记录分页已失效，请下拉刷新后重试</string>
-    <string name="domain_hub_report_invalid_query">查询信息不符合要求，请刷新后重试</string>
-    <string name="domain_hub_report_invalid_submit">提交信息不符合要求，请检查后重试</string>
-    <string name="domain_hub_report_detail_not_found">无法查看这条上报记录</string>
-    <string name="domain_hub_report_service_unavailable">上报服务暂不可用，请稍后重试</string>
-    <string name="domain_hub_report_conflict">本次请求存在冲突，已保留原请求，请稍后重试或反馈问题</string>
+    <string name="domain_hub_report_invalid_cursor">列表已更新，请下拉刷新后继续查看</string>
+    <string name="domain_hub_report_invalid_query">无法读取贡献记录，请刷新后重试</string>
+    <string name="domain_hub_report_invalid_submit">这份样本未能提交，请检查填写的内容</string>
+    <string name="domain_hub_report_detail_not_found">找不到这条样本贡献记录</string>
+    <string name="domain_hub_report_service_unavailable">样本贡献服务暂时不可用，请稍后重试</string>
+    <string name="domain_hub_report_conflict">这次提交与之前的记录不一致。手机保留了原来的提交内容，请稍后重试。</string>
     <string name="domain_hub_report_payload_too_large">提交内容超出大小限制，请减少内容后重试</string>
     <string name="domain_hub_report_rate_limited">请求过于频繁，请在稍后重试</string>
     <string name="domain_hub_report_unknown_error">服务暂未确认结果，请稍后重试</string>
@@ -134,7 +134,7 @@
     <string name="domain_hub_progress_verifying_rules">正在校验智能卡片规则</string>
     <string name="domain_hub_progress_downloading_model">正在下载离线模型</string>
     <string name="domain_hub_progress_downloading_vocab">正在下载模型词表</string>
-    <string name="domain_hub_progress_downloading_contract">正在下载模型契约</string>
+    <string name="domain_hub_progress_downloading_contract">正在下载离线模型的配置信息</string>
     <string name="domain_hub_progress_verifying_model">正在校验并启用离线模型</string>
     <string name="domain_hub_error_model_update_incomplete">模型更新未完成，已保留当前模型</string>
     <string name="domain_hub_progress_complete">资源更新完成</string>
@@ -144,7 +144,7 @@
     <string name="domain_hub_version_not_provided">未提供</string>
     <string name="domain_hub_no_release_notes">暂无版本说明</string>
     <string name="domain_hub_model_unsupported_version">当前版本不支持此模型</string>
-    <string name="domain_hub_model_incompatible_contract">模型契约不兼容</string>
+    <string name="domain_hub_model_incompatible_contract">这款离线模型与当前应用版本不兼容</string>
 
     <!-- 发件方资料 -->
     <string name="domain_sender_profile_not_published">服务端暂未发布发件方资料</string>
@@ -228,7 +228,7 @@
     <string name="domain_whitelist_error_read_messages">无法读取消息，请检查短信权限</string>
     <string name="domain_whitelist_error_read_mms_sender">无法读取彩信发件人</string>
 
-    <string name="domain_personal_learning_failed">本地学习失败，可重试</string>
+    <string name="domain_personal_learning_failed">这次没能更新手机上的模型，可以重试</string>
 
     <!-- 智能卡片解析展示字段 -->
     <string name="domain_parser_detail_passenger">乘车人</string>

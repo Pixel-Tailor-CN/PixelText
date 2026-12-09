@@ -63,12 +63,12 @@
     <!-- Sample report & hub -->
     <string name="domain_sample_report_status_pending">Pending review</string>
     <string name="domain_sample_report_status_reviewing">Auto-reviewing</string>
-    <string name="domain_sample_report_status_manual_review">Manual review</string>
+    <string name="domain_sample_report_status_manual_review">Under review by a person</string>
     <string name="domain_sample_report_status_approved">Approved</string>
     <string name="domain_sample_report_status_rejected">Rejected</string>
-    <string name="domain_sample_report_status_restricted">Not adoptable</string>
+    <string name="domain_sample_report_status_restricted">Cannot be used at this time</string>
     <string name="domain_sample_report_status_removed">Removed</string>
-    <string name="domain_sample_report_status_unknown">Pending confirmation</string>
+    <string name="domain_sample_report_status_unknown">Review status unavailable</string>
 
     <string name="domain_sample_category_verification_code">Verification Code</string>
     <string name="domain_sample_category_bank_transaction">Bank Transaction</string>
@@ -78,7 +78,7 @@
     <string name="domain_sample_category_missed_call">Missed Call</string>
     <string name="domain_sample_category_data_usage">Data Usage</string>
     <string name="domain_sample_category_spam">Spam</string>
-    <string name="domain_sample_category_normal">Regular SMS</string>
+    <string name="domain_sample_category_normal">Not spam</string>
 
     <string name="domain_sensitive_type_name">Name</string>
     <string name="domain_sensitive_type_phone">Phone Number</string>
@@ -92,35 +92,35 @@
     <string name="domain_sensitive_type_time">Time</string>
     <string name="domain_sensitive_type_date_time">Date &amp; Time</string>
 
-    <string name="domain_sample_report_name_identity">Installation identity</string>
-    <string name="domain_sample_report_name_draft">Saved draft</string>
-    <string name="domain_sample_report_name_pending">Pending request</string>
-    <string name="domain_sample_report_name_local_data">Local report data</string>
-    <string name="domain_sample_report_error_clear_pending">Unable to clear local pending request; please retry</string>
-    <string name="domain_sample_report_error_clear_draft">Unable to clear local draft; please retry</string>
-    <string name="domain_sample_report_error_read_local">Unable to read local report data; check storage and retry</string>
-    <string name="domain_sample_report_error_draft_too_large">Local draft is too large; reduce content before saving</string>
-    <string name="domain_sample_report_error_write_local">Unable to save local report data; check storage and retry</string>
-    <string name="domain_sample_report_error_corrupt">%1$s is corrupted; file preserved. Check storage or restore data from this installation and retry; identity and requests will not be replaced automatically</string>
+    <string name="domain_sample_report_name_identity">The key used to look up your contributions</string>
+    <string name="domain_sample_report_name_draft">Your sample draft</string>
+    <string name="domain_sample_report_name_pending">The sample awaiting a receipt</string>
+    <string name="domain_sample_report_name_local_data">The sample data on this phone</string>
+    <string name="domain_sample_report_error_clear_pending">Could not clear the last submission from this phone. Try again.</string>
+    <string name="domain_sample_report_error_clear_draft">Could not delete this sample draft. Try again.</string>
+    <string name="domain_sample_report_error_read_local">Could not open the sample data on this phone. Check your storage and try again.</string>
+    <string name="domain_sample_report_error_draft_too_large">This sample is too large to save. Shorten the text and try again.</string>
+    <string name="domain_sample_report_error_write_local">Could not save the sample data on this phone. Check your storage and try again.</string>
+    <string name="domain_sample_report_error_corrupt">%1$s could not be read. The original files have been kept. Check your storage and try again.</string>
 
-    <string name="domain_sample_submit_pending_exists">A submission is awaiting confirmation; resume it first</string>
+    <string name="domain_sample_submit_pending_exists">A previous sample is still awaiting a receipt. Open that submission first.</string>
     <string name="domain_sample_submit_invalid_device_id">Unable to read a valid device ID; cannot submit right now</string>
-    <string name="domain_sample_submit_no_pending">No pending submission found; go back and reopen the page</string>
-    <string name="domain_sample_submit_incomplete_response">Incomplete server response; this submission has been preserved</string>
+    <string name="domain_sample_submit_no_pending">There is no submission to retry. Go back and reopen this screen.</string>
+    <string name="domain_sample_submit_incomplete_response">No complete receipt came back. Your phone has kept the copy you confirmed.</string>
     <string name="domain_sample_submit_rate_limited">Too many requests; please try again later</string>
     <string name="domain_sample_validation_too_short">Sample text must be at least 6 characters</string>
     <string name="domain_sample_validation_too_large">Sample text cannot exceed 64 KiB; please shorten it</string>
     <string name="domain_sample_validation_sender_too_long">Sender cannot exceed 256 characters</string>
-    <string name="domain_sample_validation_invalid_category">Please select a valid sample category</string>
+    <string name="domain_sample_validation_invalid_category">Choose a category for this message.</string>
     <string name="domain_sample_validation_versions_too_long">Resource version info is too long; update resources and retry</string>
 
     <string name="domain_hub_report_incomplete_response">Incomplete server response; please try again later</string>
-    <string name="domain_hub_report_invalid_cursor">Pagination expired; pull to refresh and try again</string>
-    <string name="domain_hub_report_invalid_query">Invalid query parameters; please refresh and try again</string>
-    <string name="domain_hub_report_invalid_submit">Submitted info does not meet requirements; please check and retry</string>
-    <string name="domain_hub_report_detail_not_found">Unable to view this report record</string>
-    <string name="domain_hub_report_service_unavailable">Reporting service temporarily unavailable; please try again later</string>
-    <string name="domain_hub_report_conflict">Request conflict; original request kept—please retry later or report the issue</string>
+    <string name="domain_hub_report_invalid_cursor">The list has changed. Pull down to refresh it.</string>
+    <string name="domain_hub_report_invalid_query">Could not load your contributions. Refresh and try again.</string>
+    <string name="domain_hub_report_invalid_submit">Could not accept this sample. Check the details you entered.</string>
+    <string name="domain_hub_report_detail_not_found">This sample contribution could not be found.</string>
+    <string name="domain_hub_report_service_unavailable">Sample contributions are temporarily unavailable. Try again later.</string>
+    <string name="domain_hub_report_conflict">This submission does not match the earlier record. Your phone has kept the original copy. Try again later.</string>
     <string name="domain_hub_report_payload_too_large">Submitted content exceeds size limit; please shorten and retry</string>
     <string name="domain_hub_report_rate_limited">Too many requests; please try again later</string>
     <string name="domain_hub_report_unknown_error">Server did not confirm result; please try again later</string>
@@ -134,7 +134,7 @@
     <string name="domain_hub_progress_verifying_rules">Verifying smart card rules</string>
     <string name="domain_hub_progress_downloading_model">Downloading offline model</string>
     <string name="domain_hub_progress_downloading_vocab">Downloading model vocabulary</string>
-    <string name="domain_hub_progress_downloading_contract">Downloading model contract</string>
+    <string name="domain_hub_progress_downloading_contract">Downloading settings for the offline model</string>
     <string name="domain_hub_progress_verifying_model">Verifying and enabling offline model</string>
     <string name="domain_hub_error_model_update_incomplete">Model update incomplete; keeping current model</string>
     <string name="domain_hub_progress_complete">Resource update complete</string>
@@ -144,7 +144,7 @@
     <string name="domain_hub_version_not_provided">Not provided</string>
     <string name="domain_hub_no_release_notes">No release notes</string>
     <string name="domain_hub_model_unsupported_version">This model is not supported by the current app version</string>
-    <string name="domain_hub_model_incompatible_contract">Model contract is incompatible</string>
+    <string name="domain_hub_model_incompatible_contract">This offline model cannot run with this version of the app.</string>
 
     <!-- Sender profiles -->
     <string name="domain_sender_profile_not_published">No sender profiles published on server yet</string>
@@ -228,7 +228,7 @@
     <string name="domain_whitelist_error_read_messages">Unable to read messages; check SMS permissions</string>
     <string name="domain_whitelist_error_read_mms_sender">Unable to read MMS sender</string>
 
-    <string name="domain_personal_learning_failed">On-device learning failed; you can retry</string>
+    <string name="domain_personal_learning_failed">Your phone could not update its model. You can try again.</string>
 
     <!-- MessageParser display labels -->
     <string name="domain_parser_detail_passenger">Passenger</string>

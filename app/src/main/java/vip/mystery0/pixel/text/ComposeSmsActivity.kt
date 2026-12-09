@@ -41,7 +41,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import vip.mystery0.pixel.text.ui.screen.ConversationDetailScreen
+import vip.mystery0.pixel.text.ui.ExternalConversationNavigation
 import vip.mystery0.pixel.text.ui.theme.PixelTextTheme
 
 class ComposeSmsActivity : ComponentActivity() {
@@ -85,33 +85,7 @@ class ComposeSmsActivity : ComponentActivity() {
                         }
                     }
 
-                    var openedMmsId by rememberSaveable { mutableStateOf<Long?>(null) }
-                    var openedPartId by rememberSaveable { mutableStateOf<Long?>(null) }
-                    // 只保存身份与上一层来源，系统重建后仍可逐层返回。
-                    var partFromDetail by rememberSaveable { mutableStateOf(false) }
-                    val backFromMms: () -> Unit = {
-                        if (openedPartId != null && openedPartId!! >= 0 && partFromDetail) {
-                            openedPartId = -1L
-                            partFromDetail = false
-                        } else {
-                            openedMmsId = null
-                            openedPartId = null
-                            partFromDetail = false
-                        }
-                    }
-                    val mmsId = openedMmsId
-                    val partId = openedPartId
-                    if (mmsId != null && partId != null) {
-                        androidx.activity.compose.BackHandler(onBack = backFromMms)
-                        val key = vip.mystery0.pixel.text.domain.model.mirror.SourceMessageKey(
-                            vip.mystery0.pixel.text.domain.model.mirror.MessageTransport.MMS, mmsId)
-                        if (partId < 0) vip.mystery0.pixel.text.ui.screen.MirrorMessageDetailScreen(key,
-                            onBack = backFromMms,
-                            onOpenPart = { partFromDetail = true; openedPartId = it.partId })
-                        else vip.mystery0.pixel.text.ui.screen.MmsPartScreen(
-                            vip.mystery0.pixel.text.domain.model.mms.MmsPartKey(key, partId),
-                            onBack = backFromMms)
-                    } else if (targetAddress.isBlank()) {
+                    if (targetAddress.isBlank()) {
                         RecipientEntryScreen(
                             onNavigateBack = { finish() },
                             onRecipientConfirmed = { targetAddress = it },
@@ -123,12 +97,11 @@ class ComposeSmsActivity : ComponentActivity() {
                             androidx.compose.material3.CircularProgressIndicator()
                         }
                     } else {
-                        ConversationDetailScreen(
+                        ExternalConversationNavigation(
                             threadId = threadId ?: -1L,
                             address = targetAddress,
                             initialMessageText = body,
-                            onOpenMmsPart = { partFromDetail = false; openedMmsId = it.message.sourceId; openedPartId = it.partId },
-                            onNavigateBack = { finish() }
+                            onClose = { finish() },
                         )
                     }
                 }

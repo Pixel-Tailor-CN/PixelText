@@ -17,6 +17,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import vip.mystery0.pixel.text.domain.hub.isValidSampleReportId
 import vip.mystery0.pixel.text.ui.screen.SampleReportListScreen
+import vip.mystery0.pixel.text.ui.screen.SpamLearningGuideScreen
 import vip.mystery0.pixel.text.ui.screen.SampleReportDetailScreen
 import vip.mystery0.pixel.text.ui.screen.SAMPLE_REPORT_REFRESH_REQUESTED
 import vip.mystery0.pixel.text.viewmodel.SampleReportListViewModel
@@ -77,6 +78,8 @@ data class SettingsDeepLink(
     val requestId: Long,
 )
 
+private const val SPAM_LEARNING_GUIDE_ROUTE = "spam_learning_guide"
+
 @Composable
 fun AppNavigation(
     pendingDeepLink: ConversationDeepLink? = null,
@@ -88,22 +91,6 @@ fun AppNavigation(
     val currentEntry by navController.currentBackStackEntryAsState()
     val settingsRepository = koinInject<AppSettingsRepository>()
     val settings by settingsRepository.settings.collectAsState()
-    val reportSnackbarHost = remember { SnackbarHostState() }
-    var submittedReportId by rememberSaveable { mutableStateOf<String?>(null) }
-    val reportSubmittedText = stringResource(R.string.settings_report_submitted)
-    val reportViewLabel = stringResource(R.string.settings_action_view)
-    LaunchedEffect(submittedReportId) {
-        val id = submittedReportId ?: return@LaunchedEffect
-        val result = reportSnackbarHost.showSnackbar(
-            reportSubmittedText,
-            actionLabel = reportViewLabel,
-            withDismissAction = true,
-        )
-        submittedReportId = null
-        if (result == SnackbarResult.ActionPerformed && isValidSampleReportId(id)) {
-            navController.navigate("sample_report/$id")
-        }
-    }
     val backupRepository = koinInject<vip.mystery0.pixel.text.domain.backup.BackupRepository>()
     val backupState by backupRepository.state.collectAsState()
     var showRestoreNotice by remember { mutableStateOf(backupState.restoreProtected) }
@@ -150,157 +137,240 @@ fun AppNavigation(
         onSettingsDeepLinkConsumed()
     }
 
+    ConversationNavHost(navController, "home", settings.navigationTransitionStyle) {
+        composable("home") {
+            HomeScreen(
+                allowEngagementPrompt = currentEntry?.destination?.route == "home" &&
+                    pendingDeepLink == null && pendingSettingsDeepLink == null && !showRestoreNotice,
+                onNavigateToDeveloperSupport = { navController.navigate("developer_support") },
+                onNavigateToDetail = { threadId, address ->
+                    navController.navigate(conversationDetailRoute(threadId, address))
+                },
+                onNavigateToMessage = { threadId, address, messageId ->
+                    navController.navigate(
+                        conversationDetailRoute(threadId, address, messageId)
+                    )
+                },
+                onNavigateToSearch = {
+                    navController.navigate("search")
+                },
+                onNavigateToMock = {
+                    navController.navigate("mock_messages")
+                },
+                onNavigateToArchive = {
+                    navController.navigate("archived_conversations")
+                },
+                onNavigateToSpam = {
+                    navController.navigate("spam_conversations")
+                },
+                onNavigateToSettings = {
+                    navController.navigate("settings")
+                },
+                onNavigateToDiagnosticReport = { source, exceptionType, exceptionSummary ->
+                    navController.navigate(
+                        diagnosticReportRoute(source, exceptionType, exceptionSummary),
+                    )
+                },
+            )
+        }
+        composable("archived_conversations") {
+            ArchivedConversationListScreen(
+                onNavigateBack = { navController.popBackStack() },
+                onNavigateToDetail = { threadId, address ->
+                    navController.navigate(conversationDetailRoute(threadId, address))
+                }
+            )
+        }
+        composable("spam_conversations") {
+            SpamConversationListScreen(
+                onNavigateBack = { navController.popBackStack() },
+                onNavigateToDetail = { threadId, address ->
+                    navController.navigate(
+                        conversationDetailRoute(
+                            threadId,
+                            address,
+                            contentFilter = ConversationContentFilter.SPAM,
+                        )
+                    )
+                }
+            )
+        }
+        composable("backup_restore") {
+            vip.mystery0.pixel.text.ui.screen.BackupRestoreScreen(onNavigateBack = { navController.popBackStack() })
+        }
+        composable("open_source") {
+            OpenSourceScreen(onNavigateBack = { navController.popBackStack() })
+        }
+        composable("developer_support") {
+            DeveloperSupportScreen(onNavigateBack = { navController.popBackStack() })
+        }
+        composable(
+            route = "diagnostic_report?source={source}&exceptionType={exceptionType}&exceptionSummary={exceptionSummary}",
+            arguments = listOf(
+                navArgument("source") {
+                    type = NavType.StringType
+                    defaultValue = "manual"
+                },
+                navArgument("exceptionType") {
+                    type = NavType.StringType
+                    defaultValue = ""
+                },
+                navArgument("exceptionSummary") {
+                    type = NavType.StringType
+                    defaultValue = ""
+                },
+            ),
+        ) { entry ->
+            DiagnosticReportScreen(
+                onNavigateBack = { navController.popBackStack() },
+                initialSource = vip.mystery0.pixel.text.domain.hub.DiagnosticLogSource.fromApiValue(
+                    entry.arguments?.getString("source"),
+                ),
+                initialExceptionType = entry.arguments?.getString("exceptionType").orEmpty(),
+                initialExceptionSummary = entry.arguments?.getString("exceptionSummary").orEmpty(),
+            )
+        }
+        composable("settings") {
+            SettingsScreen(
+                onOpenLearningGuide = { navController.navigate(SPAM_LEARNING_GUIDE_ROUTE) },
+                onNavigateToPersonalLearning = { navController.navigate("personal_learning") },
+                onNavigateToBackup = { navController.navigate("backup_restore") },
+                onNavigateToOpenSource = { navController.navigate("open_source") },
+                onNavigateToDeveloperSupport = { navController.navigate("developer_support") },
+                onNavigateToDiagnosticReport = {
+                    navController.navigate(diagnosticReportRoute("manual", "", ""))
+                },
+                onNavigateBack = { navController.popBackStack() },
+                onNavigateToSampleReports = {
+                    navController.navigate("sample_reports")
+                },
+                onNavigateToSwipeActions = {
+                    navController.navigate("swipe_actions")
+                },
+                onNavigateToNotificationActions = {
+                    navController.navigate("notification_actions")
+                },
+                onNavigateToSmsNotificationIcons = {
+                    navController.navigate("sms_notification_icons")
+                },
+                onNavigateToAppIdentity = { navController.navigate("app_identity") },
+                onNavigateToSenderWhitelist = { navController.navigate("sender_whitelist") },
+                onNavigateToKeywordSpam = {
+                    navController.navigate("keyword_spam")
+                },
+                onNavigateToConversationDetailCustomization = {
+                    navController.navigate("conversation_detail_customization")
+                },
+                resourceUpdateCheckRequestId = resourceUpdateCheckRequestId,
+                onResourceUpdateCheckRequestConsumed = {
+                    resourceUpdateCheckRequestId = null
+                },
+            )
+        }
+        composable("swipe_actions") {
+            SwipeActionSettingsScreen(
+                onNavigateBack = { navController.popBackStack() }
+            )
+        }
+        composable("notification_actions") {
+            NotificationActionSettingsScreen(
+                onNavigateBack = { navController.popBackStack() }
+            )
+        }
+        composable("sms_notification_icons") {
+            SmsNotificationIconSettingsScreen(
+                onNavigateBack = { navController.popBackStack() }
+            )
+        }
+        composable("app_identity") {
+            AppIdentitySettingsScreen(onNavigateBack = { navController.popBackStack() })
+        }
+        composable("conversation_detail_customization") {
+            ConversationDetailCustomizationScreen(
+                onNavigateBack = { navController.popBackStack() },
+            )
+        }
+        composable("search") {
+            SearchScreen(
+                onNavigateBack = { navController.popBackStack() },
+                onResultClick = { message ->
+                    navController.navigate(
+                        if (message.threadId <= 0) {
+                            "mirror_message/${if (message.isMms) "MMS" else "SMS"}/${if (message.isMms) -message.id else message.id}"
+                        } else {
+                            conversationDetailRoute(
+                                threadId = message.threadId,
+                                address = message.sender,
+                                messageId = message.id,
+                                contentFilter = if (message.spamScore >= SPAM_THRESHOLD) {
+                                    ConversationContentFilter.SPAM
+                                } else {
+                                    ConversationContentFilter.NORMAL
+                                },
+                            )
+                        }
+                    )
+                }
+            )
+        }
+        composable("mock_messages") {
+            vip.mystery0.pixel.text.ui.screen.mock.MockMessageScreen()
+        }
+    }
+}
+
+@Composable
+internal fun ExternalConversationNavigation(
+    threadId: Long,
+    address: String,
+    initialMessageText: String,
+    onClose: () -> Unit,
+) {
+    val navController = rememberNavController()
+    val settings by koinInject<AppSettingsRepository>().settings.collectAsState()
+    ConversationNavHost(
+        navController = navController,
+        startDestination = conversationDetailRoute(threadId, address),
+        style = settings.navigationTransitionStyle,
+        initialMessageText = initialMessageText,
+        onCloseConversation = onClose,
+    )
+}
+
+@Composable
+private fun ConversationNavHost(
+    navController: NavHostController,
+    startDestination: String,
+    style: NavigationTransitionStyle,
+    initialMessageText: String = "",
+    onCloseConversation: (() -> Unit)? = null,
+    appScreens: NavGraphBuilder.() -> Unit = {},
+) {
+    val reportSnackbarHost = remember { SnackbarHostState() }
+    var submittedReportId by rememberSaveable { mutableStateOf<String?>(null) }
+    val reportSubmittedText = stringResource(R.string.settings_report_submitted)
+    val reportViewLabel = stringResource(R.string.settings_action_view)
+    LaunchedEffect(submittedReportId) {
+        val id = submittedReportId ?: return@LaunchedEffect
+        val result = reportSnackbarHost.showSnackbar(
+            reportSubmittedText,
+            actionLabel = reportViewLabel,
+            withDismissAction = true,
+        )
+        submittedReportId = null
+        if (result == SnackbarResult.ActionPerformed && isValidSampleReportId(id)) {
+            navController.navigate("sample_report/$id")
+        }
+    }
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        AppNavHost(navController, "home", settings.navigationTransitionStyle) {
-            composable("home") {
-                HomeScreen(
-                    allowEngagementPrompt = currentEntry?.destination?.route == "home" &&
-                        pendingDeepLink == null && pendingSettingsDeepLink == null && !showRestoreNotice,
-                    onNavigateToDeveloperSupport = { navController.navigate("developer_support") },
-                    onNavigateToDetail = { threadId, address ->
-                        navController.navigate(conversationDetailRoute(threadId, address))
-                    },
-                    onNavigateToMessage = { threadId, address, messageId ->
-                        navController.navigate(
-                            conversationDetailRoute(threadId, address, messageId)
-                        )
-                    },
-                    onNavigateToSearch = {
-                        navController.navigate("search")
-                    },
-                    onNavigateToMock = {
-                        navController.navigate("mock_messages")
-                    },
-                    onNavigateToArchive = {
-                        navController.navigate("archived_conversations")
-                    },
-                    onNavigateToSpam = {
-                        navController.navigate("spam_conversations")
-                    },
-                    onNavigateToSettings = {
-                        navController.navigate("settings")
-                    },
-                    onNavigateToDiagnosticReport = { source, exceptionType, exceptionSummary ->
-                        navController.navigate(
-                            diagnosticReportRoute(source, exceptionType, exceptionSummary),
-                        )
-                    },
-                )
-            }
-            composable("archived_conversations") {
-                ArchivedConversationListScreen(
-                    onNavigateBack = { navController.popBackStack() },
-                    onNavigateToDetail = { threadId, address ->
-                        navController.navigate(conversationDetailRoute(threadId, address))
-                    }
-                )
-            }
-            composable("spam_conversations") {
-                SpamConversationListScreen(
-                    onNavigateBack = { navController.popBackStack() },
-                    onNavigateToDetail = { threadId, address ->
-                        navController.navigate(
-                            conversationDetailRoute(
-                                threadId,
-                                address,
-                                contentFilter = ConversationContentFilter.SPAM,
-                            )
-                        )
-                    }
-                )
-            }
-            composable("backup_restore") {
-                vip.mystery0.pixel.text.ui.screen.BackupRestoreScreen(onNavigateBack = { navController.popBackStack() })
-            }
-            composable("open_source") {
-                OpenSourceScreen(onNavigateBack = { navController.popBackStack() })
-            }
-            composable("developer_support") {
-                DeveloperSupportScreen(onNavigateBack = { navController.popBackStack() })
-            }
-            composable(
-                route = "diagnostic_report?source={source}&exceptionType={exceptionType}&exceptionSummary={exceptionSummary}",
-                arguments = listOf(
-                    navArgument("source") {
-                        type = NavType.StringType
-                        defaultValue = "manual"
-                    },
-                    navArgument("exceptionType") {
-                        type = NavType.StringType
-                        defaultValue = ""
-                    },
-                    navArgument("exceptionSummary") {
-                        type = NavType.StringType
-                        defaultValue = ""
-                    },
-                ),
-            ) { entry ->
-                DiagnosticReportScreen(
-                    onNavigateBack = { navController.popBackStack() },
-                    initialSource = vip.mystery0.pixel.text.domain.hub.DiagnosticLogSource.fromApiValue(
-                        entry.arguments?.getString("source"),
-                    ),
-                    initialExceptionType = entry.arguments?.getString("exceptionType").orEmpty(),
-                    initialExceptionSummary = entry.arguments?.getString("exceptionSummary").orEmpty(),
-                )
-            }
-            composable("settings") {
-                SettingsScreen(
-                    onNavigateToPersonalLearning = { navController.navigate("personal_learning") },
-                    onNavigateToBackup = { navController.navigate("backup_restore") },
-                    onNavigateToOpenSource = { navController.navigate("open_source") },
-                    onNavigateToDeveloperSupport = { navController.navigate("developer_support") },
-                    onNavigateToDiagnosticReport = {
-                        navController.navigate(diagnosticReportRoute("manual", "", ""))
-                    },
-                    onNavigateBack = { navController.popBackStack() },
-                    onNavigateToSampleReports = {
-                        navController.navigate("sample_reports")
-                    },
-                    onNavigateToSwipeActions = {
-                        navController.navigate("swipe_actions")
-                    },
-                    onNavigateToNotificationActions = {
-                        navController.navigate("notification_actions")
-                    },
-                    onNavigateToSmsNotificationIcons = {
-                        navController.navigate("sms_notification_icons")
-                    },
-                    onNavigateToAppIdentity = { navController.navigate("app_identity") },
-                    onNavigateToSenderWhitelist = { navController.navigate("sender_whitelist") },
-                    onNavigateToKeywordSpam = {
-                        navController.navigate("keyword_spam")
-                    },
-                    onNavigateToConversationDetailCustomization = {
-                        navController.navigate("conversation_detail_customization")
-                    },
-                    resourceUpdateCheckRequestId = resourceUpdateCheckRequestId,
-                    onResourceUpdateCheckRequestConsumed = {
-                        resourceUpdateCheckRequestId = null
-                    },
-                )
-            }
-            composable("swipe_actions") {
-                SwipeActionSettingsScreen(
-                    onNavigateBack = { navController.popBackStack() }
-                )
-            }
-            composable("notification_actions") {
-                NotificationActionSettingsScreen(
-                    onNavigateBack = { navController.popBackStack() }
-                )
-            }
-            composable("sms_notification_icons") {
-                SmsNotificationIconSettingsScreen(
-                    onNavigateBack = { navController.popBackStack() }
-                )
-            }
-            composable("app_identity") {
-                AppIdentitySettingsScreen(onNavigateBack = { navController.popBackStack() })
+        AppNavHost(navController, startDestination, style) {
+            appScreens()
+            composable(SPAM_LEARNING_GUIDE_ROUTE) {
+                SpamLearningGuideScreen(onNavigateBack = { navController.popBackStack() })
             }
             composable("sender_whitelist") {
                 vip.mystery0.pixel.text.ui.screen.SenderWhitelistScreen(
@@ -310,6 +380,7 @@ fun AppNavigation(
             composable("personal_learning") {
                 PersonalLearningScreen(
                     onNavigateBack = { navController.popBackStack() },
+                    onOpenLearningGuide = { navController.navigate(SPAM_LEARNING_GUIDE_ROUTE) },
                     onContributeSample = { content, category ->
                         navController.currentBackStackEntry?.savedStateHandle?.apply {
                             set(SAMPLE_SUBMISSION_DRAFT_CONTENT, content)
@@ -329,16 +400,12 @@ fun AppNavigation(
                     onNavigateBack = { navController.popBackStack() }
                 )
             }
-            composable("conversation_detail_customization") {
-                ConversationDetailCustomizationScreen(
-                    onNavigateBack = { navController.popBackStack() },
-                )
-            }
             composable("sample_reports") { listEntry ->
                 val refreshRequested by listEntry.savedStateHandle
                     .getStateFlow(SAMPLE_REPORT_REFRESH_REQUESTED, false).collectAsState()
                 SampleReportListScreen(
                     onNavigateBack = { navController.popBackStack() },
+                    onOpenLearningGuide = { navController.navigate(SPAM_LEARNING_GUIDE_ROUTE) },
                     onNewReport = {
                         if (navController.previousBackStackEntry?.destination?.route == "sample_submission") {
                             navController.popBackStack()
@@ -392,29 +459,6 @@ fun AppNavigation(
                     initialSender = initialSender,
                     initialCategory = initialCategory,
                     initialLearningFeedback = learningFeedback,
-                )
-            }
-            composable("search") {
-                SearchScreen(
-                    onNavigateBack = { navController.popBackStack() },
-                    onResultClick = { message ->
-                        navController.navigate(
-                            if (message.threadId <= 0) {
-                                "mirror_message/${if (message.isMms) "MMS" else "SMS"}/${if (message.isMms) -message.id else message.id}"
-                            } else {
-                                conversationDetailRoute(
-                                    threadId = message.threadId,
-                                    address = message.sender,
-                                    messageId = message.id,
-                                    contentFilter = if (message.spamScore >= SPAM_THRESHOLD) {
-                                        ConversationContentFilter.SPAM
-                                    } else {
-                                        ConversationContentFilter.NORMAL
-                                    },
-                                )
-                            }
-                        )
-                    }
                 )
             }
             composable("mms_part/{sourceId}/{partId}") { entry ->
@@ -472,7 +516,10 @@ fun AppNavigation(
                     requestedContentFilter = contentFilter,
                     onOpenMmsPart = { part -> navController.navigate(if (part.partId < 0)
                         "mirror_message/${part.message.transport.name}/${part.message.sourceId}" else "mms_part/${part.message.sourceId}/${part.partId}") },
-                    onNavigateBack = { navController.popBackStack() },
+                    initialMessageText = initialMessageText,
+                    onNavigateBack = {
+                        if (onCloseConversation != null) onCloseConversation() else navController.popBackStack()
+                    },
                     onNavigateToPersonalLearning = { navController.navigate("personal_learning") },
                     onNavigateToSenderWhitelist = { navController.navigate("sender_whitelist") },
                     onNavigateToKeywordSpam = { navController.navigate("keyword_spam") },
@@ -496,9 +543,6 @@ fun AppNavigation(
                         navController.navigate("sample_submission")
                     }
                 )
-            }
-            composable("mock_messages") {
-                vip.mystery0.pixel.text.ui.screen.mock.MockMessageScreen()
             }
         }
         SnackbarHost(reportSnackbarHost, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(16.dp))

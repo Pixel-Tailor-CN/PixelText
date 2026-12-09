@@ -39,17 +39,22 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import vip.mystery0.pixel.text.domain.settings.NavigationTransitionStyle
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.Rule
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.rounded.DashboardCustomize
@@ -99,6 +104,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -113,10 +119,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -168,6 +176,46 @@ private enum class AdvancedDataAction(
 }
 
 @Composable
+private fun SpamLearningGuideBannerCard(onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().semantics { role = Role.Button },
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Image(
+                painter = painterResource(R.drawable.ill_spam_learning_guide),
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxWidth().height(82.dp),
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        stringResource(R.string.settings_spam_learning_guide_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        stringResource(R.string.settings_spam_learning_guide_summary),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, modifier = Modifier.size(22.dp))
+            }
+        }
+    }
+}
+
+@Composable
 fun SettingsScreen(
     viewModel: SettingsViewModel = koinViewModel(),
     engagementPromptViewModel: EngagementPromptViewModel = koinViewModel(),
@@ -175,6 +223,7 @@ fun SettingsScreen(
     backupViewModel: BackupViewModel = koinViewModel(),
     whitelistViewModel: SenderWhitelistViewModel = koinViewModel(),
     onNavigateBack: () -> Unit,
+    onOpenLearningGuide: () -> Unit,
     onNavigateToSampleReports: () -> Unit = {},
     onNavigateToSwipeActions: () -> Unit = {},
     onNavigateToNotificationActions: () -> Unit = {},
@@ -538,10 +587,10 @@ fun SettingsScreen(
                         summary = {
                             Text(
                                 stringResource(
-                                    if (settings.personalLearningEnabled) {
-                                        R.string.settings_state_enabled
-                                    } else {
-                                        R.string.settings_state_disabled
+                                    when {
+                                        !settings.personalLearningEnabled -> R.string.settings_personal_learning_off
+                                        !settings.spamDetectionEnabled -> R.string.settings_personal_learning_needs_model
+                                        else -> R.string.settings_personal_learning_on
                                     }
                                 )
                             )
@@ -553,6 +602,7 @@ fun SettingsScreen(
                 SettingsEntry("sample_reports") {
                     Preference(
                         title = { Text(stringResource(R.string.settings_my_reports_title)) },
+                        summary = { Text(stringResource(R.string.settings_my_reports_summary)) },
                         icon = {
                             Icon(Icons.Rounded.UploadFile, contentDescription = null)
                         },
@@ -1123,6 +1173,9 @@ fun SettingsScreen(
             ) { padding ->
                 SettingsPage(
                     category = pageCategory, wide = wideLayout, sections = sectionsFor(pageCategory),
+                    categoryHeader = if (pageCategory == SettingsCategory.SPAM) {
+                        { SpamLearningGuideBannerCard(onClick = onOpenLearningGuide) }
+                    } else null,
                     states = categoryStates, summary = ::categorySummary,
                     onSelect = ::selectCategory,
                     notice = when {

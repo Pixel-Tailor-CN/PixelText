@@ -68,6 +68,7 @@ fun SettingsPage(
     notice: String?,
     onNoticeClick: () -> Unit,
     modifier: Modifier = Modifier,
+    categoryHeader: (@Composable () -> Unit)? = null,
 ) {
     Box(modifier.fillMaxSize()) {
         Row(Modifier.fillMaxSize()) {
@@ -91,6 +92,11 @@ fun SettingsPage(
                             item(key = "category_title", contentType = "heading") {
                                 Text(stringResource(category.titleRes), Modifier.padding(top = 16.dp).semantics { heading() },
                                     style = MaterialTheme.typography.headlineSmall)
+                            }
+                        }
+                        if (categoryHeader != null) {
+                            item(key = "category_header", contentType = "banner") {
+                                Box(Modifier.padding(top = 12.dp)) { categoryHeader() }
                             }
                         }
                         sections.forEach { section ->

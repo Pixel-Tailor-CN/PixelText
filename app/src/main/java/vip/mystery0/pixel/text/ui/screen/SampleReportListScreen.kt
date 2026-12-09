@@ -9,6 +9,7 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Outbox
+import androidx.compose.material.icons.rounded.PlayCircleOutline
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -34,6 +35,7 @@ internal const val SAMPLE_REPORT_REFRESH_REQUESTED = "sample_report_refresh_requ
 @Composable
 fun SampleReportListScreen(
     onNavigateBack: () -> Unit,
+    onOpenLearningGuide: () -> Unit,
     onNewReport: () -> Unit,
     onOpenReport: (String) -> Unit,
     refreshRequested: Boolean = false,
@@ -61,6 +63,9 @@ fun SampleReportListScreen(
     }
     Scaffold(topBar = {
         SampleReportTopBar(stringResource(R.string.conv_sample_my_reports), onNavigateBack) {
+            IconButton(onClick = onOpenLearningGuide) {
+                Icon(Icons.Rounded.PlayCircleOutline, contentDescription = stringResource(R.string.settings_learning_open_guide))
+            }
             IconButton(onClick = { showInfo = true }) {
                 Icon(Icons.Rounded.Info, contentDescription = stringResource(R.string.conv_sample_about_reports))
             }
@@ -94,7 +99,9 @@ fun SampleReportListScreen(
                     SampleReportError(message, 0) { viewModel.refreshPending() }
                 } }
                 state.error?.let { message -> item(key = "error") { SampleReportError(message, state.retryAt, viewModel::refresh) } }
-                if (state.loaded && state.items.isEmpty() && state.error == null) item(key = "empty") {
+                if (state.loaded && state.items.isEmpty() && state.error == null &&
+                    !state.hasPending && state.pendingError == null
+                ) item(key = "empty") {
                     AppEmptyState(
                         text = stringResource(R.string.conv_sample_empty_reports),
                         modifier = Modifier.fillParentMaxHeight(0.75f),
@@ -124,7 +131,6 @@ fun SampleReportListScreen(
                             Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     }
                 }
                 if (state.loadingMore) item(key = "loading_more") {

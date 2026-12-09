@@ -1,14 +1,11 @@
 package vip.mystery0.pixel.text.ui.screen
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -25,9 +22,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.koin.androidx.compose.koinViewModel
@@ -35,7 +35,6 @@ import vip.mystery0.pixel.text.R
 import vip.mystery0.pixel.text.domain.spam.learning.*
 import vip.mystery0.pixel.text.ui.component.AppEmptyState
 import vip.mystery0.pixel.text.util.AppStrings
-import vip.mystery0.pixel.text.viewmodel.LearningRuleConflict
 import vip.mystery0.pixel.text.viewmodel.PersonalLearningViewModel
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -47,9 +46,11 @@ fun PersonalLearningScreen(
     onNavigateBack: () -> Unit,
     onContributeSample: (content: String, category: String) -> Unit = { _, _ -> },
     viewModel: PersonalLearningViewModel = koinViewModel(),
+    onOpenLearningGuide: (() -> Unit)? = null,
 ) {
     val settings by viewModel.settings.collectAsState()
-    val samples by viewModel.samples.collectAsState()
+    val loadedSamples by viewModel.samples.collectAsState()
+    val samples = loadedSamples.orEmpty()
     val state by viewModel.learningState.collectAsState()
     val error by viewModel.error.collectAsState()
     val updatingSample by viewModel.updatingSample.collectAsState()
@@ -84,6 +85,15 @@ fun PersonalLearningScreen(
                             expanded = showMoreMenu,
                             onDismissRequest = { showMoreMenu = false },
                         ) {
+                            if (samples.isNotEmpty() && onOpenLearningGuide != null) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.settings_learning_open_guide)) },
+                                    onClick = {
+                                        showMoreMenu = false
+                                        onOpenLearningGuide()
+                                    },
+                                )
+                            }
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.settings_learning_clear_menu)) },
                                 enabled = samples.isNotEmpty(),
@@ -108,138 +118,80 @@ fun PersonalLearningScreen(
             )
         },
         containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets.safeDrawing,
     ) { padding ->
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(0.dp),
+            modifier = Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item(key = "master_switch") {
+            item(key = "overview") {
                 Surface(
-                    shape = RoundedCornerShape(24.dp),
-                    color = if (settings.personalLearningEnabled) {
-                        MaterialTheme.colorScheme.secondaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainerHigh
-                    },
-                    contentColor = if (settings.personalLearningEnabled) {
-                        MaterialTheme.colorScheme.onSecondaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onSurface
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(24.dp))
-                        .toggleable(
-                            value = settings.personalLearningEnabled,
-                            role = Role.Switch,
-                            onValueChange = { enabled ->
-                                if (enabled) enableConfirmation = true else viewModel.setEnabled(false)
-                            },
-                        ),
+                    shape = MaterialTheme.shapes.extraLarge,
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    ) {
-                        Text(
-                            stringResource(R.string.settings_learning_master_switch),
-                            style = MaterialTheme.typography.titleMedium,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Switch(
-                            checked = settings.personalLearningEnabled,
-                            onCheckedChange = null,
-                            modifier = Modifier.clearAndSetSemantics {},
-                        )
+                    Column {
+                        LearningSwitch(settings.personalLearningEnabled) { enabled ->
+                            if (enabled) enableConfirmation = true else viewModel.setEnabled(false)
+                        }
+                        state?.let { learningState ->
+                            PersonalLearningStatusSection(
+                                enabled = settings.personalLearningEnabled,
+                                spamDetectionEnabled = settings.spamDetectionEnabled,
+                                state = learningState,
+                                onRetry = viewModel::retry,
+                            )
+                        }
                     }
                 }
             }
-
-            item(key = "status") {
-                Spacer(Modifier.height(20.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    PersonalLearningStatusSection(
-                        enabled = settings.personalLearningEnabled,
-                        spamDetectionEnabled = settings.spamDetectionEnabled,
-                        sampleCount = samples.size,
-                        state = state,
-                        onRetry = viewModel::retry,
-                    )
-                    error?.let {
-                        Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            error?.let { message ->
+                item(key = "error") {
+                    Text(message, color = MaterialTheme.colorScheme.error)
+                }
+            }
+            if (loadedSamples == null) {
+                item(key = "loading") {
+                    Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
                     }
-                }
-            }
-
-            item(key = "records_header") {
-                Spacer(Modifier.height(20.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(stringResource(R.string.settings_learning_records_title), style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        stringResource(
-                            if (samples.size == 1) R.string.settings_learning_records_count_single
-                            else R.string.settings_learning_records_count_plural,
-                            samples.size,
-                        ),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-
-            if (samples.isEmpty()) {
-                item(key = "empty_records") {
-                    AppEmptyState(
-                        text = stringResource(R.string.settings_learning_records_empty),
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
-                    )
                 }
             } else {
-                items(samples, key = { it.id }) { sample ->
+                if (samples.isEmpty()) {
+                    item(key = "guide") { LearningSteps(onOpenLearningGuide) }
+                }
+                item(key = "records_header") {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { detailSampleId = sample.id }
-                            .padding(vertical = 16.dp),
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
+                        Text(
+                            stringResource(R.string.settings_learning_records_title),
+                            modifier = Modifier.weight(1f).semantics { heading() },
+                            style = MaterialTheme.typography.titleLarge,
+                        )
+                        if (samples.isNotEmpty()) {
                             Text(
-                                text = sample.text,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                style = MaterialTheme.typography.bodyLarge,
-                            )
-                            Text(
-                                text = buildString {
-                                    append(
-                                        stringResource(
-                                            if (sample.label == LearningLabel.SPAM) R.string.settings_learning_label_spam
-                                            else R.string.settings_learning_label_normal,
-                                        ),
-                                    )
-                                    append(" · ")
-                                    append(formatLearningSampleDate(sample.updatedAt))
-                                },
-                                style = MaterialTheme.typography.bodySmall,
+                                stringResource(
+                                    if (samples.size == 1) R.string.settings_learning_records_count_single
+                                    else R.string.settings_learning_records_count_plural,
+                                    samples.size,
+                                ),
+                                style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                            contentDescription = stringResource(R.string.settings_learning_view_details_cd),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                    }
+                }
+                if (samples.isEmpty()) {
+                    item(key = "empty_records") {
+                        AppEmptyState(text = stringResource(R.string.settings_learning_records_empty), compact = true)
+                    }
+                } else {
+                    items(samples, key = { it.id }) { sample ->
+                        LearningRecordCard(sample) { detailSampleId = sample.id }
                     }
                 }
             }
@@ -277,7 +229,8 @@ fun PersonalLearningScreen(
                     stringResource(R.string.settings_learning_notice) +
                         if (!settings.spamDetectionEnabled) {
                             "\n\n" + stringResource(R.string.settings_learning_enable_also_model)
-                        } else ""
+                        } else "",
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
                 )
             },
             confirmButton = {
@@ -300,7 +253,7 @@ fun PersonalLearningScreen(
                 Text(
                     stringResource(R.string.settings_learning_delete_body) +
                         if (sample.linkedMessageCount > 1) {
-                            stringResource(R.string.settings_learning_delete_linked, sample.linkedMessageCount)
+                            "\n\n" + stringResource(R.string.settings_learning_delete_linked, sample.linkedMessageCount)
                         } else ""
                 )
             },
@@ -337,7 +290,7 @@ fun PersonalLearningScreen(
         AlertDialog(
             onDismissRequest = { showAboutDialog = false },
             title = { Text(stringResource(R.string.settings_learning_about_menu)) },
-            text = { Text(stringResource(R.string.settings_learning_notice)) },
+            text = { Text(stringResource(R.string.settings_learning_notice), Modifier.verticalScroll(rememberScrollState())) },
             confirmButton = {
                 TextButton(onClick = { showAboutDialog = false }) { Text(stringResource(R.string.settings_action_ok)) }
             },
@@ -346,124 +299,160 @@ fun PersonalLearningScreen(
 }
 
 @Composable
+private fun LearningSwitch(enabled: Boolean, onToggle: (Boolean) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.extraLarge)
+            .toggleable(value = enabled, role = Role.Switch, onValueChange = onToggle),
+        shape = MaterialTheme.shapes.extraLarge,
+        color = if (enabled) colors.secondaryContainer else colors.surfaceContainerHigh,
+        contentColor = if (enabled) colors.onSecondaryContainer else colors.onSurface,
+    ) {
+        Row(
+            modifier = Modifier.padding(20.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(stringResource(R.string.settings_learning_master_switch), style = MaterialTheme.typography.titleLarge)
+                Text(stringResource(R.string.settings_learning_master_summary), style = MaterialTheme.typography.bodyMedium)
+            }
+            Switch(checked = enabled, onCheckedChange = null, modifier = Modifier.clearAndSetSemantics {})
+        }
+    }
+}
+
+@Composable
 private fun PersonalLearningStatusSection(
     enabled: Boolean,
     spamDetectionEnabled: Boolean,
-    sampleCount: Int,
     state: LearningState,
     onRetry: () -> Unit,
 ) {
-    val title: String
-    val subtitle: String
-    val isActive = enabled && spamDetectionEnabled && sampleCount > 0
-    val isFailed = isActive && state.status == LearningStatus.FAILED
-    val isRunning = isActive && state.status == LearningStatus.RUNNING
-    val isApplied = isActive && state.status == LearningStatus.APPLIED && state.hasActiveParameters
-    val isMissingParameters = isActive && state.status == LearningStatus.APPLIED && !state.hasActiveParameters
-    val canRetry = isFailed || isMissingParameters
-
-    when {
-        !enabled && sampleCount == 0 -> {
-            title = stringResource(R.string.settings_learning_status_not_enabled)
-            subtitle = ""
-        }
-        !enabled -> {
-            title = stringResource(R.string.settings_learning_status_paused)
-            subtitle = ""
-        }
-        !spamDetectionEnabled -> {
-            title = stringResource(R.string.settings_learning_status_model_off)
-            subtitle = stringResource(R.string.settings_learning_status_model_off_sub)
-        }
-        sampleCount == 0 -> {
-            title = stringResource(R.string.settings_learning_status_waiting)
-            subtitle = ""
-        }
-        state.status == LearningStatus.APPLIED && state.hasActiveParameters -> {
-            title = stringResource(R.string.settings_learning_status_active)
-            subtitle = ""
-        }
-        state.status == LearningStatus.APPLIED -> {
-            title = stringResource(R.string.settings_learning_status_not_ready)
-            subtitle = stringResource(R.string.settings_learning_status_not_ready_sub)
-        }
-        state.status == LearningStatus.RUNNING -> {
-            title = stringResource(R.string.settings_learning_status_running)
-            subtitle = ""
-        }
-        state.status == LearningStatus.FAILED -> {
-            title = stringResource(
-                if (state.hasActiveParameters) {
-                    R.string.settings_learning_status_failed_with_params
-                } else {
-                    R.string.settings_learning_status_failed_no_params
-                },
-            )
-            subtitle = state.error.orEmpty()
-        }
-        else -> {
-            title = stringResource(R.string.settings_learning_status_pending)
-            subtitle = ""
-        }
+    val (title, explanation) = when {
+        !enabled && state.sampleCount == 0 -> R.string.settings_learning_status_not_enabled to R.string.settings_learning_status_off_sub
+        !enabled -> R.string.settings_learning_status_paused to R.string.settings_learning_status_paused_sub
+        !spamDetectionEnabled -> R.string.settings_learning_status_model_off to R.string.settings_learning_status_model_off_sub
+        state.sampleCount == 0 -> R.string.settings_learning_status_waiting to R.string.settings_learning_status_waiting_sub
+        state.status == LearningStatus.APPLIED && state.hasActiveParameters -> R.string.settings_learning_status_active to null
+        state.status == LearningStatus.APPLIED -> R.string.settings_learning_status_not_ready to R.string.settings_learning_status_not_ready_sub
+        state.status == LearningStatus.RUNNING -> R.string.settings_learning_status_running to R.string.settings_learning_status_running_sub
+        state.status == LearningStatus.FAILED -> R.string.settings_learning_status_failed to
+            if (state.hasActiveParameters) R.string.settings_learning_status_failed_with_params else R.string.settings_learning_status_failed_no_params
+        else -> R.string.settings_learning_status_pending to R.string.settings_learning_status_pending_sub
     }
-
+    val canRetry = title == R.string.settings_learning_status_failed || title == R.string.settings_learning_status_not_ready
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
         verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Box(modifier = Modifier.padding(top = 2.dp)) {
-            when {
-                isRunning -> CircularProgressIndicator(
-                    modifier = Modifier.size(22.dp),
-                    strokeWidth = 2.5.dp,
-                )
-                isApplied -> Icon(
-                    imageVector = Icons.Rounded.CheckCircle,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                )
-                isFailed -> Icon(
-                    imageVector = Icons.Rounded.ErrorOutline,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.error,
-                )
-                else -> Icon(
-                    imageVector = Icons.Rounded.Schedule,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+        when {
+            title == R.string.settings_learning_status_running -> CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+            canRetry -> Icon(Icons.Rounded.ErrorOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+            title == R.string.settings_learning_status_active -> Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            else -> Icon(Icons.Rounded.Schedule, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(stringResource(title), style = MaterialTheme.typography.titleMedium)
+            Text(
+                text = if (explanation != null) stringResource(explanation) else
+                    pluralStringResource(R.plurals.settings_learning_applied_records, state.sampleCount, state.sampleCount),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (canRetry) {
+                TextButton(onClick = onRetry) { Text(stringResource(R.string.settings_learning_retry_btn)) }
             }
         }
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
+    }
+}
+
+@Composable
+private fun LearningSteps(onOpenLearningGuide: (() -> Unit)?) {
+    Surface(
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+    ) {
+        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                color = when {
-                    isFailed -> MaterialTheme.colorScheme.error
-                    isApplied -> MaterialTheme.colorScheme.primary
-                    else -> MaterialTheme.colorScheme.onSurface
-                },
+                stringResource(R.string.settings_learning_guide_title),
+                modifier = Modifier.semantics { heading() },
+                style = MaterialTheme.typography.titleLarge,
             )
-            if (subtitle.isNotBlank()) {
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            if (canRetry) {
-                TextButton(
-                    onClick = onRetry,
-                    contentPadding = PaddingValues(horizontal = 0.dp, vertical = 4.dp),
+            listOf(
+                R.string.settings_learning_step_select,
+                R.string.settings_learning_step_correct,
+                R.string.settings_learning_step_save,
+            ).forEachIndexed { index, step ->
+                Row(
+                    modifier = Modifier.semantics(mergeDescendants = true) {},
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.Top,
                 ) {
-                    Text(stringResource(R.string.settings_learning_retry_btn))
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    ) {
+                        Box(Modifier.defaultMinSize(minWidth = 28.dp, minHeight = 28.dp), contentAlignment = Alignment.Center) {
+                            Text((index + 1).toString(), style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
+                    Text(stringResource(step), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+            if (onOpenLearningGuide != null) {
+                OutlinedButton(onClick = onOpenLearningGuide) {
+                    Text(stringResource(R.string.settings_learning_open_guide))
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun LearningRecordCard(sample: LearningSample, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                LearningLabelBadge(sample.label)
+                Text(
+                    formatLearningSampleDate(sample.updatedAt),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Text(sample.text, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
+        }
+    }
+}
+
+@Composable
+private fun LearningLabelBadge(label: LearningLabel) {
+    val spam = label == LearningLabel.SPAM
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        shape = CircleShape,
+        color = if (spam) colors.errorContainer else colors.secondaryContainer,
+        contentColor = if (spam) colors.onErrorContainer else colors.onSecondaryContainer,
+    ) {
+        Text(
+            stringResource(if (spam) R.string.settings_learning_label_spam else R.string.settings_learning_label_normal),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+            style = MaterialTheme.typography.labelLarge,
+        )
     }
 }
 
@@ -485,13 +474,18 @@ private fun LearningSampleDetailSheet(
         enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
     )
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
-        Column(Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(stringResource(R.string.settings_learning_records_title), style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        stringResource(R.string.settings_learning_record_title),
+                        modifier = Modifier.semantics { heading() },
+                        style = MaterialTheme.typography.titleLarge,
+                    )
                     Text(
                         formatLearningSampleDetailTime(sample.updatedAt),
                         style = MaterialTheme.typography.bodySmall,
@@ -500,59 +494,68 @@ private fun LearningSampleDetailSheet(
                 }
                 Box {
                     IconButton(onClick = { showMore = true }, enabled = !busy) {
-                        Icon(
-                            Icons.Rounded.MoreVert,
-                            contentDescription = stringResource(R.string.settings_learning_record_options_cd),
-                        )
+                        Icon(Icons.Rounded.MoreVert, stringResource(R.string.settings_learning_record_options_cd))
                     }
                     DropdownMenu(expanded = showMore, onDismissRequest = { showMore = false }) {
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.settings_learning_delete_record), color = MaterialTheme.colorScheme.error) },
-                            onClick = { showMore = false; onRequestDelete() },
+                            onClick = {
+                                showMore = false
+                                onRequestDelete()
+                            },
                         )
                     }
                 }
                 IconButton(onClick = onDismiss) {
-                    Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.settings_action_close))
+                    Icon(Icons.Rounded.Close, stringResource(R.string.settings_action_close))
                 }
             }
-            Column(
-                modifier = Modifier.weight(1f, fill = false)
-                    .verticalScroll(rememberScrollState()).padding(horizontal = 24.dp),
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.large,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = MaterialTheme.colorScheme.onSurface,
             ) {
-                SelectionContainer(Modifier.padding(vertical = 24.dp)) {
-                    Text(sample.text, style = MaterialTheme.typography.bodyLarge)
-                }
-                ListItem(
-                    content = { Text(stringResource(R.string.settings_learning_msg_category)) },
-                    supportingContent = {
-                        Text(
-                            stringResource(
-                                if (sample.label == LearningLabel.SPAM) R.string.settings_learning_label_spam
-                                else R.string.settings_learning_label_normal,
-                            ),
-                        )
-                    },
-                    trailingContent = {
-                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null)
-                    },
-                    colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
-                    modifier = Modifier.clickable(enabled = !busy) {
-                        selectedLabel = sample.label
-                        editingLabel = true
-                    },
-                )
-                error?.let {
-                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                SelectionContainer {
+                    Text(sample.text, Modifier.padding(16.dp), style = MaterialTheme.typography.bodyLarge)
                 }
             }
-            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-            Button(
-                onClick = onContribute,
+            Surface(
+                onClick = {
+                    selectedLabel = sample.label
+                    editingLabel = true
+                },
                 enabled = !busy,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp)
-                    .heightIn(min = 48.dp),
-            ) { Text(stringResource(R.string.settings_learning_contribute_btn)) }
+                shape = MaterialTheme.shapes.large,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(stringResource(R.string.settings_learning_msg_category), style = MaterialTheme.typography.titleMedium)
+                        LearningLabelBadge(sample.label)
+                    }
+                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null)
+                }
+            }
+            error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
+            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = onContribute,
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                ) { Text(stringResource(R.string.settings_learning_contribute_btn)) }
+                Text(
+                    stringResource(R.string.settings_learning_contribute_review),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
         }
     }
@@ -561,7 +564,7 @@ private fun LearningSampleDetailSheet(
             onDismissRequest = { editingLabel = false },
             title = { Text(stringResource(R.string.settings_learning_msg_category)) },
             text = {
-                Column {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     LearningLabelRadioGroup(
                         selectedLabel = selectedLabel,
                         enabled = true,
@@ -585,304 +588,6 @@ private fun LearningSampleDetailSheet(
                 TextButton(onClick = { editingLabel = false }) { Text(stringResource(R.string.settings_action_cancel)) }
             },
         )
-    }
-}
-
-@Composable
-internal fun PersonalLearningDialog(
-    viewModel: PersonalLearningViewModel,
-    onOpenWhitelist: () -> Unit = {},
-    onOpenKeywords: () -> Unit = {},
-) {
-    val interaction by viewModel.interaction.collectAsState()
-    val settings by viewModel.settings.collectAsState()
-    val operationError by viewModel.error.collectAsState()
-    val message = interaction.message ?: return
-    var summaryExpanded by rememberSaveable(message.id) { mutableStateOf(false) }
-    val latestBusy = rememberUpdatedState(interaction.busy)
-    val sheetState = rememberBottomSheetState(
-        initialValue = SheetValue.Hidden,
-        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
-        confirmValueChange = remember {
-            { targetValue ->
-                targetValue != SheetValue.Hidden || !latestBusy.value
-            }
-        },
-    )
-
-    ModalBottomSheet(
-        onDismissRequest = viewModel::dismiss,
-        sheetState = sheetState,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Text(stringResource(R.string.settings_learning_dialog_title), style = MaterialTheme.typography.headlineSmall)
-
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                contentColor = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .clickable(enabled = message.content.isNotBlank()) {
-                        summaryExpanded = !summaryExpanded
-                    },
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text(
-                        text = message.content.ifBlank { stringResource(R.string.settings_learning_no_text) },
-                        maxLines = if (summaryExpanded) Int.MAX_VALUE else 2,
-                        overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
-                    if (message.content.length > 56 || message.content.count { it == '\n' } >= 2) {
-                        Text(
-                            text = stringResource(
-                                if (summaryExpanded) R.string.settings_learning_collapse
-                                else R.string.settings_learning_expand,
-                            ),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                    if (interaction.linkedMessageCount > 1) {
-                        Text(
-                            text = stringResource(R.string.settings_learning_linked_save_note, interaction.linkedMessageCount),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-
-            if (message.content.isNotBlank()) {
-                LearningLabelRadioGroup(
-                    selectedLabel = interaction.selectedLabel,
-                    enabled = !interaction.busy,
-                    onSelect = viewModel::selectLabel,
-                )
-            }
-
-            if (interaction.needsEnable && message.content.isNotBlank()) {
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Text(stringResource(R.string.settings_learning_first_enable_title), style = MaterialTheme.typography.titleSmall)
-                        Text(
-                            text = stringResource(R.string.settings_learning_first_enable_body) +
-                                if (!settings.spamDetectionEnabled) {
-                                    "\n" + stringResource(R.string.settings_learning_first_enable_also_model)
-                                } else {
-                                    ""
-                                },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-
-            interaction.ruleConflict?.let { conflict ->
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.tertiaryContainer,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Text(
-                            text = stringResource(
-                                when (conflict) {
-                                    LearningRuleConflict.WHITELIST -> R.string.settings_learning_conflict_whitelist
-                                    LearningRuleConflict.KEYWORD -> R.string.settings_learning_conflict_keyword
-                                },
-                            ),
-                            modifier = Modifier.weight(1f),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onTertiaryContainer,
-                        )
-                        TextButton(
-                            onClick = {
-                                viewModel.dismiss()
-                                when (conflict) {
-                                    LearningRuleConflict.WHITELIST -> onOpenWhitelist()
-                                    LearningRuleConflict.KEYWORD -> onOpenKeywords()
-                                }
-                            },
-                            enabled = !interaction.busy,
-                        ) {
-                            Text(
-                                stringResource(
-                                    when (conflict) {
-                                        LearningRuleConflict.WHITELIST -> R.string.settings_learning_view_whitelist
-                                        LearningRuleConflict.KEYWORD -> R.string.settings_learning_view_rules
-                                    },
-                                ),
-                            )
-                        }
-                    }
-                }
-            }
-
-            if (message.content.isNotBlank()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .toggleable(
-                            value = interaction.contributeSample,
-                            enabled = !interaction.busy,
-                            role = Role.Checkbox,
-                            onValueChange = viewModel::setContributeSample,
-                        )
-                        .heightIn(min = 48.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Checkbox(
-                        checked = interaction.contributeSample,
-                        onCheckedChange = null,
-                        enabled = !interaction.busy,
-                        modifier = Modifier.padding(12.dp),
-                    )
-                    Text(stringResource(R.string.settings_learning_contribute_checkbox), style = MaterialTheme.typography.bodyLarge)
-                }
-            }
-            Text(
-                text = stringResource(
-                    if (interaction.contributeSample) R.string.settings_learning_contribute_on_hint
-                    else R.string.settings_learning_contribute_off_hint,
-                ),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-
-            interaction.error?.let {
-                Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-            }
-            operationError?.let {
-                Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-            }
-            if (interaction.busy) {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-            }
-
-            if (message.content.isBlank()) {
-                Button(
-                    onClick = viewModel::dismiss,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(stringResource(R.string.settings_action_ok))
-                }
-            } else {
-                Button(
-                    onClick = viewModel::saveSelection,
-                    enabled = interaction.selectedLabel != null && !interaction.busy,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                ) {
-                    Text(
-                        stringResource(
-                            if (interaction.needsEnable) R.string.settings_learning_enable_and_save
-                            else R.string.settings_learning_save_correction,
-                        ),
-                    )
-                }
-                TextButton(
-                    onClick = viewModel::dismiss,
-                    enabled = !interaction.busy,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(stringResource(R.string.settings_action_cancel))
-                }
-            }
-
-            Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
-        }
-    }
-}
-
-@Composable
-private fun LearningLabelRadioGroup(
-    selectedLabel: LearningLabel?,
-    enabled: Boolean,
-    onSelect: (LearningLabel) -> Unit,
-) {
-    Column(
-        modifier = Modifier.fillMaxWidth().selectableGroup(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        LearningLabelRadioRow(
-            title = stringResource(R.string.settings_learning_label_normal),
-            subtitle = stringResource(R.string.settings_learning_normal_desc),
-            selected = selectedLabel == LearningLabel.NORMAL,
-            enabled = enabled,
-            onClick = { onSelect(LearningLabel.NORMAL) },
-        )
-        LearningLabelRadioRow(
-            title = stringResource(R.string.settings_learning_label_spam),
-            subtitle = stringResource(R.string.settings_learning_spam_desc),
-            selected = selectedLabel == LearningLabel.SPAM,
-            enabled = enabled,
-            onClick = { onSelect(LearningLabel.SPAM) },
-        )
-    }
-}
-
-@Composable
-private fun LearningLabelRadioRow(
-    title: String,
-    subtitle: String,
-    selected: Boolean,
-    enabled: Boolean,
-    onClick: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .defaultMinSize(minHeight = 56.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .selectable(
-                selected = selected,
-                enabled = enabled,
-                role = Role.RadioButton,
-                onClick = onClick,
-            )
-            .padding(horizontal = 8.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        RadioButton(
-            selected = selected,
-            onClick = null,
-            enabled = enabled,
-        )
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            Text(
-                subtitle,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
     }
 }
 

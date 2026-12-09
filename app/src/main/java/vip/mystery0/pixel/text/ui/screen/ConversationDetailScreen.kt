@@ -34,6 +34,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -119,11 +120,11 @@ fun ConversationDetailScreen(
         content: String,
         sender: String,
         category: String,
-    ) -> Unit = { _, _, _ -> },
-    onNavigateToLearningContribution: (String, String, String, LearningFeedback?) -> Unit = { _, _, _, _ -> },
-    onNavigateToPersonalLearning: () -> Unit = {},
-    onNavigateToSenderWhitelist: () -> Unit = {},
-    onNavigateToKeywordSpam: () -> Unit = {},
+    ) -> Unit,
+    onNavigateToLearningContribution: (String, String, String, LearningFeedback?) -> Unit,
+    onNavigateToPersonalLearning: () -> Unit,
+    onNavigateToSenderWhitelist: () -> Unit,
+    onNavigateToKeywordSpam: () -> Unit,
     learningViewModel: PersonalLearningViewModel = koinViewModel(),
     onOpenMmsPart: (vip.mystery0.pixel.text.domain.model.mms.MmsPartKey) -> Unit = {},
     isTablet: Boolean = false,
@@ -388,6 +389,14 @@ fun ConversationDetailScreen(
         else -> address
     }
     val canReportSelectedSample = selectedMessage?.content?.isNotBlank() == true
+    val correctableMessage = selectedMessage?.takeIf { !it.isMms && it.content.isNotBlank() }
+
+    fun correctSelectedMessage() {
+        correctableMessage?.let { message ->
+            learningViewModel.begin(message)
+            selectedMessageIds.clear()
+        }
+    }
 
     LaunchedEffect(Unit) {
         viewModel.deleteMessageResultEvents.collect { event ->
@@ -483,6 +492,14 @@ fun ConversationDetailScreen(
                         }) {
                             Icon(Icons.Rounded.Delete, contentDescription = stringResource(R.string.conv_cd_delete))
                         }
+                        if (correctableMessage != null) {
+                            IconButton(onClick = ::correctSelectedMessage) {
+                                Icon(
+                                    Icons.Rounded.AutoFixHigh,
+                                    contentDescription = stringResource(R.string.conv_learning_correct_action),
+                                )
+                            }
+                        }
                         if (selectedMessageIds.size == 1) {
                             var showMoreMenu by remember { mutableStateOf(false) }
                             Box {
@@ -513,11 +530,11 @@ fun ConversationDetailScreen(
                                     )
                                     DropdownMenuItem(
                                         text = { Text(stringResource(R.string.conv_menu_adjust_category)) },
-                                        enabled = selectedMessage != null && !selectedMessage.isMms,
+                                        leadingIcon = { Icon(Icons.Rounded.AutoFixHigh, contentDescription = null) },
+                                        enabled = correctableMessage != null,
                                         onClick = {
                                             showMoreMenu = false
-                                            selectedMessage?.let(learningViewModel::begin)
-                                            selectedMessageIds.clear()
+                                            correctSelectedMessage()
                                         }
                                     )
                                     DropdownMenuItem(

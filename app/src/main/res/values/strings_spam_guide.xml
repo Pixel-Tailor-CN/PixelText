@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="spam_guide_ui_title">How spam checks work</string>
+    <string name="spam_guide_ui_synced">Using your current settings</string>
+    <string name="spam_guide_ui_editing">Trying different settings</string>
+    <string name="spam_guide_ui_intro">Pick a sample message to see why your phone lets it through or flags it as spam.</string>
+    <string name="spam_guide_ui_scenarios">Choose a sample message</string>
+    <string name="spam_guide_ui_controls">Try different settings</string>
+    <string name="spam_guide_ui_controls_hint">Your phone settings stay the same until you apply a change.</string>
+    <string name="spam_guide_ui_model">Offline spam model</string>
+    <string name="spam_guide_ui_learning">Personal learning</string>
+    <string name="spam_guide_ui_correction">Simulate a previous correction</string>
+    <string name="spam_guide_ui_contribute">Simulate sharing a redacted correction</string>
+    <string name="spam_guide_ui_demo_only">Only in this demo</string>
+    <string name="spam_guide_ui_restore">Reset to current settings</string>
+    <string name="spam_guide_ui_apply">Apply to my settings</string>
+    <string name="spam_guide_ui_pipeline">How the decision is made</string>
+    <string name="spam_guide_ui_replay">Replay</string>
+    <string name="spam_guide_ui_pending">Waiting</string>
+    <string name="spam_guide_ui_running">Checking</string>
+    <string name="spam_guide_ui_expand">Show details</string>
+    <string name="spam_guide_ui_collapse">Hide details</string>
+    <string name="spam_guide_ui_expanded">Expanded</string>
+    <string name="spam_guide_ui_collapsed">Collapsed</string>
+    <string name="spam_guide_ui_enable_cta">Try personal learning in the demo</string>
+    <string name="spam_guide_ui_settings_cta">Review setting changes</string>
+    <string name="spam_guide_settings_applied">Phone settings updated</string>
+    <string name="spam_guide_settings_enabled_both">Settings applied. Personal learning and on-device detection are both on.</string>
+    <string name="spam_guide_settings_apply_failed">Check your phone settings and retry any changes that were not saved.</string>
+    <string name="spam_guide_ui_corrected_this_sms">Simulate correcting this message</string>
+    <string name="spam_guide_ui_auto_delete">You previously chose automatic deletion. Applying “Mute spam notifications” will also automatically delete incoming messages flagged as spam.</string>
+    <string name="spam_guide_ui_learning_privacy">Start with a few messages your phone got wrong. Your corrections help the offline model learn which messages you want. Learning stays on this phone, and your original texts are never uploaded by personal learning.</string>
+    <string name="spam_guide_ui_shared_benefit">Sharing a redacted sample is optional. If you check it, confirm the upload, and it passes review, it may help other people recognize similar messages.</string>
+</resources>
