@@ -73,12 +73,59 @@ class DataInitializationWorker(context: Context, parameters: WorkerParameters) :
             failure("permission_required", InitializationStatus.WAITING_PERMISSION)
             Result.failure()
         } catch (error: Exception) {
-            val category = if (error is java.io.IOException) "io_error" else error.javaClass.simpleName
-            failure(category, InitializationStatus.FAILED, error)
-            Result.retry()
+            if (errorChain(error).any { it is vip.mystery0.pixel.text.data.source.SmsAccessException }) {
+                failure("permission_required", InitializationStatus.WAITING_PERMISSION)
+                Result.failure()
+            } else {
+                failure(classifyErrorCategory(error), InitializationStatus.FAILED, error)
+                Result.retry()
+            }
         } finally {
             repository.pauseProgress()
         }
+    }
+
+    /** 基于对象身份沿 cause 链遍历，避免异常自引用或循环导致死循环。 */
+    private fun errorChain(error: Throwable): List<Throwable> {
+        val visited = java.util.Collections.newSetFromMap(
+            java.util.IdentityHashMap<Throwable, Boolean>()
+        )
+        val chain = ArrayList<Throwable>()
+        var current: Throwable? = error
+        while (current != null && visited.add(current)) {
+            chain.add(current)
+            current = current.cause
+        }
+        return chain
+    }
+
+    /** 沿 cause 链归类，避免 R8 混淆后的第三方短类名进入状态与诊断日志。 */
+    private fun classifyErrorCategory(error: Throwable): String {
+        val chain = errorChain(error)
+        val artifactMarkers = listOf(
+            "invalid artifact size",
+            "invalid artifact hash",
+            "bundle file missing",
+            "bundle changed during validation",
+            "vocabulary size mismatch",
+        )
+        val artifactFailure = chain.any { cause ->
+            (cause is IllegalArgumentException || cause is IllegalStateException) &&
+                artifactMarkers.any { marker -> cause.message?.contains(marker) == true }
+        }
+        if (artifactFailure) return "model_artifact_error"
+        if (chain.any { it is java.io.IOException }) return "io_error"
+        if (chain.any { it is android.database.sqlite.SQLiteException }) return "database_error"
+        if (chain.any { it is SecurityException }) return "security_error"
+        val readable = chain.firstOrNull { cause ->
+            cause.javaClass.name.startsWith("java.") ||
+                cause.javaClass.name.startsWith("javax.") ||
+                cause.javaClass.name.startsWith("android.") ||
+                cause.javaClass.name.startsWith("org.json.")
+        }?.javaClass?.simpleName?.takeIf { it.isNotEmpty() }
+        if (readable != null) return readable
+        if (chain.any { it is org.koin.core.error.InstanceCreationException }) return "di_creation_error"
+        return "unexpected_error"
     }
 
     private suspend fun failure(category: String, status: InitializationStatus, error: Throwable? = null) {
