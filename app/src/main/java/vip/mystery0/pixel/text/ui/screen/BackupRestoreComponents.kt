@@ -19,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.semantics.Role
@@ -58,9 +59,11 @@ internal fun BackupSectionSelection(
     sections: List<BackupSection>,
     selection: Set<BackupSection>,
     onSelectionChange: (Set<BackupSection>) -> Unit,
+    supportingText: @Composable (BackupSection) -> String? = { null },
 ) {
     Column {
         sections.forEach { section ->
+            val note = supportingText(section)
             Row(
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(
                     value = section in selection,
@@ -68,12 +71,28 @@ internal fun BackupSectionSelection(
                     onValueChange = { selected ->
                         onSelectionChange(if (selected) selection + section else selection - section)
                     },
-                ),
+                ).padding(vertical = if (note == null) 0.dp else 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Checkbox(checked = section in selection, onCheckedChange = null)
-                Text(section.label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                Checkbox(
+                    checked = section in selection,
+                    onCheckedChange = null,
+                    modifier = Modifier.clearAndSetSemantics {},
+                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(section.label, style = MaterialTheme.typography.bodyLarge)
+                    if (note != null) {
+                        Text(
+                            note,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             }
         }
     }

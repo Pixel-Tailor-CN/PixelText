@@ -32,8 +32,11 @@
     <string name="domain_backup_error_keywords_too_large">Keyword data exceeds the backup limit</string>
     <string name="domain_backup_error_duplicate_source_id">Backup contains duplicate message source IDs</string>
     <string name="domain_backup_error_sms_count_mismatch">Message count does not match the backup manifest</string>
-    <string name="domain_backup_error_theme_bg_missing">Theme background file is missing; please re-select a background before backing up</string>
+    <string name="domain_backup_error_theme_bg_missing">Some theme background images are missing; please fix them before backing up</string>
     <string name="domain_backup_error_invalid_settings_data">Invalid settings data</string>
+    <string name="domain_backup_error_too_many_entries">Backup contains too many entries</string>
+    <string name="domain_backup_error_invalid_theme_library">The theme library in this backup is invalid</string>
+    <string name="domain_backup_error_unsupported_theme_library">The theme library in this backup is not supported</string>
     <string name="domain_backup_error_invalid_quick_action">Invalid notification quick action label</string>
     <string name="domain_backup_error_theme_out_of_range">Theme configuration is out of allowed range</string>
     <string name="domain_backup_error_theme_image_invalid">Theme image is invalid or too large</string>

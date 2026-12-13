@@ -24,7 +24,7 @@ import vip.mystery0.pixel.text.domain.spam.KeywordSpamRepository
 import java.io.File
 import java.util.UUID
 
-class BackupRepositoryImpl(
+internal class BackupRepositoryImpl(
     private val context: Context,
     private val codec: BackupArchiveCodec,
     private val snapshots: AppDatabaseSnapshotter,
@@ -69,6 +69,11 @@ class BackupRepositoryImpl(
             backupRequire(secret == null || secret.isNotEmpty(), context.getString(R.string.domain_backup_error_empty_password))
             discardPreview()
             val directory = newDirectory()
+            val manifestSchemaVersion = if (BackupSection.SETTINGS in sections) {
+                CURRENT_BACKUP_SCHEMA_VERSION_WITH_SETTINGS
+            } else {
+                CURRENT_BACKUP_SCHEMA_VERSION_WITHOUT_SETTINGS
+            }
             var exported = false
             try {
                 var syncedAt: Long? = null
@@ -86,15 +91,22 @@ class BackupRepositoryImpl(
                     phase(BackupPhase.SNAPSHOTTING)
                     snapshots.capture(directory, sections)
                 }
-                if (BackupSection.SETTINGS in sections) { settings.export(directory); settings.validate(directory) }
+                if (BackupSection.SETTINGS in sections) { settings.export(directory); settings.validate(directory, manifestSchemaVersion) }
                 val count = smsCount(directory)
                 val entries = mutableListOf<BackupEntry>()
                 for (file in directory.walkTopDown().filter { it.isFile }.sortedBy { it.path }) {
                     entries += codec.describe(file, file.relativeTo(directory).invariantSeparatorsPath)
                 }
                 backupRequire(entries.sumOf { it.size } <= MAX_BACKUP_BYTES)
-                val manifest = BackupManifest(appVersion = BuildConfig.VERSION_NAME, createdAt = System.currentTimeMillis(),
-                    smsSyncedAt = syncedAt, sections = sections.toList(), smsCount = count, entries = entries)
+                backupRequire(
+                    entries.size + 1 <= backupEntryLimitFor(manifestSchemaVersion),
+                    context.getString(R.string.domain_backup_error_too_many_entries),
+                )
+                val manifest = BackupManifest(
+                    schemaVersion = manifestSchemaVersion,
+                    appVersion = BuildConfig.VERSION_NAME, createdAt = System.currentTimeMillis(),
+                    smsSyncedAt = syncedAt, sections = sections.toList(), smsCount = count, entries = entries,
+                )
                 reader.validate(ValidatedBackup(directory, manifest))
                 phase(BackupPhase.EXPORTING)
                 codec.export(directory, manifest, uri, secret)
@@ -117,11 +129,21 @@ class BackupRepositoryImpl(
             try {
                 val backup = codec.inspect(uri, secret, directory)
                 reader.validate(backup)
-                if (BackupSection.SETTINGS in backup.manifest.sections) settings.validate(directory)
-                else backupRequire(!File(directory, "settings.json").exists() && !File(directory, "theme").exists())
+                val validatedSettings = if (BackupSection.SETTINGS in backup.manifest.sections) {
+                    settings.validate(directory, backup.manifest.schemaVersion)
+                } else {
+                    backupRequire(!File(directory, "settings.json").exists() && !File(directory, "theme").exists())
+                    null
+                }
                 inspected = backup
-                mutable.update { it.copy(phase = BackupPhase.PREVIEW, preview = BackupPreview(directory.name,
-                    backup.manifest.sections.toSet(), backup.manifest.smsCount, backup.manifest.createdAt)) }
+                mutable.update { it.copy(phase = BackupPhase.PREVIEW, preview = BackupPreview(
+                    directory.name,
+                    backup.manifest.sections.toSet(),
+                    backup.manifest.smsCount,
+                    backup.manifest.createdAt,
+                    validatedSettings?.themeRestoreMode
+                        ?: vip.mystery0.pixel.text.domain.backup.BackupThemeRestoreMode.NONE,
+                )) }
                 keep = true
             } finally { if (!keep) directory.deleteRecursively() }
         }) secret?.fill('\u0000')
@@ -145,6 +167,13 @@ class BackupRepositoryImpl(
                     sections.isNotEmpty() && backup.manifest.sections.containsAll(sections),
                     context.getString(R.string.domain_backup_error_invalid_restore_sections),
                 )
+                // 预览到提交之间重新核对实际 ZIP 与暂存图片；坏包在写入前整体拒绝。
+                val validatedSettings = if (BackupSection.SETTINGS in sections) {
+                    codec.verifyStaged(backup)
+                    settings.validate(backup.directory, backup.manifest.schemaVersion)
+                } else {
+                    null
+                }
                 if (BackupSection.SMS in sections) sms.requireAccess()
                 // 所有包含历史数据/设置的恢复都建立保护，避免应用设置提前开启清理。
                 safety.begin()
@@ -165,7 +194,7 @@ class BackupRepositoryImpl(
                         publishSummary(summary)
                     }
                     if (BackupSection.SETTINGS in sections) {
-                        settings.restore(backup.directory)
+                        settings.restore(backup.directory, requireNotNull(validatedSettings))
                         summary =
                             summary.copy(completedSections = summary.completedSections + BackupSection.SETTINGS)
                         publishSummary(summary)
@@ -262,6 +291,7 @@ class BackupRepositoryImpl(
                 val message = when (error) {
                     is SmsAccessException -> error.state.userMessage
                     is BackupException -> error.message
+                    is BackupFailure -> backupFailureMessage(error.reason)
                     is SecurityException -> if (context.smsAccessState() != SmsAccessState.READY) {
                         context.smsAccessState().userMessage
                     } else context.getString(R.string.domain_backup_error_access_selected_file)
@@ -297,4 +327,30 @@ class BackupRepositoryImpl(
         if (!file.exists()) return 0
         return reader.open(file).use { db -> db.rawQuery("SELECT COUNT(*) FROM mirror_message", null).use { it.moveToFirst(); it.getLong(0) } }
     }
+
+    private fun backupFailureMessage(reason: BackupFailureReason): String = context.getString(
+        when (reason) {
+            BackupFailureReason.DISALLOWED_FILE -> R.string.domain_backup_error_disallowed_temp_file
+            BackupFailureReason.TOO_MANY_ENTRIES -> R.string.domain_backup_error_too_many_entries
+            BackupFailureReason.MANIFEST_MISSING -> R.string.domain_backup_error_missing_manifest
+            BackupFailureReason.UNSUPPORTED_FORMAT,
+            BackupFailureReason.SETTINGS_VERSION_MISMATCH -> R.string.domain_backup_error_unsupported_format
+            BackupFailureReason.ENTRIES_MISMATCH,
+            BackupFailureReason.THEME_REFERENCE_MISMATCH -> R.string.domain_backup_error_entries_mismatch
+            BackupFailureReason.INTEGRITY_FAILED -> R.string.domain_backup_error_integrity_failed
+            BackupFailureReason.SIZE_LIMIT -> R.string.domain_backup_error_exceeds_size_limit
+            BackupFailureReason.INSUFFICIENT_STAGING_SPACE ->
+                R.string.domain_backup_error_insufficient_staging_space
+            BackupFailureReason.SETTINGS_INVALID -> R.string.domain_backup_error_invalid_settings_data
+            BackupFailureReason.THEME_LIBRARY_UNSUPPORTED ->
+                R.string.domain_backup_error_unsupported_theme_library
+            BackupFailureReason.THEME_LIBRARY_INVALID -> R.string.domain_backup_error_invalid_theme_library
+            BackupFailureReason.THEME_IMAGE_MISSING -> R.string.domain_backup_error_theme_bg_missing
+            BackupFailureReason.THEME_IMAGE_INVALID -> R.string.domain_backup_error_theme_image_invalid
+            BackupFailureReason.ENCRYPTED_NEEDS_PASSWORD ->
+                R.string.domain_backup_error_encrypted_needs_password
+            BackupFailureReason.INVALID_OR_UNSUPPORTED ->
+                R.string.domain_backup_error_invalid_or_unsupported
+        },
+    )
 }

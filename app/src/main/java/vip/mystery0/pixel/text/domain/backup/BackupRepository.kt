@@ -18,7 +18,29 @@ enum class BackupPhase {
     IDLE, SYNCING_MIRROR, SNAPSHOTTING, EXPORTING, VALIDATING, PREVIEW,
     RESTORING, REBUILDING, COMPLETED, INTERRUPTED, FAILED
 }
-data class BackupPreview(val token: String, val sections: Set<BackupSection>, val smsCount: Long, val createdAt: Long)
+
+/** 设置分区对主题库的实际恢复语义，由校验后的备份内容决定。 */
+enum class BackupThemeRestoreMode {
+    /** 备份不含设置分区。 */
+    NONE,
+
+    /** 新版完整主题库，勾选设置时整体替换本机库。 */
+    REPLACE_LIBRARY,
+
+    /** 旧版单套配置含视觉定制，迁移为一套已启用主题并保留本机其他安装。 */
+    LEGACY_MIGRATE_THEME,
+
+    /** 旧版只有阅读偏好或默认外观，应用偏好并启用内置默认。 */
+    LEGACY_READING_ONLY,
+}
+
+data class BackupPreview(
+    val token: String,
+    val sections: Set<BackupSection>,
+    val smsCount: Long,
+    val createdAt: Long,
+    val themeRestoreMode: BackupThemeRestoreMode = BackupThemeRestoreMode.NONE,
+)
 data class BackupSummary(
     val inserted: Long = 0, val existing: Long = 0, val failed: Long = 0,
     val remaining: Long = 0, val convertedOutgoing: Long = 0,

@@ -14,9 +14,11 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.listSaver
@@ -272,7 +274,47 @@ fun BackupRestoreScreen(onNavigateBack: () -> Unit, viewModel: BackupViewModel =
                             sections = BackupSection.entries.filter { it in preview.sections },
                             selection = selection,
                             onSelectionChange = { selection = it },
+                            supportingText = { section ->
+                                if (section != BackupSection.SETTINGS) {
+                                    null
+                                } else if (section !in selection) {
+                                    stringResource(R.string.settings_backup_export_settings_desc)
+                                } else when (preview.themeRestoreMode) {
+                                    BackupThemeRestoreMode.REPLACE_LIBRARY ->
+                                        stringResource(R.string.settings_backup_preview_settings_replace)
+                                    BackupThemeRestoreMode.LEGACY_MIGRATE_THEME ->
+                                        stringResource(R.string.settings_backup_preview_settings_legacy_theme)
+                                    BackupThemeRestoreMode.LEGACY_READING_ONLY ->
+                                        stringResource(R.string.settings_backup_preview_settings_legacy_reading)
+                                    BackupThemeRestoreMode.NONE -> null
+                                }
+                            },
                         )
+                        if (BackupSection.SETTINGS in selection &&
+                            preview.themeRestoreMode == BackupThemeRestoreMode.REPLACE_LIBRARY
+                        ) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.errorContainer,
+                                contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.Top,
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.WarningAmber,
+                                        contentDescription = null,
+                                    )
+                                    Text(
+                                        stringResource(R.string.settings_backup_preview_theme_replace_warning),
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                }
+                            }
+                        }
                         Text(
                             stringResource(R.string.settings_backup_preview_note),
                             style = MaterialTheme.typography.bodyMedium,
@@ -453,7 +495,15 @@ fun BackupRestoreScreen(onNavigateBack: () -> Unit, viewModel: BackupViewModel =
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (restored) {
-                        Text(stringResource(R.string.settings_backup_completed_restore_body))
+                        Text(
+                            stringResource(
+                                if (BackupSection.SMS in state.summary.completedSections) {
+                                    R.string.settings_backup_completed_restore_body
+                                } else {
+                                    R.string.settings_backup_completed_restore_body_no_sms
+                                },
+                            ),
+                        )
                         BackupResultDetails(state.summary)
                     } else {
                         Text(stringResource(R.string.settings_backup_completed_export_body))
@@ -468,7 +518,10 @@ fun BackupRestoreScreen(onNavigateBack: () -> Unit, viewModel: BackupViewModel =
         onDismissRequest = { showExportContentDialog = false },
         title = { Text(stringResource(R.string.settings_backup_export_dialog_title)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+            ) {
                 Text(stringResource(R.string.settings_backup_export_dialog_body))
                 if (encrypt && (password.isEmpty() || password != confirmation)) {
                     Text(
@@ -481,6 +534,13 @@ fun BackupRestoreScreen(onNavigateBack: () -> Unit, viewModel: BackupViewModel =
                     sections = BackupSection.entries,
                     selection = selection,
                     onSelectionChange = { selection = it },
+                    supportingText = { section ->
+                        if (section == BackupSection.SETTINGS) {
+                            stringResource(R.string.settings_backup_export_settings_desc)
+                        } else {
+                            null
+                        }
+                    },
                 )
             }
         },
@@ -499,14 +559,42 @@ fun BackupRestoreScreen(onNavigateBack: () -> Unit, viewModel: BackupViewModel =
     if (warning) AlertDialog(
         onDismissRequest = { warning = false },
         title = { Text(stringResource(R.string.settings_backup_unencrypted_title)) },
-        text = { Text(stringResource(R.string.settings_backup_unencrypted_body)) },
+        text = {
+            val body = when {
+                BackupSection.SETTINGS in selection && BackupSection.SMS in selection ->
+                    R.string.settings_backup_unencrypted_body_all
+                BackupSection.SETTINGS in selection ->
+                    R.string.settings_backup_unencrypted_body_settings
+                BackupSection.SMS in selection && BackupSection.RULES in selection ->
+                    R.string.settings_backup_unencrypted_body_no_settings
+                BackupSection.SMS in selection ->
+                    R.string.settings_backup_unencrypted_body_sms
+                else -> R.string.settings_backup_unencrypted_body_rules
+            }
+            Text(stringResource(body))
+        },
         confirmButton = { TextButton(onClick = { warning = false; createFile() }) { Text(stringResource(R.string.settings_backup_unencrypted_confirm)) } },
         dismissButton = { TextButton(onClick = { warning = false }) { Text(stringResource(R.string.settings_action_cancel)) } },
     )
     if (restoreConfirm && preview != null) AlertDialog(
         onDismissRequest = { restoreConfirm = false },
         title = { Text(stringResource(R.string.settings_backup_restore_confirm_title)) },
-        text = { Text(stringResource(R.string.settings_backup_restore_confirm_body)) },
+        text = {
+            val body = when {
+                BackupSection.SETTINGS !in selection -> R.string.settings_backup_restore_confirm_no_settings
+                preview.themeRestoreMode == BackupThemeRestoreMode.REPLACE_LIBRARY ->
+                    R.string.settings_backup_restore_confirm_replace_themes
+                preview.themeRestoreMode == BackupThemeRestoreMode.LEGACY_MIGRATE_THEME ->
+                    R.string.settings_backup_restore_confirm_legacy_theme
+                preview.themeRestoreMode == BackupThemeRestoreMode.LEGACY_READING_ONLY ->
+                    R.string.settings_backup_restore_confirm_legacy_reading
+                else -> R.string.settings_backup_restore_confirm_body
+            }
+            Text(
+                stringResource(body),
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+            )
+        },
         confirmButton = { TextButton(onClick = { restoreConfirm = false; viewModel.restore(preview.token, selection) }) { Text(stringResource(R.string.settings_backup_restore_confirm_button)) } },
         dismissButton = { TextButton(onClick = { restoreConfirm = false }) { Text(stringResource(R.string.settings_action_cancel)) } },
     )

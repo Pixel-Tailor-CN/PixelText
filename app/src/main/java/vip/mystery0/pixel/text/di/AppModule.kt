@@ -127,7 +127,10 @@ val appModule = module {
     single { vip.mystery0.pixel.text.data.backup.AppDatabaseSnapshotter(get()) }
     single { vip.mystery0.pixel.text.data.backup.BackupDatabaseReader(get()) }
     single { vip.mystery0.pixel.text.data.backup.BackupArchiveCodec(androidContext()) }
-    single { vip.mystery0.pixel.text.data.backup.BackupSettingsMapper(androidContext(), get(), get(), get(), get(), get()) }
+    single { vip.mystery0.pixel.text.data.backup.BackupSettingsMapper(
+        androidContext(), get(), get(), get(), get(),
+        vip.mystery0.pixel.text.data.backup.AndroidThemeBackupImageValidator(),
+    ) }
     single { vip.mystery0.pixel.text.data.backup.BackupRuleStore(get<vip.mystery0.pixel.text.domain.spam.SenderWhitelistRepository>() as vip.mystery0.pixel.text.data.repository.SenderWhitelistRepositoryImpl) }
     single { vip.mystery0.pixel.text.data.backup.SmsRestoreDataSource(androidContext(), get(), get(), get(), get()) }
     single<vip.mystery0.pixel.text.domain.backup.BackupRepository> {

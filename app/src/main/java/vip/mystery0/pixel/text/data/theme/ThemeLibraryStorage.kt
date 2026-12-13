@@ -36,11 +36,163 @@ internal sealed interface ThemeStorageLoadResult {
     data class Failure(val failure: ThemeLibraryLoadFailure) : ThemeStorageLoadResult
 }
 
+/**
+ * 索引与备份共用同一套严格解码结果。
+ * [canonical] 表示解码值本身已与规范化结果一致；备份必须要求规范化不改写坏字段。
+ */
+internal sealed interface ThemeLibraryDecodeResult {
+    data class Success(
+        val library: ThemeLibrary,
+        val canonical: Boolean,
+    ) : ThemeLibraryDecodeResult
+
+    data class Failure(val failure: ThemeLibraryLoadFailure) : ThemeLibraryDecodeResult
+}
+
 @JsonClass(generateAdapter = true)
 internal data class ThemeLibraryDocument(
     val formatVersion: Int = CURRENT_THEME_LIBRARY_STORAGE_VERSION,
     val library: ThemeLibrary = ThemeLibrary(),
 )
+
+private fun rawMapAdapter(moshi: Moshi): com.squareup.moshi.JsonAdapter<Map<String, Any?>> =
+    moshi.adapter(
+        Types.newParameterizedType(
+            Map::class.java,
+            String::class.java,
+            Any::class.java,
+        ),
+    )
+
+/** 解析带外层格式版本的索引文档，先校验版本再看库内容。 */
+internal fun decodeThemeLibraryDocument(
+    json: String,
+    moshi: Moshi,
+): ThemeLibraryDecodeResult {
+    val root = try {
+        rawMapAdapter(moshi).fromJson(json)
+    } catch (_: Throwable) {
+        return ThemeLibraryDecodeResult.Failure(ThemeLibraryLoadFailure.CORRUPT)
+    } ?: return ThemeLibraryDecodeResult.Failure(ThemeLibraryLoadFailure.CORRUPT)
+
+    val formatVersion = root["formatVersion"].asIntOrNull()
+        ?: return ThemeLibraryDecodeResult.Failure(ThemeLibraryLoadFailure.CORRUPT)
+    if (formatVersion != CURRENT_THEME_LIBRARY_STORAGE_VERSION) {
+        return ThemeLibraryDecodeResult.Failure(ThemeLibraryLoadFailure.UNSUPPORTED_VERSION)
+    }
+    val libraryMap = root["library"] as? Map<*, *>
+        ?: return ThemeLibraryDecodeResult.Failure(ThemeLibraryLoadFailure.CORRUPT)
+    return decodeThemeLibraryValue(libraryMap, moshi)
+}
+
+/**
+ * 校验库外层必要字段、版本与规范化稳定性。
+ * 备份导入要求 [ThemeLibraryDecodeResult.Success.canonical]，索引恢复仍允许局部规范化。
+ */
+internal fun decodeThemeLibraryValue(
+    libraryMap: Map<*, *>,
+    moshi: Moshi,
+): ThemeLibraryDecodeResult {
+    when (validateLibraryShape(libraryMap)) {
+        ShapeCheck.CORRUPT -> return ThemeLibraryDecodeResult.Failure(
+            ThemeLibraryLoadFailure.CORRUPT,
+        )
+        ShapeCheck.UNSUPPORTED -> return ThemeLibraryDecodeResult.Failure(
+            ThemeLibraryLoadFailure.UNSUPPORTED_VERSION,
+        )
+        ShapeCheck.OK -> Unit
+    }
+
+    val decoded = try {
+        moshi.adapter(ThemeLibrary::class.java).fromJsonValue(libraryMap)
+    } catch (_: Throwable) {
+        null
+    } ?: return ThemeLibraryDecodeResult.Failure(ThemeLibraryLoadFailure.CORRUPT)
+
+    if (decoded.schemaVersion != CURRENT_THEME_LIBRARY_SCHEMA_VERSION) {
+        return ThemeLibraryDecodeResult.Failure(ThemeLibraryLoadFailure.UNSUPPORTED_VERSION)
+    }
+    val normalized = try {
+        decoded.normalized()
+    } catch (_: Throwable) {
+        return ThemeLibraryDecodeResult.Failure(ThemeLibraryLoadFailure.CORRUPT)
+    }
+    return ThemeLibraryDecodeResult.Success(normalized, canonical = decoded == normalized)
+}
+
+private fun validateLibraryShape(library: Map<*, *>): ShapeCheck {
+    val schemaVersion = library["schemaVersion"].asIntOrNull()
+        ?: return ShapeCheck.CORRUPT
+    if (schemaVersion != CURRENT_THEME_LIBRARY_SCHEMA_VERSION) {
+        return ShapeCheck.UNSUPPORTED
+    }
+    if (library["activeThemeId"] !is String) {
+        return ShapeCheck.CORRUPT
+    }
+    if (library["appearanceMode"] !is String) {
+        return ShapeCheck.CORRUPT
+    }
+    val reading = library["readingPreferences"] as? Map<*, *>
+        ?: return ShapeCheck.CORRUPT
+    if (reading["showSimInfo"] !is Boolean) {
+        return ShapeCheck.CORRUPT
+    }
+    if (reading["inputPlaceholder"] !is String) {
+        return ShapeCheck.CORRUPT
+    }
+    if (reading["textScale"].asDoubleOrNull() == null) {
+        return ShapeCheck.CORRUPT
+    }
+    val themes = library["installedThemes"] as? List<*>
+        ?: return ShapeCheck.CORRUPT
+    if (themes.isEmpty()) {
+        return ShapeCheck.CORRUPT
+    }
+    themes.forEach { item ->
+        val theme = item as? Map<*, *> ?: return ShapeCheck.CORRUPT
+        if (theme["id"] !is String ||
+            theme["displayName"] !is String ||
+            theme["originalDisplayName"] !is String ||
+            theme["publicInfo"] !is Map<*, *> ||
+            theme["source"] !is String ||
+            theme["installedAt"].asLongOrNull() == null ||
+            theme["revision"].asLongOrNull() == null ||
+            theme["original"] !is Map<*, *> ||
+            theme["overrides"] !is Map<*, *>
+        ) {
+            return ShapeCheck.CORRUPT
+        }
+    }
+    return ShapeCheck.OK
+}
+
+private enum class ShapeCheck { OK, CORRUPT, UNSUPPORTED }
+
+private fun Any?.asIntOrNull(): Int? {
+    val value = asLongOrNull() ?: return null
+    if (value < Int.MIN_VALUE || value > Int.MAX_VALUE) {
+        return null
+    }
+    return value.toInt()
+}
+
+private fun Any?.asLongOrNull(): Long? {
+    val number = this as? Number ?: return null
+    val double = number.toDouble()
+    if (!double.isFinite() || double % 1.0 != 0.0) {
+        return null
+    }
+    if (double < Long.MIN_VALUE.toDouble() || double > Long.MAX_VALUE.toDouble()) {
+        return null
+    }
+    return double.toLong()
+}
+
+private fun Any?.asDoubleOrNull(): Double? {
+    val number = this as? Number ?: return null
+    val value = number.toDouble()
+    return value.takeIf { it.isFinite() }
+}
 
 /**
  * 主题库索引的纯 JVM 读写核心。先验证外层格式与必要字段，再解码并规范化领域模型；
@@ -59,14 +211,7 @@ internal class ThemeLibraryStorage(
 
     private val legacyAdapter = moshi.adapter(ThemeConfiguration::class.java)
     private val documentAdapter = moshi.adapter(ThemeLibraryDocument::class.java)
-    private val rawMapAdapter: com.squareup.moshi.JsonAdapter<Map<String, Any?>> =
-        moshi.adapter(
-            Types.newParameterizedType(
-                Map::class.java,
-                String::class.java,
-                Any::class.java,
-            ),
-        )
+    private val rawMapAdapter = rawMapAdapter(moshi)
 
     fun load(): ThemeStorageLoadResult {
         return try {
@@ -106,95 +251,10 @@ internal class ThemeLibraryStorage(
     }
 
     private fun decodeDocument(json: String): ThemeStorageLoadResult {
-        val root = try {
-            rawMapAdapter.fromJson(json)
-        } catch (_: Throwable) {
-            return ThemeStorageLoadResult.Failure(ThemeLibraryLoadFailure.CORRUPT)
-        } ?: return ThemeStorageLoadResult.Failure(ThemeLibraryLoadFailure.CORRUPT)
-
-        val formatVersion = root["formatVersion"].asIntOrNull()
-            ?: return ThemeStorageLoadResult.Failure(ThemeLibraryLoadFailure.CORRUPT)
-        if (formatVersion != CURRENT_THEME_LIBRARY_STORAGE_VERSION) {
-            return ThemeStorageLoadResult.Failure(
-                ThemeLibraryLoadFailure.UNSUPPORTED_VERSION,
-            )
+        return when (val result = decodeThemeLibraryDocument(json, moshi)) {
+            is ThemeLibraryDecodeResult.Success -> ThemeStorageLoadResult.Success(result.library)
+            is ThemeLibraryDecodeResult.Failure -> ThemeStorageLoadResult.Failure(result.failure)
         }
-        val libraryMap = root["library"] as? Map<*, *>
-            ?: return ThemeStorageLoadResult.Failure(ThemeLibraryLoadFailure.CORRUPT)
-
-        when (validateLibraryShape(libraryMap)) {
-            ShapeCheck.CORRUPT -> return ThemeStorageLoadResult.Failure(
-                ThemeLibraryLoadFailure.CORRUPT,
-            )
-            ShapeCheck.UNSUPPORTED -> return ThemeStorageLoadResult.Failure(
-                ThemeLibraryLoadFailure.UNSUPPORTED_VERSION,
-            )
-            ShapeCheck.OK -> Unit
-        }
-
-        val decoded = try {
-            documentAdapter.fromJson(json)?.library
-        } catch (_: Throwable) {
-            null
-        } ?: return ThemeStorageLoadResult.Failure(ThemeLibraryLoadFailure.CORRUPT)
-
-        if (decoded.schemaVersion != CURRENT_THEME_LIBRARY_SCHEMA_VERSION) {
-            return ThemeStorageLoadResult.Failure(
-                ThemeLibraryLoadFailure.UNSUPPORTED_VERSION,
-            )
-        }
-        val normalized = try {
-            decoded.normalized()
-        } catch (_: Throwable) {
-            return ThemeStorageLoadResult.Failure(ThemeLibraryLoadFailure.CORRUPT)
-        }
-        return ThemeStorageLoadResult.Success(normalized)
-    }
-
-    private fun validateLibraryShape(library: Map<*, *>): ShapeCheck {
-        val schemaVersion = library["schemaVersion"].asIntOrNull()
-            ?: return ShapeCheck.CORRUPT
-        if (schemaVersion != CURRENT_THEME_LIBRARY_SCHEMA_VERSION) {
-            return ShapeCheck.UNSUPPORTED
-        }
-        if (library["activeThemeId"] !is String) {
-            return ShapeCheck.CORRUPT
-        }
-        if (library["appearanceMode"] !is String) {
-            return ShapeCheck.CORRUPT
-        }
-        val reading = library["readingPreferences"] as? Map<*, *>
-            ?: return ShapeCheck.CORRUPT
-        if (reading["showSimInfo"] !is Boolean) {
-            return ShapeCheck.CORRUPT
-        }
-        if (reading["inputPlaceholder"] !is String) {
-            return ShapeCheck.CORRUPT
-        }
-        if (reading["textScale"].asDoubleOrNull() == null) {
-            return ShapeCheck.CORRUPT
-        }
-        val themes = library["installedThemes"] as? List<*>
-            ?: return ShapeCheck.CORRUPT
-        if (themes.isEmpty()) {
-            return ShapeCheck.CORRUPT
-        }
-        themes.forEach { item ->
-            val theme = item as? Map<*, *> ?: return ShapeCheck.CORRUPT
-            if (theme["id"] !is String ||
-                theme["displayName"] !is String ||
-                theme["originalDisplayName"] !is String ||
-                theme["publicInfo"] !is Map<*, *> ||
-                theme["source"] !is String ||
-                theme["installedAt"].asLongOrNull() == null ||
-                theme["revision"].asLongOrNull() == null ||
-                theme["original"] !is Map<*, *> ||
-                theme["overrides"] !is Map<*, *>
-            ) {
-                return ShapeCheck.CORRUPT
-            }
-        }
-        return ShapeCheck.OK
     }
 
     private fun migrate(): ThemeStorageLoadResult {
@@ -333,34 +393,6 @@ internal class ThemeLibraryStorage(
             }
         }
     }
-
-    private fun Any?.asIntOrNull(): Int? {
-        val value = asLongOrNull() ?: return null
-        if (value < Int.MIN_VALUE || value > Int.MAX_VALUE) {
-            return null
-        }
-        return value.toInt()
-    }
-
-    private fun Any?.asLongOrNull(): Long? {
-        val number = this as? Number ?: return null
-        val double = number.toDouble()
-        if (!double.isFinite() || double % 1.0 != 0.0) {
-            return null
-        }
-        if (double < Long.MIN_VALUE.toDouble() || double > Long.MAX_VALUE.toDouble()) {
-            return null
-        }
-        return double.toLong()
-    }
-
-    private fun Any?.asDoubleOrNull(): Double? {
-        val number = this as? Number ?: return null
-        val value = number.toDouble()
-        return value.takeIf { it.isFinite() }
-    }
-
-    private enum class ShapeCheck { OK, CORRUPT, UNSUPPORTED }
 
     private sealed interface LegacyDecode {
         data class Success(val configuration: ThemeConfiguration) : LegacyDecode
