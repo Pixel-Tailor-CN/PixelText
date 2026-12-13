@@ -159,7 +159,7 @@ private fun ConversationDetailAppearance.normalized(): ConversationDetailAppeara
     )
 }
 
-private fun ThemeColorReference?.normalizedOrNull(): ThemeColorReference? {
+internal fun ThemeColorReference?.normalizedOrNull(): ThemeColorReference? {
     val reference = this ?: return null
     return when (reference.type) {
         ThemeColorType.MATERIAL_ROLE -> {
@@ -179,7 +179,7 @@ private fun ThemeColorReference?.normalizedOrNull(): ThemeColorReference? {
     }
 }
 
-private fun ThemeImageReference?.normalizedOrNull(): ThemeImageReference? {
+internal fun ThemeImageReference?.normalizedOrNull(): ThemeImageReference? {
     val reference = this ?: return null
     val assetId = reference.assetId.trim()
     if (!isValidPersistedThemeAssetId(assetId)) {

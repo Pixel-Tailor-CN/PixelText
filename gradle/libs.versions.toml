@@ -32,6 +32,7 @@ ezvcard = "0.12.2"
 re2j = "1.8"
 zip4j = "2.11.6"
 aboutlibraries = "15.3.0"
+junit = "4.13.2"
 
 [libraries]
 aboutlibraries-compose-m3 = { module = "com.mikepenz:aboutlibraries-compose-m3", version.ref = "aboutlibraries" }
@@ -70,6 +71,8 @@ jsoup = { group = "org.jsoup", name = "jsoup", version.ref = "jsoup" }
 androidx-webkit = { group = "androidx.webkit", name = "webkit", version.ref = "webkit" }
 
 ezvcard = { group = "com.googlecode.ez-vcard", name = "ez-vcard", version.ref = "ezvcard" }
+
+junit = { group = "junit", name = "junit", version.ref = "junit" }
 
 [plugins]
 aboutlibraries = { id = "com.mikepenz.aboutlibraries.plugin.android", version.ref = "aboutlibraries" }

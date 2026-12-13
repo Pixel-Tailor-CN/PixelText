@@ -149,6 +149,8 @@ dependencies {
     implementation(libs.smartspacer.sdk.plugin)
     ksp(libs.androidx.room.compiler)
     ksp(libs.moshi.kotlin.codegen)
+
+    testImplementation(libs.junit)
 }
 
 // 将仓库中已有原文转换成插件配置，避免再维护一份转义后的许可证正文。
