@@ -6,27 +6,29 @@ import android.graphics.ImageDecoder
 import android.util.Log
 import androidx.core.graphics.scale
 import androidx.core.net.toUri
+import java.io.File
+import java.io.FileOutputStream
+import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
+import vip.mystery0.pixel.text.data.theme.ThemeAssetStore
 import vip.mystery0.pixel.text.domain.theme.ThemeAssetRepository
 import vip.mystery0.pixel.text.domain.theme.ThemeImageDraft
 import vip.mystery0.pixel.text.domain.theme.ThemeImageReference
 import vip.mystery0.pixel.text.domain.theme.ThemeMode
 import vip.mystery0.pixel.text.domain.theme.isValidPersistedThemeAssetId
-import java.io.File
-import java.io.FileOutputStream
-import java.util.UUID
 
-class ThemeAssetRepositoryImpl(
+/**
+ * Android 图片解码与草稿创建入口；正式图发布、路径解析与回收统一委托纯 JVM 核心，
+ * 保证旧详情页与新主题库共享同一图片所有权。
+ */
+internal class ThemeAssetRepositoryImpl(
     context: Context,
+    private val store: ThemeAssetStore,
 ) : ThemeAssetRepository {
     private val appContext = context.applicationContext
-    private val assetsDir: File =
-        File(appContext.filesDir, ASSETS_DIR_NAME).also { it.mkdirs() }
-    private val draftsDir: File =
-        File(appContext.cacheDir, DRAFTS_DIR_NAME).also { it.mkdirs() }
 
     override suspend fun createDraftBackground(
         mode: ThemeMode,
@@ -37,10 +39,11 @@ class ThemeAssetRepositoryImpl(
             withContext(Dispatchers.IO) {
                 try {
                     val draftId = UUID.randomUUID().toString()
-                    require(isSafeId(draftId)) {
-                        "invalid draft id draft_id=$draftId"
+                    require(isValidPersistedThemeAssetId(draftId)) {
+                        "invalid draft id"
                     }
-                    val draftFile = draftFile(draftId)
+                    val draftFile = store.draftFileForWrite(draftId)
+                        ?: error("invalid draft path")
                     decodeAndCompressToWebp(sourceUri, draftFile)
                     publishedFile = draftFile
                     Result.success(ThemeImageDraft(draftId = draftId, mode = mode))
@@ -51,7 +54,7 @@ class ThemeAssetRepositoryImpl(
                     publishedFile = null
                     Log.w(
                         TAG,
-                        "theme image decode failed uri=$sourceUri error=${error.message}",
+                        "theme image decode failed error=${error::class.java.simpleName}",
                     )
                     Result.failure(error)
                 }
@@ -62,102 +65,36 @@ class ThemeAssetRepositoryImpl(
         }
     }
 
-    override suspend fun commitDraft(draft: ThemeImageDraft): Result<ThemeImageReference> {
-        var publishedFile: File? = null
-        return try {
-            withContext(Dispatchers.IO) {
-                try {
-                    val draftFile = resolve(draft)
-                        ?: error("draft file missing draft_id=${draft.draftId}")
-                    val assetId = buildAssetId(draft.mode)
-                    require(isSafeId(assetId)) {
-                        "invalid asset id asset_id=$assetId"
-                    }
-                    val finalFile = assetFile(assetId)
-                    val tempFile = File(
-                        assetsDir,
-                        "$assetId.tmp-${UUID.randomUUID()}.webp",
-                    )
-                    try {
-                        draftFile.copyTo(tempFile, overwrite = true)
-                        if (finalFile.exists() && !finalFile.delete()) {
-                            error("failed to replace existing asset asset_id=$assetId")
-                        }
-                        if (!tempFile.renameTo(finalFile)) {
-                            error("failed to publish asset atomically asset_id=$assetId")
-                        }
-                        publishedFile = finalFile
-                    } catch (error: Throwable) {
-                        tempFile.delete()
-                        throw error
-                    }
-                    // Keep the draft until theme JSON save succeeds so callers can retry.
-                    Result.success(ThemeImageReference(assetId = assetId))
-                } catch (error: CancellationException) {
-                    throw error
-                } catch (error: Throwable) {
-                    publishedFile?.delete()
-                    publishedFile = null
-                    Log.w(
-                        TAG,
-                        "theme image commit failed draft_id=${draft.draftId} error=${error.message}",
-                    )
-                    Result.failure(error)
+    override suspend fun commitDraft(
+        draft: ThemeImageDraft,
+    ): Result<ThemeImageReference> {
+        return withContext(Dispatchers.IO) {
+            store.publishDraft(draft)
+                .onFailure {
+                    Log.w(TAG, "theme image commit failed draft_id=${draft.draftId}")
                 }
-            }
-        } catch (error: CancellationException) {
-            cleanupPublishedFile(publishedFile)
-            throw error
         }
     }
 
     override fun discardDraft(draft: ThemeImageDraft) {
-        val file = resolve(draft) ?: return
-        if (!file.delete() && file.exists()) {
+        if (!store.discardDraft(draft)) {
             Log.w(TAG, "theme draft delete failed draft_id=${draft.draftId}")
         }
     }
 
     override fun deleteAsset(reference: ThemeImageReference) {
-        val file = resolve(reference) ?: return
-        if (!file.delete() && file.exists()) {
+        if (!store.deleteAsset(reference)) {
             Log.w(TAG, "theme asset delete failed asset_id=${reference.assetId}")
         }
     }
 
-    override fun resolve(reference: ThemeImageReference): File? {
-        val assetId = reference.assetId
-        if (!isSafeId(assetId)) {
-            Log.w(TAG, "theme asset resolve rejected asset_id=$assetId")
-            return null
-        }
-        return resolveInside(assetsDir, assetFileName(assetId))
-    }
+    override fun resolve(reference: ThemeImageReference): File? = store.resolve(reference)
 
-    override fun resolve(draft: ThemeImageDraft): File? {
-        val draftId = draft.draftId
-        if (!isSafeId(draftId)) {
-            Log.w(TAG, "theme draft resolve rejected draft_id=$draftId")
-            return null
-        }
-        return resolveInside(draftsDir, draftFileName(draftId))
-    }
+    override fun resolve(draft: ThemeImageDraft): File? = store.resolve(draft)
 
     override suspend fun cleanStaleDrafts() {
         withContext(Dispatchers.IO) {
-            val cutoff = System.currentTimeMillis() - STALE_DRAFT_AGE_MILLIS
-            val files = draftsDir.listFiles() ?: return@withContext
-            files.forEach { file ->
-                if (!file.isFile) {
-                    return@forEach
-                }
-                val lastModified = file.lastModified()
-                if (lastModified in 1 until cutoff) {
-                    if (!file.delete() && file.exists()) {
-                        Log.w(TAG, "theme stale draft delete failed path=${file.name}")
-                    }
-                }
-            }
+            store.cleanStaleDrafts(ThemeAssetStore.STALE_DRAFT_AGE_MILLIS)
         }
     }
 
@@ -167,7 +104,7 @@ class ThemeAssetRepositoryImpl(
         }
         withContext(NonCancellable + Dispatchers.IO) {
             if (!file.delete() && file.exists()) {
-                Log.w(TAG, "theme published file cleanup failed path=${file.name}")
+                Log.w(TAG, "theme published file cleanup failed")
             }
         }
     }
@@ -231,54 +168,9 @@ class ThemeAssetRepositoryImpl(
         return bitmap.scale(width, height)
     }
 
-    private fun buildAssetId(mode: ThemeMode): String {
-        val modeToken = when (mode) {
-            ThemeMode.LIGHT -> "light"
-            ThemeMode.DARK -> "dark"
-        }
-        return "conversation_detail_${modeToken}_${UUID.randomUUID()}"
-    }
-
-    private fun draftFile(draftId: String): File {
-        return File(draftsDir, draftFileName(draftId))
-    }
-
-    private fun assetFile(assetId: String): File {
-        return File(assetsDir, assetFileName(assetId))
-    }
-
-    private fun draftFileName(draftId: String): String = "draft_$draftId.webp"
-
-    private fun assetFileName(assetId: String): String = "$assetId.webp"
-
-    private fun resolveInside(directory: File, fileName: String): File? {
-        if (fileName.isEmpty() || fileName.contains('/') || fileName.contains('\\')) {
-            return null
-        }
-        if (fileName.contains("..")) {
-            return null
-        }
-        val expectedDir = directory.canonicalFile.also { it.mkdirs() }
-        val candidate = File(expectedDir, fileName).canonicalFile
-        val parent = candidate.parentFile ?: return null
-        if (parent != expectedDir) {
-            Log.w(TAG, "theme path escape rejected name=$fileName")
-            return null
-        }
-        if (!candidate.exists() || !candidate.isFile) {
-            return null
-        }
-        return candidate
-    }
-
-    private fun isSafeId(id: String): Boolean = isValidPersistedThemeAssetId(id)
-
     private companion object {
         private const val TAG = "ThemeAssetRepository"
-        private const val ASSETS_DIR_NAME = "theme_assets"
-        private const val DRAFTS_DIR_NAME = "theme_drafts"
         private const val MAX_BACKGROUND_EDGE_PX = 2160
         private const val WEBP_QUALITY = 88
-        private const val STALE_DRAFT_AGE_MILLIS = 24L * 60 * 60 * 1000
     }
 }

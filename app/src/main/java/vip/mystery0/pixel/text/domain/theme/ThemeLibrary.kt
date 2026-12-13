@@ -637,6 +637,7 @@ data class ReadingPreferences(
         val normalizedPlaceholder = inputPlaceholder
             .trim()
             .takeUnicodeCodePoints(MAX_CONVERSATION_INPUT_PLACEHOLDER_LENGTH)
+            .trim()
             .ifEmpty { DEFAULT_CONVERSATION_INPUT_PLACEHOLDER }
         val normalizedScale = textScale
             .takeIf { it.isFinite() }
@@ -694,6 +695,7 @@ private fun String.normalizedThemeName(fallback: String): String {
     val cleaned = filterNot { it.isISOControl() }
         .trim()
         .takeUnicodeCodePoints(MAX_THEME_DISPLAY_NAME_LENGTH)
+        .trim()
     if (cleaned.isNotEmpty()) {
         return cleaned
     }
@@ -705,12 +707,14 @@ private fun String.normalizedDisplayAlias(): String =
     filterNot { it.isISOControl() }
         .trim()
         .takeUnicodeCodePoints(MAX_THEME_DISPLAY_NAME_LENGTH)
+        .trim()
 
 private fun String?.normalizedPublicText(maxLength: Int): String? =
     this
         ?.filterNot { it.isISOControl() }
         ?.trim()
         ?.takeUnicodeCodePoints(maxLength)
+        ?.trim()
         ?.ifEmpty { null }
 
 /** 按 Unicode 码点截断，避免拆开代理对或保留孤立代理。 */

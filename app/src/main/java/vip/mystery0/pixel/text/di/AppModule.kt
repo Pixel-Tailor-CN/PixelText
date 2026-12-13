@@ -1,5 +1,7 @@
 package vip.mystery0.pixel.text.di
 
+import java.io.File
+import java.util.UUID
 import kotlinx.coroutines.launch
 
 import coil3.ImageLoader
@@ -43,8 +45,13 @@ import vip.mystery0.pixel.text.data.repository.SampleReportLocalStore
 import vip.mystery0.pixel.text.data.repository.SampleSubmissionRepository
 import vip.mystery0.pixel.text.data.repository.SpamRepositoryImpl
 import vip.mystery0.pixel.text.data.repository.SenderProfileRepository
+import vip.mystery0.pixel.text.data.repository.SharedPreferencesThemeLegacySource
 import vip.mystery0.pixel.text.data.repository.ThemeAssetRepositoryImpl
 import vip.mystery0.pixel.text.data.repository.ThemeConfigurationRepositoryImpl
+import vip.mystery0.pixel.text.data.repository.ThemeLibraryRepositoryImpl
+import vip.mystery0.pixel.text.data.theme.ThemeAssetStore
+import vip.mystery0.pixel.text.data.theme.ThemeLibraryStorage
+import vip.mystery0.pixel.text.data.theme.createThemeMoshi
 import vip.mystery0.pixel.text.data.repository.VerificationCodeRepositoryImpl
 import vip.mystery0.pixel.text.data.repository.UnreadSmsCounter
 import vip.mystery0.pixel.text.data.resource.BundledResourceVersionProvider
@@ -66,6 +73,7 @@ import vip.mystery0.pixel.text.domain.spam.KeywordSpamRepository
 import vip.mystery0.pixel.text.domain.spam.SpamRepository
 import vip.mystery0.pixel.text.domain.theme.ThemeAssetRepository
 import vip.mystery0.pixel.text.domain.theme.ThemeConfigurationRepository
+import vip.mystery0.pixel.text.domain.theme.ThemeLibraryRepository
 import vip.mystery0.pixel.text.smartspacer.SmartspacerSmsRepository
 import vip.mystery0.pixel.text.smartspacer.UnreadSmsComplicationSettingsRepository
 import vip.mystery0.pixel.text.ui.message.search.SearchViewModel
@@ -142,10 +150,29 @@ val appModule = module {
         )
     }
     viewModel { vip.mystery0.pixel.text.viewmodel.BackupViewModel(get()) }
-    single<ThemeConfigurationRepository> {
-        ThemeConfigurationRepositoryImpl(androidContext())
+    single { CoroutineScope(SupervisorJob() + Dispatchers.IO) }
+    single {
+        ThemeAssetStore(
+            assetsDir = File(androidContext().filesDir, "theme_assets"),
+            draftsDir = File(androidContext().cacheDir, "theme_drafts"),
+        )
     }
-    single<ThemeAssetRepository> { ThemeAssetRepositoryImpl(androidContext()) }
+    single<ThemeAssetRepository> { ThemeAssetRepositoryImpl(androidContext(), get()) }
+    single {
+        ThemeLibraryStorage(
+            rootDir = File(androidContext().filesDir, "theme_library"),
+            moshi = createThemeMoshi(),
+            legacySource = SharedPreferencesThemeLegacySource(androidContext()),
+            newThemeId = { "custom_${UUID.randomUUID()}" },
+            installedAt = { System.currentTimeMillis() },
+        )
+    }
+    single<ThemeLibraryRepository>(createdAtStart = true) {
+        ThemeLibraryRepositoryImpl(get(), get(), get()).apply { start() }
+    }
+    single<ThemeConfigurationRepository> {
+        ThemeConfigurationRepositoryImpl(get(), get())
+    }
     single { HighTextContrastMonitor(androidContext()) }
     single { BundledResourceVersionProvider(androidContext()) }
     single { HubResourceStore(androidContext()) }

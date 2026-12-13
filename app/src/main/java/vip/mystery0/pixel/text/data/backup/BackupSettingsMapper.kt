@@ -116,7 +116,6 @@ class BackupSettingsMapper(
         val settings = validate(directory)
         val created = mutableListOf<Pair<ThemeImageReference, ThemeImageReference>>()
         var themeCommitted = false
-        var previousReferences = emptyList<ThemeImageReference>()
         try {
             for (ref in references(settings.theme)) {
                 val draft = assets.createDraftBackground(ThemeMode.LIGHT, File(directory, "theme/${ref.assetId}.webp").toUri().toString()).getOrThrow()
@@ -129,13 +128,9 @@ class BackupSettingsMapper(
                 light = module.light.copy(backgroundImage = remap(module.light.backgroundImage)),
                 dark = module.dark.copy(backgroundImage = remap(module.dark.backgroundImage)),
             ))
-            theme.update { previous ->
-                previousReferences = references(previous)
-                updated
-            }.getOrThrow()
+            // 旧图回收统一交给主题库全库所有权检查，不能在这里按单套配置差异直接删除。
+            theme.update { updated }.getOrThrow()
             themeCommitted = true
-            val activeReferences = references(theme.configuration.value).toSet()
-            previousReferences.filter { it !in activeReferences }.forEach(assets::deleteAsset)
             backupRequire(
                 app.restorePortablePreferences(settings.preferences),
                 context.getString(R.string.domain_backup_error_save_app_settings_failed),

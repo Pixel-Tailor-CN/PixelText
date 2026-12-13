@@ -1,172 +1,102 @@
 package vip.mystery0.pixel.text.data.repository
 
-import android.content.Context
-import android.util.Log
-import com.squareup.moshi.Moshi
-import kotlinx.coroutines.Dispatchers
+import java.util.UUID
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import vip.mystery0.pixel.text.data.theme.applyLegacyConfiguration
+import vip.mystery0.pixel.text.data.theme.toLegacyConfiguration
 import vip.mystery0.pixel.text.domain.theme.CURRENT_THEME_SCHEMA_VERSION
-import vip.mystery0.pixel.text.domain.theme.ConversationDetailThemeModule
-import vip.mystery0.pixel.text.domain.theme.DEFAULT_CONVERSATION_DETAIL_TEXT_SCALE
-import vip.mystery0.pixel.text.domain.theme.MAX_CONVERSATION_DETAIL_TEXT_SCALE
-import vip.mystery0.pixel.text.domain.theme.MIN_CONVERSATION_DETAIL_TEXT_SCALE
-import vip.mystery0.pixel.text.domain.theme.ThemeColorReferenceAdapter
 import vip.mystery0.pixel.text.domain.theme.ThemeConfiguration
 import vip.mystery0.pixel.text.domain.theme.ThemeConfigurationRepository
-import vip.mystery0.pixel.text.domain.theme.ThemeImageReferenceAdapter
+import vip.mystery0.pixel.text.domain.theme.ThemeLibraryRepository
 import vip.mystery0.pixel.text.domain.theme.normalized
 
+/**
+ * 旧详情页、捏合缩放与自定义入口的兼容层。
+ *
+ * 只投影新库活动主题并从同一权威状态写回，不再持有 SharedPreferences 或第二条写盘路径。
+ */
 class ThemeConfigurationRepositoryImpl(
-    context: Context,
+    private val libraryRepository: ThemeLibraryRepository,
+    private val scope: CoroutineScope,
+    private val newThemeId: () -> String = { "custom_${UUID.randomUUID()}" },
+    private val installedAt: () -> Long = { System.currentTimeMillis() },
 ) : ThemeConfigurationRepository {
-    private val prefs =
-        context.getSharedPreferences(THEME_PREFS_NAME, Context.MODE_PRIVATE)
-    private val legacyPrefs =
-        context.getSharedPreferences(LEGACY_APP_PREFS_NAME, Context.MODE_PRIVATE)
-    private val adapter = Moshi.Builder()
-        .add(ThemeColorReferenceAdapter.FACTORY)
-        .add(ThemeImageReferenceAdapter.FACTORY)
-        .build()
-        .adapter(ThemeConfiguration::class.java)
     private val mutex = Mutex()
-    private val _configuration = MutableStateFlow(loadInitialConfiguration())
+    private val _configuration = MutableStateFlow(
+        libraryRepository.library.value.toLegacyConfiguration(),
+    )
     override val configuration: StateFlow<ThemeConfiguration> = _configuration.asStateFlow()
 
-    override suspend fun save(configuration: ThemeConfiguration): Result<Unit> {
-        // Once submitted, mutex + commit must finish even if the caller scope is cancelled
-        // (e.g. conversation detail leaves composition mid pinch-scale persist).
-        return withContext(NonCancellable) {
-            mutex.withLock {
-                persist(configuration.normalized())
+    init {
+        scope.launch {
+            libraryRepository.library.collect { library ->
+                _configuration.value = library.toLegacyConfiguration()
             }
+        }
+    }
+
+    override suspend fun save(configuration: ThemeConfiguration): Result<Unit> {
+        return write { _ ->
+            requireSupportedSchemaVersion(configuration)
+            configuration.normalized()
         }
     }
 
     override suspend fun update(
         transform: (ThemeConfiguration) -> ThemeConfiguration,
     ): Result<Unit> {
+        return write { base ->
+            val target = transform(base)
+            requireSupportedSchemaVersion(target)
+            target.normalized()
+        }
+    }
+
+    private suspend fun write(
+        transform: (ThemeConfiguration) -> ThemeConfiguration,
+    ): Result<Unit> {
         return withContext(NonCancellable) {
             mutex.withLock {
-                val next = transform(_configuration.value).normalized()
-                persist(next)
-            }
-        }
-    }
-
-    private fun loadInitialConfiguration(): ThemeConfiguration {
-        // SharedPreferences migration/commit stays off the caller thread (often main via Koin).
-        return runBlocking(Dispatchers.IO) {
-            mutex.withLock {
-                readOrMigrate()
-            }
-        }
-    }
-
-    private suspend fun persist(configuration: ThemeConfiguration): Result<Unit> {
-        // Caller (save/update) already entered NonCancellable; IO hop must preserve that.
-        return withContext(Dispatchers.IO + NonCancellable) {
-            runCatching {
-                val json = adapter.toJson(configuration)
-                val committed = prefs.edit()
-                    .putString(KEY_CURRENT_THEME, json)
-                    .commit()
-                if (!committed) {
-                    error("theme config commit failed")
+                val loaded = libraryRepository.ensureLoaded()
+                if (loaded.isFailure) {
+                    return@withLock Result.failure(
+                        loaded.exceptionOrNull()
+                            ?: IllegalStateException("theme library load failed"),
+                    )
                 }
-                _configuration.value = configuration
-            }
-        }
-    }
-
-    private fun readOrMigrate(): ThemeConfiguration {
-        val existingJson = prefs.getString(KEY_CURRENT_THEME, null)
-        if (existingJson != null) {
-            return parseExisting(existingJson)
-        }
-
-        val legacyScale = readLegacyTextScale()
-        val migrated = ThemeConfiguration(
-            conversationDetail = ConversationDetailThemeModule(
-                textScale = legacyScale,
-            ),
-        ).normalized()
-        val json = adapter.toJson(migrated)
-        val committed = prefs.edit()
-            .putString(KEY_CURRENT_THEME, json)
-            .commit()
-        if (committed) {
-            clearLegacyTextScale()
-        }
-        return migrated
-    }
-
-    private fun parseExisting(json: String): ThemeConfiguration {
-        return try {
-            val parsed = adapter.fromJson(json)
-            if (parsed == null) {
-                Log.w(TAG, "theme config parse failed error=null")
-                ThemeConfiguration()
-            } else if (parsed.schemaVersion != CURRENT_THEME_SCHEMA_VERSION) {
-                Log.w(
-                    TAG,
-                    "theme config version unsupported version=${parsed.schemaVersion}",
-                )
-                ThemeConfiguration()
-            } else {
-                val normalized = parsed.normalized()
-                // Retry leftover legacy-key removal after a prior successful theme write.
-                if (legacyPrefs.contains(LEGACY_TEXT_SCALE_KEY)) {
-                    clearLegacyTextScale()
+                val result = runCatching {
+                    libraryRepository.update { library ->
+                        val base = library.toLegacyConfiguration()
+                        val target = transform(base)
+                        applyLegacyConfiguration(
+                            library = library,
+                            base = base,
+                            target = target,
+                            newThemeId = newThemeId(),
+                            installedAt = installedAt(),
+                        )
+                    }.getOrThrow()
                 }
-                normalized
+                if (result.isSuccess) {
+                    _configuration.value =
+                        libraryRepository.library.value.toLegacyConfiguration()
+                }
+                result
             }
-        } catch (error: Exception) {
-            Log.w(
-                TAG,
-                "theme config parse failed error=${error::class.java.simpleName}",
-            )
-            ThemeConfiguration()
         }
     }
 
-    private fun readLegacyTextScale(): Float {
-        if (!legacyPrefs.contains(LEGACY_TEXT_SCALE_KEY)) {
-            return DEFAULT_CONVERSATION_DETAIL_TEXT_SCALE
+    private fun requireSupportedSchemaVersion(configuration: ThemeConfiguration) {
+        require(configuration.schemaVersion == CURRENT_THEME_SCHEMA_VERSION) {
+            "unsupported theme configuration schema version=${configuration.schemaVersion}"
         }
-        val scale = legacyPrefs.getFloat(
-            LEGACY_TEXT_SCALE_KEY,
-            DEFAULT_CONVERSATION_DETAIL_TEXT_SCALE,
-        )
-        return scale
-            .takeIf { it.isFinite() }
-            ?.coerceIn(
-                MIN_CONVERSATION_DETAIL_TEXT_SCALE,
-                MAX_CONVERSATION_DETAIL_TEXT_SCALE,
-            )
-            ?: DEFAULT_CONVERSATION_DETAIL_TEXT_SCALE
-    }
-
-    private fun clearLegacyTextScale() {
-        val removed = legacyPrefs.edit()
-            .remove(LEGACY_TEXT_SCALE_KEY)
-            .commit()
-        if (!removed) {
-            Log.w(TAG, "theme legacy scale remove failed")
-        }
-    }
-
-    private companion object {
-        private const val TAG = "ThemeConfigRepo"
-        private const val THEME_PREFS_NAME = "theme_configuration"
-        private const val KEY_CURRENT_THEME = "current_theme"
-        private const val LEGACY_APP_PREFS_NAME = "app_settings"
-        private const val LEGACY_TEXT_SCALE_KEY = "conversation_detail_text_scale"
     }
 }

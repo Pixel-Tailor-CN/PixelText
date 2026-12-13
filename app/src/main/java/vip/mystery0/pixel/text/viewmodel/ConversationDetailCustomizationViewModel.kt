@@ -379,11 +379,9 @@ class ConversationDetailCustomizationViewModel(
                     draft = draftSnapshot,
                     newlyCommitted = newlyCommitted,
                 )
-                // Capture latest-before / merged-after inside the repository mutex transform.
-                var latestBefore: ThemeConfiguration? = null
+                // Capture merged result inside the repository mutex transform.
                 var mergedAfter: ThemeConfiguration? = null
                 val saveResult = themeRepository.update { latest ->
-                    latestBefore = latest
                     val merged = mergeThemeConfigurations(
                         base = baseSnapshot,
                         draft = draftWithFormalBackgrounds,
@@ -405,15 +403,8 @@ class ConversationDetailCustomizationViewModel(
                 }
                 jsonSaved = true
 
-                val persistedLatest = latestBefore
-                    ?: error("theme save missing latest-before capture")
                 val finalConfiguration = mergedAfter
                     ?: error("theme save missing merged-after capture")
-
-                // Delete assets present on the actual pre-merge snapshot but no longer referenced.
-                val oldReferences = persistedLatest.backgroundReferences()
-                val newReferences = finalConfiguration.backgroundReferences()
-                (oldReferences - newReferences).forEach(themeAssetRepository::deleteAsset)
 
                 val draftsToDiscard = imageDrafts.values.toList()
                 imageDrafts.clear()
@@ -682,17 +673,6 @@ class ConversationDetailCustomizationViewModel(
             isSaving = isSaving,
             hasUnsavedChanges = nextDraft != baseConfiguration,
         )
-    }
-
-    private fun ThemeConfiguration.backgroundReferences(): Set<ThemeImageReference> {
-        return buildSet {
-            conversationDetail.light.backgroundImage
-                ?.takeUnless { parseDraftId(it) != null }
-                ?.let(::add)
-            conversationDetail.dark.backgroundImage
-                ?.takeUnless { parseDraftId(it) != null }
-                ?.let(::add)
-        }
     }
 
     private companion object {
