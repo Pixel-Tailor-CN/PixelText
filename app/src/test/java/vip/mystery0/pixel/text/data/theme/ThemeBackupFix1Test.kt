@@ -24,6 +24,7 @@ import vip.mystery0.pixel.text.data.backup.BackupFailure
 import vip.mystery0.pixel.text.data.backup.BackupFailureReason
 import vip.mystery0.pixel.text.data.backup.BackupManifest
 import vip.mystery0.pixel.text.data.backup.BackupSettings
+import vip.mystery0.pixel.text.data.backup.BackupSettingsFlow
 import vip.mystery0.pixel.text.data.backup.BackupThemeLibraryCodec
 import vip.mystery0.pixel.text.data.backup.ThemeBackupImageValidator
 import vip.mystery0.pixel.text.data.backup.backupSettingsLimitFor
@@ -49,6 +50,7 @@ import vip.mystery0.pixel.text.domain.theme.ThemeColorType
 import vip.mystery0.pixel.text.domain.theme.ThemeImageReference
 import vip.mystery0.pixel.text.domain.theme.ThemeLibrary
 import vip.mystery0.pixel.text.domain.theme.ThemeModePreference
+import vip.mystery0.pixel.text.domain.theme.ThemePublicInfo
 import vip.mystery0.pixel.text.domain.theme.ThemeSource
 import vip.mystery0.pixel.text.domain.theme.ThemeVisuals
 import vip.mystery0.pixel.text.domain.theme.normalized
@@ -81,35 +83,34 @@ class ThemeBackupFix1Test {
         Types.newParameterizedType(Map::class.java, String::class.java, Any::class.java),
     )
 
+    private fun initialTargetLibrary(): ThemeLibrary = ThemeLibrary(
+        activeThemeId = "local_theme",
+        appearanceMode = ThemeModePreference.LIGHT,
+        installedThemes = listOf(
+            InstalledTheme.builtin(),
+            InstalledTheme(
+                id = "local_theme",
+                displayName = "本机",
+                originalDisplayName = "本机",
+                installedAt = 1L,
+                original = ThemeVisuals(
+                    detail = ConversationDetailVisuals(
+                        backgrounds = ThemeBackgrounds(
+                            light = ThemeBackground.image(ThemeImageReference("existing_bg")),
+                        ),
+                    ),
+                ),
+            ),
+        ),
+    ).normalized()
+
     @Before
     fun setUp() {
         targetIndex = temporary.newFolder("target_library")
         targetAssets = temporary.newFolder("target_assets")
         targetDrafts = temporary.newFolder("target_drafts")
         File(targetAssets, "existing_bg.webp").writeBytes(bytes("existing"))
-        persist(
-            targetIndex,
-            ThemeLibrary(
-                activeThemeId = "local_theme",
-                appearanceMode = ThemeModePreference.LIGHT,
-                installedThemes = listOf(
-                    InstalledTheme.builtin(),
-                    InstalledTheme(
-                        id = "local_theme",
-                        displayName = "本机",
-                        originalDisplayName = "本机",
-                        installedAt = 1L,
-                        original = ThemeVisuals(
-                            detail = ConversationDetailVisuals(
-                                backgrounds = ThemeBackgrounds(
-                                    light = ThemeBackground.image(ThemeImageReference("existing_bg")),
-                                ),
-                            ),
-                        ),
-                    ),
-                ),
-            ).normalized(),
-        )
+        persist(targetIndex, initialTargetLibrary())
     }
 
     @After
@@ -180,7 +181,7 @@ class ThemeBackupFix1Test {
                 settings["themeLibrary"] = rawSettings(libraryWithTheme())["themeLibrary"]
             }),
         )
-        val accepted = mutableListOf<String>()
+        val caseFailures = mutableListOf<String>()
         cases.forEach { (name, entry) ->
             val (expectedReason, mutate) = entry
             val theme = parseMutableMap(baseLegacyThemeJson())
@@ -191,42 +192,103 @@ class ThemeBackupFix1Test {
             val archive = temporary.newFile("legacy_${UUID.randomUUID()}.ptbackup")
             zipV1(dir, archive)
             val preview = temporary.newFolder("legacy_preview_${UUID.randomUUID()}")
-            core.inspect(archive, null, preview)
-            val repository = repository()
-            assertTrue(repository.ensureLoaded().isSuccess)
-            val before = repository.library.value
-            val beforeIndex = File(targetIndex, THEME_LIBRARY_FILE_NAME).readBytes()
-            try {
-                val codec = codec()
-                val validated = codec.validate(preview, 1, backupSettingsLimitFor(1), validator)
-                val result = codec.restoreLegacy(preview, validated, repository, validator)
-                if (result.isSuccess) accepted += name
+            val manifest = core.inspect(archive, null, preview)
+            val caseIndex = temporary.newFolder("legacy_idx_${UUID.randomUUID()}")
+            val caseAssets = temporary.newFolder("legacy_assets_${UUID.randomUUID()}")
+            val caseDrafts = temporary.newFolder("legacy_drafts_${UUID.randomUUID()}")
+            File(caseAssets, "existing_bg.webp").writeBytes(bytes("existing"))
+            persist(caseIndex, initialTargetLibrary())
+            val caseRepo = repository(caseIndex, caseAssets, caseDrafts)
+            assertTrue(caseRepo.ensureLoaded().isSuccess)
+            val before = caseRepo.library.value
+            val beforeIndex = File(caseIndex, THEME_LIBRARY_FILE_NAME).readBytes()
+            val beforeAssetBytes = File(caseAssets, "existing_bg.webp").readBytes()
+            val beforeAssetNames = caseAssets.listFiles().orEmpty().map { it.name }.sorted()
+            val flow = BackupSettingsFlow(codec(), validator)
+            var stage = "validate"
+            val failure = try {
+                val validated = flow.prepareRestore(preview, setOf(BackupSection.SETTINGS), manifest) {
+                    core.verifyStaged(preview, manifest)
+                }!!
+                stage = "commit"
+                flow.commitTheme(preview, validated, caseRepo)
+                null
             } catch (error: BackupFailure) {
-                assertEquals("unexpected reason for $name", expectedReason, error.reason)
+                error
             }
-            assertEquals(before, repository.library.value)
-            assertArrayEquals(beforeIndex, File(targetIndex, THEME_LIBRARY_FILE_NAME).readBytes())
+            val intact = before == caseRepo.library.value &&
+                beforeIndex.contentEquals(File(caseIndex, THEME_LIBRARY_FILE_NAME).readBytes()) &&
+                beforeAssetBytes.contentEquals(File(caseAssets, "existing_bg.webp").readBytes()) &&
+                beforeAssetNames == caseAssets.listFiles().orEmpty().map { it.name }.sorted()
+            if (stage != "validate" || failure == null) {
+                caseFailures += "$name: expected validate failure $expectedReason, stage=$stage reason=${failure?.reason} intact=$intact"
+            } else if (failure.reason != expectedReason) {
+                caseFailures += "$name: expected $expectedReason at validate, got ${failure.reason} intact=$intact"
+            } else if (!intact) {
+                caseFailures += "$name: target library or assets mutated despite $expectedReason"
+            }
         }
-        assertTrue("legacy accepted: $accepted", accepted.isEmpty())
+        assertTrue("legacy validate failures: $caseFailures", caseFailures.isEmpty())
     }
 
     @Test
     fun v2BackupRejectsFieldsSwallowedByLooseAdapters() = runBlocking {
         val baseLibrary = libraryWithTheme()
-        // 先验证完整合法的 v2 基线（含未知扩展字段）能够正常通过，确保反例只因目标缺陷被拒。
+        val validWithPublicInfo = baseLibrary.copy(
+            installedThemes = baseLibrary.installedThemes.map { item ->
+                if (item.id == "theme_a") {
+                    item.copy(
+                        publicInfo = ThemePublicInfo(
+                            author = "19",
+                            description = "合法描述",
+                            source = "合法来源",
+                        ),
+                    )
+                } else {
+                    item
+                }
+            },
+        ).normalized()
+        // 先验证完整合法的 v2 基线（含字符串 "19"、内置空 publicInfo、个人层缺失 opacity 继承及未知扩展字段）
+        // 能够通过预览校验与完整恢复，确保后续负例只因目标缺陷在预览校验阶段被拒。
         run {
-            val validRoot = rawSettings(baseLibrary).apply {
+            val validRoot = rawSettings(validWithPublicInfo).apply {
                 this["futureExtension"] = mutableMapOf<String, Any?>("flag" to true)
                 library(this)["futureLibraryField"] = "vnext"
+                @Suppress("UNCHECKED_CAST")
+                (theme(this)["publicInfo"] as MutableMap<String, Any?>)["futurePublicField"] = 42L
             }
             val dir = temporary.newFolder("v2_valid_baseline")
             File(dir, "settings.json").writeText(rawMapAdapter.toJson(validRoot))
             val archive = temporary.newFile("v2_valid_baseline.ptbackup")
             zipV2(dir, archive)
             val preview = temporary.newFolder("v2_valid_baseline_preview")
-            core.inspect(archive, null, preview)
-            val validated = codec().validate(preview, 2, backupSettingsLimitFor(2), validator)
+            val manifest = core.inspect(archive, null, preview)
+            val flow = BackupSettingsFlow(codec(), validator)
+            val validated = flow.validate(preview, manifest)
             assertEquals(BackupThemeRestoreMode.REPLACE_LIBRARY, validated.themeRestoreMode)
+            assertEquals(
+                "19",
+                validated.settings.themeLibrary?.findTheme("theme_a")?.publicInfo?.author,
+            )
+            val controlScope = kotlinx.coroutines.CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+                .also { scopes += it }
+            val controlRepo = ThemeLibraryRepositoryImpl(
+                storage = ThemeLibraryStorage(
+                    rootDir = temporary.newFolder("v2_valid_ctrl_index"),
+                    moshi = createThemeMoshi(),
+                    legacySource = null,
+                ),
+                assets = ThemeAssetStore(
+                    assetsDir = temporary.newFolder("v2_valid_ctrl_assets"),
+                    draftsDir = temporary.newFolder("v2_valid_ctrl_drafts"),
+                ),
+                scope = controlScope,
+                ioDispatcher = Dispatchers.Unconfined,
+            )
+            assertTrue(controlRepo.ensureLoaded().isSuccess)
+            flow.commitTheme(preview, validated, controlRepo)
+            assertEquals("19", controlRepo.library.value.activeTheme().publicInfo.author)
         }
 
         val cases = linkedMapOf<String, Pair<BackupFailureReason, (MutableMap<String, Any?>) -> Unit>>(
@@ -254,6 +316,27 @@ class ThemeBackupFix1Test {
             }),
             "override-empty-list-color" to (BackupFailureReason.THEME_LIBRARY_INVALID to { root ->
                 theme(root).listOverride("light")["rowBackgroundColor"] = mutableMapOf<String, Any?>()
+            }),
+            "publicinfo-author-number" to (BackupFailureReason.THEME_LIBRARY_INVALID to { root ->
+                theme(root)["publicInfo"] = mutableMapOf<String, Any?>("author" to 19L)
+            }),
+            "publicinfo-description-number" to (BackupFailureReason.THEME_LIBRARY_INVALID to { root ->
+                theme(root)["publicInfo"] = mutableMapOf<String, Any?>("description" to 123L)
+            }),
+            "publicinfo-source-number" to (BackupFailureReason.THEME_LIBRARY_INVALID to { root ->
+                theme(root)["publicInfo"] = mutableMapOf<String, Any?>("source" to 33L)
+            }),
+            "list-light-row-opacity-missing" to (BackupFailureReason.THEME_LIBRARY_INVALID to { root ->
+                theme(root).listOriginal("light").remove("rowBackgroundOpacity")
+            }),
+            "list-dark-row-opacity-missing" to (BackupFailureReason.THEME_LIBRARY_INVALID to { root ->
+                theme(root).listOriginal("dark").remove("rowBackgroundOpacity")
+            }),
+            "list-light-row-opacity-null" to (BackupFailureReason.THEME_LIBRARY_INVALID to { root ->
+                theme(root).listOriginal("light")["rowBackgroundOpacity"] = null
+            }),
+            "list-dark-row-opacity-string" to (BackupFailureReason.THEME_LIBRARY_INVALID to { root ->
+                theme(root).listOriginal("dark")["rowBackgroundOpacity"] = "0.3"
             }),
             "empty-original" to (BackupFailureReason.THEME_LIBRARY_INVALID to { root ->
                 theme(root)["original"] = mutableMapOf<String, Any?>()
@@ -285,33 +368,66 @@ class ThemeBackupFix1Test {
                 root["theme"] = parseMutableMap(baseLegacyThemeJson())
             }),
         )
-        val accepted = mutableListOf<String>()
+        val caseFailures = mutableListOf<String>()
         cases.forEach { (name, entry) ->
             val (expectedReason, mutate) = entry
             val root = rawSettings(baseLibrary)
             mutate(root)
             val dir = temporary.newFolder("v2_${UUID.randomUUID()}")
-            File(dir, "settings.json").writeText(rawMapAdapter.toJson(root))
+            val settingsJson = if (name == "list-light-row-opacity-null") {
+                val serialized = rawMapAdapter.serializeNulls().toJson(root)
+                val reparsed = parseMutableMap(serialized)
+                val reparsedLight = theme(reparsed).listOriginal("light")
+                assertTrue(
+                    "explicit null rowBackgroundOpacity must be present in JSON",
+                    reparsedLight.containsKey("rowBackgroundOpacity") &&
+                        reparsedLight["rowBackgroundOpacity"] == null,
+                )
+                serialized
+            } else {
+                rawMapAdapter.toJson(root)
+            }
+            File(dir, "settings.json").writeText(settingsJson)
             val archive = temporary.newFile("v2_${UUID.randomUUID()}.ptbackup")
             zipV2(dir, archive)
             val preview = temporary.newFolder("v2_preview_${UUID.randomUUID()}")
-            core.inspect(archive, null, preview)
-            val repository = repository()
-            assertTrue(repository.ensureLoaded().isSuccess)
-            val before = repository.library.value
-            val beforeIndex = File(targetIndex, THEME_LIBRARY_FILE_NAME).readBytes()
-            try {
-                val codec = codec()
-                val validated = codec.validate(preview, 2, backupSettingsLimitFor(2), validator)
-                val result = codec.restoreLibrary(preview, validated, repository, validator)
-                if (result.isSuccess) accepted += name
+            val manifest = core.inspect(archive, null, preview)
+            val caseIndex = temporary.newFolder("v2_idx_${UUID.randomUUID()}")
+            val caseAssets = temporary.newFolder("v2_assets_${UUID.randomUUID()}")
+            val caseDrafts = temporary.newFolder("v2_drafts_${UUID.randomUUID()}")
+            File(caseAssets, "existing_bg.webp").writeBytes(bytes("existing"))
+            persist(caseIndex, initialTargetLibrary())
+            val caseRepo = repository(caseIndex, caseAssets, caseDrafts)
+            assertTrue(caseRepo.ensureLoaded().isSuccess)
+            val before = caseRepo.library.value
+            val beforeIndex = File(caseIndex, THEME_LIBRARY_FILE_NAME).readBytes()
+            val beforeAssetBytes = File(caseAssets, "existing_bg.webp").readBytes()
+            val beforeAssetNames = caseAssets.listFiles().orEmpty().map { it.name }.sorted()
+            val flow = BackupSettingsFlow(codec(), validator)
+            var stage = "validate"
+            val failure = try {
+                val validated = flow.prepareRestore(preview, setOf(BackupSection.SETTINGS), manifest) {
+                    core.verifyStaged(preview, manifest)
+                }!!
+                stage = "commit"
+                flow.commitTheme(preview, validated, caseRepo)
+                null
             } catch (error: BackupFailure) {
-                assertEquals("unexpected reason for $name", expectedReason, error.reason)
+                error
             }
-            assertEquals(before, repository.library.value)
-            assertArrayEquals(beforeIndex, File(targetIndex, THEME_LIBRARY_FILE_NAME).readBytes())
+            val intact = before == caseRepo.library.value &&
+                beforeIndex.contentEquals(File(caseIndex, THEME_LIBRARY_FILE_NAME).readBytes()) &&
+                beforeAssetBytes.contentEquals(File(caseAssets, "existing_bg.webp").readBytes()) &&
+                beforeAssetNames == caseAssets.listFiles().orEmpty().map { it.name }.sorted()
+            if (stage != "validate" || failure == null) {
+                caseFailures += "$name: expected validate failure $expectedReason, stage=$stage reason=${failure?.reason} intact=$intact"
+            } else if (failure.reason != expectedReason) {
+                caseFailures += "$name: expected $expectedReason at validate, got ${failure.reason} intact=$intact"
+            } else if (!intact) {
+                caseFailures += "$name: target library or assets mutated despite $expectedReason"
+            }
         }
-        assertTrue("v2 accepted: $accepted", accepted.isEmpty())
+        assertTrue("v2 validate failures: $caseFailures", caseFailures.isEmpty())
     }
 
     @Test
@@ -467,6 +583,10 @@ class ThemeBackupFix1Test {
         )
         assertEquals(
             true,
+            BackupSummary(existing = 1L).hasSmsRestoreDetails(),
+        )
+        assertEquals(
+            true,
             BackupSummary(failed = 1L).hasSmsRestoreDetails(),
         )
         assertEquals(
@@ -522,16 +642,20 @@ class ThemeBackupFix1Test {
         }
     }
 
-    private fun repository(): ThemeLibraryRepositoryImpl {
+    private fun repository(
+        index: File = targetIndex,
+        assets: File = targetAssets,
+        drafts: File = targetDrafts,
+    ): ThemeLibraryRepositoryImpl {
         val scope = kotlinx.coroutines.CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
             .also { scopes += it }
         return ThemeLibraryRepositoryImpl(
             storage = ThemeLibraryStorage(
-                rootDir = targetIndex,
+                rootDir = index,
                 moshi = createThemeMoshi(),
                 legacySource = null,
             ),
-            assets = ThemeAssetStore(assetsDir = targetAssets, draftsDir = targetDrafts),
+            assets = ThemeAssetStore(assetsDir = assets, draftsDir = drafts),
             scope = scope,
             ioDispatcher = Dispatchers.Unconfined,
         )
@@ -631,6 +755,10 @@ class ThemeBackupFix1Test {
 
     private fun MutableMap<*, *>.listOverride(mode: String): MutableMap<String, Any?> =
         (((this["overrides"] as MutableMap<String, Any?>)["list"]
+            as MutableMap<String, Any?>)[mode] as MutableMap<String, Any?>)
+
+    private fun MutableMap<*, *>.listOriginal(mode: String): MutableMap<String, Any?> =
+        (((this["original"] as MutableMap<String, Any?>)["list"]
             as MutableMap<String, Any?>)[mode] as MutableMap<String, Any?>)
 
     private fun MutableMap<*, *>.background(mode: String): MutableMap<String, Any?> =

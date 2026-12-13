@@ -181,11 +181,19 @@ private fun hasCompleteBackupLibraryStructure(library: Map<*, *>): Boolean {
     val themes = library["installedThemes"] as? List<*> ?: return false
     return themes.all { item ->
         val theme = item as? Map<*, *> ?: return@all false
+        val publicInfo = theme["publicInfo"] as? Map<*, *> ?: return@all false
         val original = theme["original"] as? Map<*, *> ?: return@all false
         val overrides = theme["overrides"] as? Map<*, *> ?: return@all false
-        hasCompleteVisuals(original) && hasCompleteOverrides(overrides)
+        hasCompletePublicInfo(publicInfo) &&
+            hasCompleteVisuals(original) &&
+            hasCompleteOverrides(overrides)
     }
 }
+
+private fun hasCompletePublicInfo(publicInfo: Map<*, *>): Boolean =
+    publicInfo["author"].isNullOrString() &&
+        publicInfo["description"].isNullOrString() &&
+        publicInfo["source"].isNullOrString()
 
 private fun hasCompleteVisuals(visuals: Map<*, *>): Boolean {
     val colorSource = visuals["colorSource"] as? Map<*, *> ?: return false
@@ -224,8 +232,8 @@ private fun hasCompleteListVisuals(value: Any?): Boolean {
     val list = value as? Map<*, *> ?: return false
     val light = list["light"] as? Map<*, *> ?: return false
     val dark = list["dark"] as? Map<*, *> ?: return false
-    return light["rowBackgroundOpacity"].isNullableFiniteNumber() &&
-        dark["rowBackgroundOpacity"].isNullableFiniteNumber() &&
+    return light["rowBackgroundOpacity"].asDoubleOrNull() != null &&
+        dark["rowBackgroundOpacity"].asDoubleOrNull() != null &&
         hasCompleteBackgrounds(list["backgrounds"], requireGlobal = false)
 }
 

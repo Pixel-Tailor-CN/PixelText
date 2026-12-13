@@ -548,8 +548,50 @@ class ThemeBackupTest {
         val themeError = assertFailure { core.inspect(themeArchive, null, temporary.newFolder("reject_theme")) }
         assertEquals(BackupFailureReason.ENTRIES_MISMATCH, themeError.reason)
 
-        // 有设置但恢复时取消勾选：共用流程直接跳过校验与主题提交，不读取/改写本机库。
+        // 清单与实际条目完全一致地列出 settings.json 或 theme/*.webp，但 sections 缺少 SETTINGS 时仍必须拒绝。
+        val consistentSettingsDir = temporary.newFolder("consistent_missing_settings_section")
+        File(consistentSettingsDir, "databases").mkdirs()
+        File(consistentSettingsDir, "databases/message_mirror.db").writeBytes(bytes("db"))
+        File(consistentSettingsDir, "settings.json").writeText("{}")
+        val consistentSettingsArchive = temporary.newFile("no_settings_consistent_settings.ptbackup")
+        zipDirectory(
+            consistentSettingsDir,
+            consistentSettingsArchive,
+            rebuildManifest(
+                consistentSettingsDir,
+                schemaVersion = 2,
+                sections = listOf(BackupSection.SMS),
+            ),
+        )
+        val consistentSettingsError = assertFailure {
+            core.inspect(consistentSettingsArchive, null, temporary.newFolder("reject_consistent_settings"))
+        }
+        assertEquals(BackupFailureReason.ENTRIES_MISMATCH, consistentSettingsError.reason)
+
+        val consistentThemeDir = temporary.newFolder("consistent_missing_settings_theme")
+        File(consistentThemeDir, "databases").mkdirs()
+        File(consistentThemeDir, "databases/message_mirror.db").writeBytes(bytes("db"))
+        File(consistentThemeDir, "theme").mkdirs()
+        File(consistentThemeDir, "theme/unreferenced.webp").writeBytes(bytes("theme"))
+        val consistentThemeArchive = temporary.newFile("no_settings_consistent_theme.ptbackup")
+        zipDirectory(
+            consistentThemeDir,
+            consistentThemeArchive,
+            rebuildManifest(
+                consistentThemeDir,
+                schemaVersion = 2,
+                sections = listOf(BackupSection.SMS),
+            ),
+        )
+        val consistentThemeError = assertFailure {
+            core.inspect(consistentThemeArchive, null, temporary.newFolder("reject_consistent_theme"))
+        }
+        assertEquals(BackupFailureReason.ENTRIES_MISMATCH, consistentThemeError.reason)
+
+        // 混合 RULES + SETTINGS 备份（含按容器契约的 databases/spam.db 合成条目；JVM 仅校验容器与设置流程，不测 SQLite）：
+        // 先在共用入口完整选中 RULES + SETTINGS 时可见有效设置，再仅选 RULES 跳过设置校验且不触发 verifyStaged。
         val selectedLibrary = ThemeLibrary(
+            activeThemeId = "theme_selected",
             installedThemes = listOf(
                 InstalledTheme.builtin(),
                 InstalledTheme(
@@ -560,35 +602,80 @@ class ThemeBackupTest {
                 ),
             ),
         ).normalized()
-        val mixedDir = temporary.newFolder("mixed_settings")
+        val mixedSourceIndex = temporary.newFolder("mixed_source_index")
+        val mixedSourceAssets = temporary.newFolder("mixed_source_assets")
+        val mixedSourceDrafts = temporary.newFolder("mixed_source_drafts")
+        persist(mixedSourceIndex, selectedLibrary)
+        val mixedSourceRepo = repository(mixedSourceIndex, mixedSourceAssets, mixedSourceDrafts)
+        assertTrue(mixedSourceRepo.ensureLoaded().isSuccess)
+
+        val mixedDir = temporary.newFolder("mixed_rules_settings")
+        File(mixedDir, "databases").mkdirs()
+        File(mixedDir, "databases/spam.db").writeBytes(bytes("spam_db"))
         val mixedCodec = codec()
-        mixedCodec.writeSettings(
-            mixedDir,
-            BackupSettings(
-                version = 2,
-                preferences = testPortablePreferences(),
-                themeLibrary = selectedLibrary,
+        val flow = BackupSettingsFlow(mixedCodec, validator)
+        assertTrue(
+            flow.exportIfSelected(
+                directory = mixedDir,
+                selectedSections = setOf(BackupSection.RULES, BackupSection.SETTINGS),
+                repository = mixedSourceRepo,
+                preferences = { testPortablePreferences() },
+                includeNormal = { true },
+                includeSpam = { false },
+                includeArchived = { false },
+                resolve = { null },
             ),
         )
-        val mixedArchive = temporary.newFile("mixed.ptbackup")
+        val mixedArchive = temporary.newFile("mixed_rules_settings.ptbackup")
         packageDirectory(
             mixedDir,
             mixedArchive,
             schemaVersion = 2,
-            sections = listOf(BackupSection.SETTINGS, BackupSection.SMS),
+            sections = listOf(BackupSection.RULES, BackupSection.SETTINGS),
         )
         val mixedPreview = temporary.newFolder("mixed_preview")
         val mixedManifest = core.inspect(mixedArchive, null, mixedPreview)
+        assertTrue(File(mixedPreview, "databases/spam.db").isFile)
+        assertTrue(File(mixedPreview, "settings.json").isFile)
+
+        var fullVerifyCalls = 0
+        val fullValidated = flow.prepareRestore(
+            directory = mixedPreview,
+            selectedSections = setOf(BackupSection.RULES, BackupSection.SETTINGS),
+            manifest = mixedManifest,
+            verifyStaged = {
+                fullVerifyCalls++
+                core.verifyStaged(mixedPreview, mixedManifest)
+            },
+        )
+        assertEquals(1, fullVerifyCalls)
+        assertNotNull(fullValidated)
+        assertEquals(BackupThemeRestoreMode.REPLACE_LIBRARY, fullValidated!!.themeRestoreMode)
+        assertEquals("theme_selected", fullValidated.settings.themeLibrary?.activeThemeId)
+
+        var skippedVerifyCalls = 0
+        val skippedValidated = flow.prepareRestore(
+            directory = mixedPreview,
+            selectedSections = setOf(BackupSection.RULES),
+            manifest = mixedManifest,
+            verifyStaged = {
+                skippedVerifyCalls++
+                fail("settings verify should not run when settings are not selected")
+            },
+        )
+        assertEquals(0, skippedVerifyCalls)
+        assertNull(skippedValidated)
+
+        // 未选 SETTINGS 导出：向共用入口传入未加载且索引损坏的库，验证直接返回 false 且不触发 ensureLoaded()/写盘。
         val corruptIndex = temporary.newFolder("corrupt_target")
         File(corruptIndex, THEME_LIBRARY_FILE_NAME).writeText("{truncated")
         val corruptBytes = File(corruptIndex, THEME_LIBRARY_FILE_NAME).readBytes()
         val failingRepository = repository(corruptIndex, targetAssets, targetDrafts)
         val noSettingsExportDir = temporary.newFolder("no_settings_export_dir")
-        val flow = BackupSettingsFlow(mixedCodec, validator)
         assertFalse(
             flow.exportIfSelected(
                 directory = noSettingsExportDir,
-                selectedSections = setOf(BackupSection.SMS),
+                selectedSections = setOf(BackupSection.RULES),
                 repository = failingRepository,
                 preferences = { error("preferences should not be read when settings are not selected") },
                 includeNormal = { error("filters should not be read when settings are not selected") },
@@ -598,15 +685,7 @@ class ThemeBackupTest {
             ),
         )
         assertFalse(File(noSettingsExportDir, "settings.json").exists())
-        assertTrue(failingRepository.loadState.value is ThemeLibraryLoadState.Loading)
-
-        val validated = flow.prepareRestore(
-            directory = mixedPreview,
-            selectedSections = setOf(BackupSection.SMS),
-            manifest = mixedManifest,
-            verifyStaged = { fail("settings verify should not run when settings are not selected") },
-        )
-        assertNull(validated)
+        assertFalse(File(noSettingsExportDir, "theme").exists())
         assertTrue(failingRepository.loadState.value is ThemeLibraryLoadState.Loading)
         assertArrayEquals(corruptBytes, File(corruptIndex, THEME_LIBRARY_FILE_NAME).readBytes())
     }
@@ -1155,6 +1234,10 @@ class ThemeBackupTest {
         fs.failMoveTarget = THEME_LIBRARY_FILE_NAME
         val result = payloads.restoreLibrary(preview, validated, targetRepository, validator)
         assertTrue(result.isFailure)
+        assertEquals(1, fs.moveFailureHits)
+        val failure = result.exceptionOrNull()
+        assertTrue(failure is java.io.IOException)
+        assertEquals("move failure", failure?.message)
         assertEquals(targetLibrary, targetRepository.library.value)
         assertArrayEquals(beforeIndex, File(targetIndex, THEME_LIBRARY_FILE_NAME).readBytes())
         assertEquals(beforeAssets, assetSnapshot(targetAssets))
@@ -1937,16 +2020,6 @@ class ThemeBackupTest {
     private fun zipDirectory(
         directory: File,
         archive: File,
-        withManifest: Boolean,
-    ): File = zipDirectory(
-        directory,
-        archive,
-        rebuildManifest(directory, schemaVersion = 2),
-    )
-
-    private fun zipDirectory(
-        directory: File,
-        archive: File,
         manifest: BackupManifest,
         extraEntries: List<String> = emptyList(),
     ): File {
@@ -2069,11 +2142,9 @@ class ThemeBackupTest {
     private class FailingFileSystem : ThemeFileSystem {
         private val delegate = DefaultThemeFileSystem
         var failMoveTarget: String? = null
-        var copyFailureAfter: Int = -1
-        var copyFailure: Throwable? = null
+        var moveFailureHits: Int = 0
         var writeFailureAfter: Int = -1
         var writeFailure: Throwable? = null
-        private var copies = 0
         private var writes = 0
 
         override fun ensureDirectory(directory: File): Boolean = delegate.ensureDirectory(directory)
@@ -2085,14 +2156,10 @@ class ThemeBackupTest {
             }
             delegate.writeBytes(file, bytes)
         }
-        override fun copyFile(source: File, target: File) {
-            if (copyFailureAfter >= 0 && copies++ >= copyFailureAfter) {
-                throw copyFailure ?: IllegalStateException("copy failure")
-            }
-            delegate.copyFile(source, target)
-        }
+        override fun copyFile(source: File, target: File) = delegate.copyFile(source, target)
         override fun moveAtomically(source: File, target: File) {
             if (failMoveTarget != null && target.name == failMoveTarget) {
+                moveFailureHits++
                 throw java.io.IOException("move failure")
             }
             delegate.moveAtomically(source, target)
