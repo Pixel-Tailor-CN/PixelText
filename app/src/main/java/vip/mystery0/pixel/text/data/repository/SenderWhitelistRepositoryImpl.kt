@@ -95,26 +95,60 @@ class SenderWhitelistRepositoryImpl(
     // 放行字段属于消息行，删除和身份变化由镜像事务清理，迟到的回调不能清除新消息。
     override suspend fun forget(messageIds: Collection<Long>) = Unit
 
-    /** 合并备份只添加规则，不撤销已有规则；与收信决策共用锁。 */
+    /** 合并备份只添加规则，不撤销已有规则；与收信决策共用锁。无短信访问权限时只写本地规则并标记待补算投影。 */
     suspend fun mergeBackupRules(
         keywords: List<vip.mystery0.pixel.text.data.db.BlockedKeywordEntity>,
         rules: List<SenderWhitelistRuleEntity>,
+        smsAccessReady: Boolean = true,
     ) = withContext(Dispatchers.IO) {
-        importer.ensureImported()
+        if (smsAccessReady) {
+            importer.ensureImported()
+        }
         decisionMutex.withLock {
-            rules.forEach { require(SenderWhitelistMatcher.validate(WhitelistRuleType.valueOf(it.type), it.value) == null) }
             val current = dao.getRules()
-            val keys = current.map { it.type to it.value }.toSet()
-            val additions = rules.distinctBy { it.type to it.value }.filter { (it.type to it.value) !in keys }
-            require(current.size + additions.size <= SenderWhitelistMatcher.MAX_RULES) {
-                AppStrings.get(R.string.domain_whitelist_error_merge_limit, SenderWhitelistMatcher.MAX_RULES)
+            val plan = planBackupRuleMerge(current, rules) {
+                AppStrings.get(
+                    R.string.domain_whitelist_error_merge_limit,
+                    SenderWhitelistMatcher.MAX_RULES,
+                )
             }
-            updateRules(current, current + additions, rebuildKeywords = true) {
-                val keywordDao = mirror.blockedKeywordDao()
-                keywords.forEach { row ->
-                    if (keywordDao.getByNormalizedKeyword(row.normalizedKeyword) == null) keywordDao.insert(row.copy(id = 0))
+            if (smsAccessReady) {
+                updateRules(current, current + plan.additions, rebuildKeywords = true) {
+                    val keywordDao = mirror.blockedKeywordDao()
+                    keywords.forEach { row ->
+                        if (keywordDao.getByNormalizedKeyword(row.normalizedKeyword) == null) {
+                            keywordDao.insert(row.copy(id = 0))
+                        }
+                    }
+                    if (plan.additions.isNotEmpty()) {
+                        dao.insertRules(plan.additions.map { it.copy(id = 0) })
+                    }
                 }
-                if (additions.isNotEmpty()) dao.insertRules(additions.map { it.copy(id = 0) })
+            } else {
+                MirrorSynchronizationLock.mutex.withLock {
+                    mirror.withTransaction {
+                        val keywordDao = mirror.blockedKeywordDao()
+                        var keywordInserted = false
+                        keywords.forEach { row ->
+                            if (keywordDao.getByNormalizedKeyword(row.normalizedKeyword) == null) {
+                                keywordDao.insert(row.copy(id = 0))
+                                keywordInserted = true
+                            }
+                        }
+                        if (plan.additions.isNotEmpty()) {
+                            dao.insertRules(plan.additions.map { it.copy(id = 0) })
+                            mirror.syncDao().putState(MirrorSyncStateEntity(PROJECTION_STATE, complete = false))
+                        }
+                        if (keywordInserted || plan.additions.isNotEmpty()) {
+                            mirror.syncDao().putState(
+                                MirrorSyncStateEntity(KEYWORD_PROJECTION_STATE, complete = false),
+                            )
+                        }
+                    }
+                }
+                if (plan.additions.isNotEmpty()) {
+                    projectionChecked = false
+                }
             }
         }
     }
@@ -240,5 +274,26 @@ class SenderWhitelistRepositoryImpl(
 
     private companion object {
         const val PROJECTION_STATE = "whitelist_decision_projection"
+        const val KEYWORD_PROJECTION_STATE = "keyword_decision_projection"
     }
+}
+
+internal data class BackupRuleMergePlan(
+    val additions: List<SenderWhitelistRuleEntity>,
+)
+
+internal fun planBackupRuleMerge(
+    existing: List<SenderWhitelistRuleEntity>,
+    incoming: List<SenderWhitelistRuleEntity>,
+    limitMessage: () -> String,
+): BackupRuleMergePlan {
+    incoming.forEach {
+        require(SenderWhitelistMatcher.validationErrorRes(WhitelistRuleType.valueOf(it.type), it.value) == null)
+    }
+    val keys = existing.map { it.type to it.value }.toSet()
+    val additions = incoming
+        .distinctBy { it.type to it.value }
+        .filter { (it.type to it.value) !in keys }
+    require(existing.size + additions.size <= SenderWhitelistMatcher.MAX_RULES, limitMessage)
+    return BackupRuleMergePlan(additions = additions)
 }

@@ -20,80 +20,44 @@ internal class BackupSettingsMapper(
     private val assets: ThemeAssetRepository,
     private val smartspacer: UnreadSmsComplicationSettingsRepository,
     private val imageValidator: ThemeBackupImageValidator = AndroidThemeBackupImageValidator(),
-    private val payloads: BackupThemeLibraryCodec = BackupThemeLibraryCodec(),
+    payloads: BackupThemeLibraryCodec = BackupThemeLibraryCodec(),
 ) {
-    suspend fun export(directory: File) {
-        val snapshot = acquireSnapshot()
-        try {
-            val prefs = context.getSharedPreferences(AppSettingsKeys.PREFS_NAME, Context.MODE_PRIVATE)
-            val entries = PORTABLE_PREFERENCE_SPECS.map { spec ->
-                val value = when (spec.type) {
-                    "boolean" -> prefs.getBoolean(spec.key, spec.value.toBooleanStrict()).toString()
-                    "int" -> prefs.getInt(spec.key, spec.value.toInt()).toString()
-                    "long" -> prefs.getLong(spec.key, spec.value.toLong()).toString()
-                    else -> prefs.getString(spec.key, spec.value) ?: spec.value
-                }
-                spec.copy(value = value)
+    private val flow = BackupSettingsFlow(payloads, imageValidator)
+
+    suspend fun exportIfSelected(
+        directory: File,
+        sections: Set<vip.mystery0.pixel.text.domain.backup.BackupSection>,
+    ): Boolean {
+        if (vip.mystery0.pixel.text.domain.backup.BackupSection.SETTINGS !in sections) {
+            return false
+        }
+        val prefs = context.getSharedPreferences(AppSettingsKeys.PREFS_NAME, Context.MODE_PRIVATE)
+        val entries = PORTABLE_PREFERENCE_SPECS.map { spec ->
+            val value = when (spec.type) {
+                "boolean" -> prefs.getBoolean(spec.key, spec.value.toBooleanStrict()).toString()
+                "int" -> prefs.getInt(spec.key, spec.value.toInt()).toString()
+                "long" -> prefs.getLong(spec.key, spec.value.toLong()).toString()
+                else -> prefs.getString(spec.key, spec.value) ?: spec.value
             }
-            payloads.exportAssets(directory, snapshot.library, assets::resolve)
-            val filters = smartspacer.getSettings(null)
-            payloads.writeSettings(
-                directory,
-                BackupSettings(
-                    version = CURRENT_BACKUP_SCHEMA_VERSION_WITH_SETTINGS,
-                    preferences = entries,
-                    themeLibrary = snapshot.library,
-                    includeNormal = filters.includeNormalMessages,
-                    includeSpam = filters.includeSpamMessages,
-                    includeArchived = filters.includeArchivedMessages,
-                ),
-            )
-        } finally {
-            snapshot.release()
+            spec.copy(value = value)
         }
-    }
-
-    /** 校验设置版本、完整主题库与图片集合；只读，不触碰本机主题库。 */
-    suspend fun validate(directory: File, expectedVersion: Int): ValidatedBackupSettings {
-        return payloads.validate(
-            directory = directory,
-            expectedVersion = expectedVersion,
-            settingsLimit = backupSettingsLimitFor(expectedVersion),
-            imageValidator = imageValidator,
-        )
-    }
-
-    /** 主题库先经 updateWithAssets 原子提交，成功后才写入其他便携设置。 */
-    suspend fun restore(directory: File, validated: ValidatedBackupSettings) {
-        when (validated.themeRestoreMode) {
-            vip.mystery0.pixel.text.domain.backup.BackupThemeRestoreMode.REPLACE_LIBRARY ->
-                payloads.restoreLibrary(directory, validated, themeLibrary, imageValidator).getOrThrow()
-            vip.mystery0.pixel.text.domain.backup.BackupThemeRestoreMode.LEGACY_MIGRATE_THEME,
-            vip.mystery0.pixel.text.domain.backup.BackupThemeRestoreMode.LEGACY_READING_ONLY ->
-                payloads.restoreLegacy(directory, validated, themeLibrary, imageValidator).getOrThrow()
-            vip.mystery0.pixel.text.domain.backup.BackupThemeRestoreMode.NONE ->
-                throw BackupFailure(BackupFailureReason.SETTINGS_INVALID)
-        }
-        backupRequire(
-            app.restorePortablePreferences(validated.settings.preferences),
-            context.getString(R.string.domain_backup_error_save_app_settings_failed),
-        )
-        backupRequire(
-            smartspacer.restoreDefaultSettings(
-                UnreadSmsComplicationSettings(
-                    validated.settings.includeNormal,
-                    validated.settings.includeSpam,
-                    validated.settings.includeArchived,
-                ),
-            ),
-            context.getString(R.string.domain_backup_error_save_filter_settings_failed),
-        )
-    }
-
-    private suspend fun acquireSnapshot(): vip.mystery0.pixel.text.domain.theme.ThemeAssetSnapshot {
+        val filters = smartspacer.getSettings(null)
         return try {
-            themeLibrary.acquireAssetSnapshot()
+            flow.exportIfSelected(
+                directory = directory,
+                selectedSections = sections,
+                repository = themeLibrary,
+                preferences = { entries },
+                includeNormal = { filters.includeNormalMessages },
+                includeSpam = { filters.includeSpamMessages },
+                includeArchived = { filters.includeArchivedMessages },
+                resolve = assets::resolve,
+            )
         } catch (error: kotlinx.coroutines.CancellationException) {
+            throw error
+        } catch (error: BackupFailure) {
+            throw error
+        } catch (error: BackupException) {
             throw error
         } catch (_: Exception) {
             throw BackupException(
@@ -101,4 +65,44 @@ internal class BackupSettingsMapper(
             )
         }
     }
+
+    /** 校验设置版本、完整主题库与图片集合；只读，不触碰本机主题库。 */
+    fun validate(directory: File, manifest: BackupManifest): ValidatedBackupSettings =
+        flow.validate(directory, manifest)
+
+    /** 恢复前按选区复验；不含设置时直接跳过，不触发本机主题库读取。 */
+    suspend fun prepareRestore(
+        directory: File,
+        selectedSections: Set<vip.mystery0.pixel.text.domain.backup.BackupSection>,
+        manifest: BackupManifest,
+        verifyStaged: suspend () -> Unit,
+    ): ValidatedBackupSettings? = flow.prepareRestore(
+        directory = directory,
+        selectedSections = selectedSections,
+        manifest = manifest,
+        verifyStaged = verifyStaged,
+    )
+
+    suspend fun commitTheme(directory: File, validated: ValidatedBackupSettings) {
+        flow.commitTheme(directory, validated, themeLibrary)
+    }
+
+    /** 主题库提交成功后才写入其他便携设置。 */
+    suspend fun restorePreferences(settings: BackupSettings) {
+        backupRequire(
+            app.restorePortablePreferences(settings.preferences),
+            context.getString(R.string.domain_backup_error_save_app_settings_failed),
+        )
+        backupRequire(
+            smartspacer.restoreDefaultSettings(
+                UnreadSmsComplicationSettings(
+                    settings.includeNormal,
+                    settings.includeSpam,
+                    settings.includeArchived,
+                ),
+            ),
+            context.getString(R.string.domain_backup_error_save_filter_settings_failed),
+        )
+    }
+
 }

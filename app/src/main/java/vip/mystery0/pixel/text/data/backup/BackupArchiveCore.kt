@@ -1,5 +1,6 @@
 package vip.mystery0.pixel.text.data.backup
 
+import android.annotation.SuppressLint
 import com.squareup.moshi.Moshi
 import java.io.File
 import java.io.InputStream
@@ -29,6 +30,14 @@ internal fun backupSettingsLimitFor(schemaVersion: Int): Long =
     } else {
         MAX_BACKUP_SETTINGS_BYTES_V1
     }
+
+internal fun backupLimitForName(name: String, schemaVersion: Int): Long = when {
+    name == "settings.json" -> backupSettingsLimitFor(schemaVersion)
+    name == "manifest.json" -> MAX_BACKUP_MANIFEST_BYTES
+    name.startsWith("theme/") -> MAX_BACKUP_THEME_IMAGE_BYTES
+    name.endsWith(".json") -> MAX_BACKUP_MANIFEST_BYTES
+    else -> MAX_BACKUP_BYTES
+}
 
 internal fun isAllowedBackupName(name: String): Boolean =
     name == "manifest.json" ||
@@ -97,7 +106,37 @@ internal class BackupArchiveCore(
                 BackupFailureReason.ENTRIES_MISMATCH,
             )
         }
-        File(directory, "manifest.json").writeText(manifestAdapter.toJson(manifest))
+        var total = 0L
+        manifest.entries.forEach { entry ->
+            val file = File(directory, entry.name)
+            val limit = backupLimitForName(entry.name, manifest.schemaVersion)
+            backupFailureRequire(
+                file.isFile && file.length() <= limit,
+                BackupFailureReason.SIZE_LIMIT,
+            )
+            backupFailureRequire(
+                file.length() == entry.size,
+                BackupFailureReason.ENTRIES_MISMATCH,
+            )
+            total += file.length()
+            backupFailureRequire(
+                total <= MAX_BACKUP_BYTES,
+                BackupFailureReason.SIZE_LIMIT,
+            )
+        }
+        val manifestFile = File(directory, "manifest.json")
+        val manifestText = manifestAdapter.toJson(manifest)
+        backupFailureRequire(
+            manifestText.toByteArray(Charsets.UTF_8).size <= MAX_BACKUP_MANIFEST_BYTES,
+            BackupFailureReason.SIZE_LIMIT,
+        )
+        manifestFile.writeText(manifestText)
+        total += manifestFile.length()
+        backupFailureRequire(total <= MAX_BACKUP_BYTES, BackupFailureReason.SIZE_LIMIT)
+        backupFailureRequire(
+            password == null || password.isNotEmpty(),
+            BackupFailureReason.INVALID_OR_UNSUPPORTED,
+        )
         ZipFile(archive, password).use { zip ->
             (manifest.entries.map { it.name } + "manifest.json").forEach { name ->
                 currentCoroutineContext().ensureActive()
@@ -159,9 +198,17 @@ internal class BackupArchiveCore(
             }
             val manifestHeader = headers.singleOrNull { it.fileName == "manifest.json" }
                 ?: throw BackupFailure(BackupFailureReason.MANIFEST_MISSING)
-            extract(zip, manifestHeader, directory, MAX_BACKUP_MANIFEST_BYTES)
-            val manifest = manifestAdapter.fromJson(File(directory, "manifest.json").readText())
-                ?: throw BackupFailure(BackupFailureReason.MANIFEST_MISSING)
+            backupFailureRequire(
+                manifestHeader.uncompressedSize in 0..MAX_BACKUP_MANIFEST_BYTES,
+                BackupFailureReason.SIZE_LIMIT,
+            )
+            checkStagingSpace(directory, manifestHeader.uncompressedSize)
+            var total = extract(zip, manifestHeader, directory, MAX_BACKUP_MANIFEST_BYTES)
+            val manifest = try {
+                manifestAdapter.fromJson(File(directory, "manifest.json").readText())
+            } catch (_: Exception) {
+                null
+            } ?: throw BackupFailure(BackupFailureReason.INVALID_OR_UNSUPPORTED)
             validateManifest(manifest)
             backupFailureRequire(
                 headers.size <= backupEntryLimitFor(manifest.schemaVersion),
@@ -182,23 +229,14 @@ internal class BackupArchiveCore(
                 )
             }
 
-            var total = 0L
             headers.filter { it != manifestHeader }.forEach { header ->
                 currentCoroutineContext().ensureActive()
-                val limit = when {
-                    header.fileName == "settings.json" -> backupSettingsLimitFor(manifest.schemaVersion)
-                    header.fileName.startsWith("theme/") -> MAX_BACKUP_THEME_IMAGE_BYTES
-                    header.fileName.endsWith(".json") -> MAX_BACKUP_MANIFEST_BYTES
-                    else -> MAX_BACKUP_BYTES
-                }
+                val limit = backupLimitForName(header.fileName, manifest.schemaVersion)
                 backupFailureRequire(
                     header.uncompressedSize in 0..minOf(limit, MAX_BACKUP_BYTES - total),
                     BackupFailureReason.SIZE_LIMIT,
                 )
-                backupFailureRequire(
-                    directory.usableSpace > header.uncompressedSize + 16L * 1024 * 1024,
-                    BackupFailureReason.INSUFFICIENT_STAGING_SPACE,
-                )
+                checkStagingSpace(directory, header.uncompressedSize)
                 total += extract(zip, header, directory, minOf(limit, MAX_BACKUP_BYTES - total))
             }
             backupFailureRequire(total <= MAX_BACKUP_BYTES, BackupFailureReason.SIZE_LIMIT)
@@ -206,10 +244,22 @@ internal class BackupArchiveCore(
 
         val manifestFile = File(directory, "manifest.json")
         backupFailureRequire(manifestFile.isFile, BackupFailureReason.MANIFEST_MISSING)
-        val manifest = manifestAdapter.fromJson(manifestFile.readText())
-            ?: throw BackupFailure(BackupFailureReason.MANIFEST_MISSING)
+        val manifest = try {
+            manifestAdapter.fromJson(manifestFile.readText())
+        } catch (_: Exception) {
+            null
+        } ?: throw BackupFailure(BackupFailureReason.MANIFEST_MISSING)
         verifyStaged(directory, manifest, ignored = setOf(archive.name))
         return manifest
+    }
+
+    // 暂存需要保留 16 MiB 余量，不主动清理其他应用缓存来换取可用空间。
+    @SuppressLint("UsableSpace")
+    private fun checkStagingSpace(directory: File, requiredBytes: Long) {
+        backupFailureRequire(
+            directory.usableSpace > requiredBytes + 16L * 1024 * 1024,
+            BackupFailureReason.INSUFFICIENT_STAGING_SPACE,
+        )
     }
 
     /** 预览到提交之间重新核对暂存文件，防止解析后文件被替换或损坏。 */
@@ -261,9 +311,11 @@ internal class BackupArchiveCore(
         )
         val listed = manifest.entries.map { it.name }
         backupFailureRequire(
-            listed.size == listed.toSet().size &&
-                "manifest.json" !in listed &&
-                (listed.size + 1) <= backupEntryLimitFor(manifest.schemaVersion),
+            listed.size == listed.toSet().size && "manifest.json" !in listed,
+            BackupFailureReason.ENTRIES_MISMATCH,
+        )
+        backupFailureRequire(
+            (listed.size + 1) <= backupEntryLimitFor(manifest.schemaVersion),
             BackupFailureReason.TOO_MANY_ENTRIES,
         )
         manifest.entries.forEach { entry ->

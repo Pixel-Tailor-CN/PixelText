@@ -91,7 +91,7 @@ internal class BackupRepositoryImpl(
                     phase(BackupPhase.SNAPSHOTTING)
                     snapshots.capture(directory, sections)
                 }
-                if (BackupSection.SETTINGS in sections) { settings.export(directory); settings.validate(directory, manifestSchemaVersion) }
+                settings.exportIfSelected(directory, sections)
                 val count = smsCount(directory)
                 val entries = mutableListOf<BackupEntry>()
                 for (file in directory.walkTopDown().filter { it.isFile }.sortedBy { it.path }) {
@@ -107,6 +107,7 @@ internal class BackupRepositoryImpl(
                     appVersion = BuildConfig.VERSION_NAME, createdAt = System.currentTimeMillis(),
                     smsSyncedAt = syncedAt, sections = sections.toList(), smsCount = count, entries = entries,
                 )
+                if (BackupSection.SETTINGS in sections) settings.validate(directory, manifest)
                 reader.validate(ValidatedBackup(directory, manifest))
                 phase(BackupPhase.EXPORTING)
                 codec.export(directory, manifest, uri, secret)
@@ -130,12 +131,14 @@ internal class BackupRepositoryImpl(
                 val backup = codec.inspect(uri, secret, directory)
                 reader.validate(backup)
                 val validatedSettings = if (BackupSection.SETTINGS in backup.manifest.sections) {
-                    settings.validate(directory, backup.manifest.schemaVersion)
+                    settings.validate(directory, backup.manifest)
                 } else {
                     backupRequire(!File(directory, "settings.json").exists() && !File(directory, "theme").exists())
                     null
                 }
-                inspected = backup
+                synchronized(this@BackupRepositoryImpl) {
+                    inspected = backup
+                }
                 mutable.update { it.copy(phase = BackupPhase.PREVIEW, preview = BackupPreview(
                     directory.name,
                     backup.manifest.sections.toSet(),
@@ -150,8 +153,11 @@ internal class BackupRepositoryImpl(
     }
 
     override fun restore(token: String, sections: Set<BackupSection>) {
-        val preview = inspected
-        start(BackupPhase.RESTORING) {
+        val preview = synchronized(this) { inspected }
+        start(
+            phase = BackupPhase.RESTORING,
+            onFinally = { discardPreviewIfToken(token) },
+        ) {
             var paused = false
             var finalReconciliationComplete = BackupSection.SMS !in sections
             try {
@@ -167,22 +173,21 @@ internal class BackupRepositoryImpl(
                     sections.isNotEmpty() && backup.manifest.sections.containsAll(sections),
                     context.getString(R.string.domain_backup_error_invalid_restore_sections),
                 )
-                // 预览到提交之间重新核对实际 ZIP 与暂存图片；坏包在写入前整体拒绝。
-                val validatedSettings = if (BackupSection.SETTINGS in sections) {
-                    codec.verifyStaged(backup)
-                    settings.validate(backup.directory, backup.manifest.schemaVersion)
-                } else {
-                    null
-                }
+                // 先复验再允许任何分区写入；未选设置时不读取本机主题库。
+                val validatedSettings = settings.prepareRestore(
+                    directory = backup.directory,
+                    selectedSections = sections,
+                    manifest = backup.manifest,
+                    verifyStaged = { codec.verifyStaged(backup) },
+                )
                 if (BackupSection.SMS in sections) sms.requireAccess()
                 // 所有包含历史数据/设置的恢复都建立保护，避免应用设置提前开启清理。
                 safety.begin()
                 var summary =
                     BackupSummary(remaining = if (BackupSection.SMS in sections) backup.manifest.smsCount else 0)
                 publishSummary(summary)
-                try {
                     if (BackupSection.RULES in sections) {
-                        rules.restore(backup.directory)
+                        rules.restore(backup.directory, smsAccessReady = hasReadPermission())
                         summary =
                             summary.copy(completedSections = summary.completedSections + BackupSection.RULES)
                         publishSummary(summary)
@@ -194,7 +199,9 @@ internal class BackupRepositoryImpl(
                         publishSummary(summary)
                     }
                     if (BackupSection.SETTINGS in sections) {
-                        settings.restore(backup.directory, requireNotNull(validatedSettings))
+                        val settingsToRestore = requireNotNull(validatedSettings)
+                        settings.commitTheme(backup.directory, settingsToRestore)
+                        settings.restorePreferences(settingsToRestore.settings)
                         summary =
                             summary.copy(completedSections = summary.completedSections + BackupSection.SETTINGS)
                         publishSummary(summary)
@@ -205,9 +212,6 @@ internal class BackupRepositoryImpl(
                         keywords.rebuildAllMatches()
                         verification.rebuildAll()
                     }
-                } finally {
-                    discardPreview()
-                }
                 if (BackupSection.SMS in sections) {
                     phase(BackupPhase.REBUILDING)
                     finalReconciliationComplete = mirrorScheduler.reconcileAfterRestore()
@@ -271,7 +275,13 @@ internal class BackupRepositoryImpl(
         safety.finish()
     }
 
-    @Synchronized private fun start(phase: BackupPhase, secret: CharArray? = null, failedOutputUri: String? = null, action: suspend () -> Unit): Boolean {
+    @Synchronized private fun start(
+        phase: BackupPhase,
+        secret: CharArray? = null,
+        failedOutputUri: String? = null,
+        onFinally: () -> Unit = {},
+        action: suspend () -> Unit,
+    ): Boolean {
         if (job?.isActive == true) return false
         mutable.update { BackupOperationState(phase = phase, summary = if (safety.active) it.summary else BackupSummary(), restoreProtected = safety.active) }
         job = scope.launch {
@@ -304,6 +314,7 @@ internal class BackupRepositoryImpl(
                         (error is SecurityException && context.smsAccessState() != SmsAccessState.READY)) }
             } finally {
                 secret?.fill('\u0000')
+                runCatching { onFinally() }
                 if (failedOutputUri != null && mutable.value.phase != BackupPhase.COMPLETED) runCatching {
                     android.provider.DocumentsContract.deleteDocument(context.contentResolver, failedOutputUri.toUri())
                 }
@@ -320,7 +331,28 @@ internal class BackupRepositoryImpl(
     private fun newDirectory(): File = File(root, UUID.randomUUID().toString()).also {
         backupRequire(it.mkdirs(), context.getString(R.string.domain_backup_error_create_temp_dir))
     }
-    private fun discardPreview() { inspected?.directory?.deleteRecursively(); inspected = null }
+    private fun discardPreview() {
+        val current = synchronized(this) {
+            val existing = inspected
+            inspected = null
+            existing
+        }
+        current?.directory?.deleteRecursively()
+    }
+
+    /** 只清理对应预览 token 的暂存目录，避免旧请求失败或取消误删新预览。 */
+    private fun discardPreviewIfToken(token: String) {
+        val target = synchronized(this) {
+            val current = inspected
+            if (current?.directory?.name == token) {
+                inspected = null
+                current
+            } else {
+                null
+            }
+        }
+        target?.directory?.deleteRecursively()
+    }
     private fun hasReadPermission() = context.smsAccessState() == SmsAccessState.READY
     private fun smsCount(directory: File): Long {
         val file = File(directory, "databases/message_mirror.db")

@@ -1,5 +1,7 @@
 package vip.mystery0.pixel.text.data.theme
 
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
@@ -10,7 +12,10 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import net.lingala.zip4j.ZipFile
+import net.lingala.zip4j.exception.ZipException
 import net.lingala.zip4j.model.ZipParameters
+import net.lingala.zip4j.model.enums.AesKeyStrength
+import net.lingala.zip4j.model.enums.EncryptionMethod
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -30,18 +35,19 @@ import vip.mystery0.pixel.text.data.backup.BackupFailure
 import vip.mystery0.pixel.text.data.backup.BackupFailureReason
 import vip.mystery0.pixel.text.data.backup.BackupManifest
 import vip.mystery0.pixel.text.data.backup.BackupSettings
+import vip.mystery0.pixel.text.data.backup.BackupSettingsFlow
 import vip.mystery0.pixel.text.data.backup.BackupThemeLibraryCodec
 import vip.mystery0.pixel.text.data.backup.MAX_BACKUP_ENTRIES_V1
 import vip.mystery0.pixel.text.data.backup.MAX_BACKUP_ENTRIES_V2
 import vip.mystery0.pixel.text.data.backup.MAX_BACKUP_SETTINGS_BYTES_V1
 import vip.mystery0.pixel.text.data.backup.MAX_BACKUP_SETTINGS_BYTES_V2
 import vip.mystery0.pixel.text.data.backup.MAX_BACKUP_THEME_IMAGE_BYTES
-import vip.mystery0.pixel.text.data.backup.PORTABLE_PREFERENCE_SPECS
 import vip.mystery0.pixel.text.data.backup.ThemeBackupImageValidator
 import vip.mystery0.pixel.text.data.backup.backupEntryLimitFor
 import vip.mystery0.pixel.text.data.backup.backupSettingsLimitFor
 import vip.mystery0.pixel.text.data.repository.ThemeConfigurationRepositoryImpl
 import vip.mystery0.pixel.text.data.repository.ThemeLibraryRepositoryImpl
+import vip.mystery0.pixel.text.data.theme.THEME_LIBRARY_FILE_NAME
 import vip.mystery0.pixel.text.domain.backup.BackupSection
 import vip.mystery0.pixel.text.domain.backup.BackupThemeRestoreMode
 import vip.mystery0.pixel.text.domain.theme.BUILTIN_THEME_ID
@@ -127,29 +133,26 @@ class ThemeBackupTest {
         File(sourceAssets, "stray.webp").writeBytes(bytes("stray"))
 
         val backupDir = temporary.newFolder("theme_backup")
-        val snapshot = sourceRepository.acquireAssetSnapshot()
-        val payloads = codec()
-        try {
-            payloads.exportAssets(backupDir, snapshot.library, assetResolver(sourceAssets))
-            payloads.writeSettings(
-                backupDir,
-                BackupSettings(
-                    version = 2,
-                    preferences = PORTABLE_PREFERENCE_SPECS,
-                    themeLibrary = snapshot.library,
-                    includeNormal = true,
-                    includeSpam = false,
-                    includeArchived = true,
-                ),
-            )
-        } finally {
-            snapshot.release()
-        }
+        // 使用受控 ID 序列验证碰撞跳过：前 3 个依次撞备份 ID、本机 ID 和 builtin。
+        val idQueue = ArrayDeque(listOf("theme_a", "theme_existing", BUILTIN_THEME_ID, "custom_1", "custom_2"))
+        val payloads = BackupThemeLibraryCodec(
+            newThemeId = { idQueue.removeFirst() },
+            installedAt = { 9000L },
+        )
+        val flow = BackupSettingsFlow(payloads, validator)
+        flow.exportFromRepository(
+            directory = backupDir,
+            repository = sourceRepository,
+            preferences = testPortablePreferences(),
+            includeNormal = true,
+            includeSpam = false,
+            includeArchived = true,
+            resolve = assetResolver(sourceAssets),
+        )
         val archive = temporary.newFile("full.ptbackup")
         packageDirectory(backupDir, archive, schemaVersion = 2, sections = listOf(BackupSection.SETTINGS))
         val preview = temporary.newFolder("full_preview")
         val manifest = core.inspect(archive, null, preview)
-        core.verifyStaged(preview, manifest)
         assertEquals(2, manifest.schemaVersion)
         assertEquals(setOf(BackupSection.SETTINGS), manifest.sections.toSet())
         assertEquals(
@@ -157,29 +160,7 @@ class ThemeBackupTest {
             manifest.entries.size,
         )
 
-        val targetLibrary = ThemeLibrary(
-            activeThemeId = "theme_existing",
-            appearanceMode = ThemeModePreference.LIGHT,
-            readingPreferences = ReadingPreferences(showSimInfo = true, inputPlaceholder = "本机", textScale = 1.1f),
-            installedThemes = listOf(
-                InstalledTheme.builtin(),
-                InstalledTheme(
-                    id = "theme_existing",
-                    displayName = "本机主题",
-                    originalDisplayName = "本机主题",
-                    source = ThemeSource.CREATED,
-                    installedAt = 100L,
-                    original = ThemeVisuals(
-                        detail = ConversationDetailVisuals(
-                            backgrounds = ThemeBackgrounds(
-                                light = ThemeBackground.image(ref("existing_bg")),
-                            ),
-                        ),
-                    ),
-                ),
-            ),
-        ).normalized()
-        writeAssets(targetAssets, listOf("existing_bg"))
+        val targetLibrary = targetWithExistingTheme()
         persistTarget(targetLibrary)
         val targetRepository = repository(targetIndex, targetAssets, targetDrafts)
         assertTrue(targetRepository.ensureLoaded().isSuccess)
@@ -191,78 +172,106 @@ class ThemeBackupTest {
         )
         val session = facade.captureEditSession().getOrThrow()
         val oldId = session.target.themeId
-        assertTrue(File(targetAssets, "existing_bg.webp").isFile)
+        assertArrayEquals(bytes("existing_bg"), File(targetAssets, "existing_bg.webp").readBytes())
 
-        val validated = payloads.validate(
-            preview,
-            2,
-            backupSettingsLimitFor(2),
-            validator,
-        )
+        val validated = flow.prepareRestore(
+            directory = preview,
+            selectedSections = setOf(BackupSection.SETTINGS),
+            manifest = manifest,
+            verifyStaged = { core.verifyStaged(preview, manifest) },
+        )!!
         assertEquals(BackupThemeRestoreMode.REPLACE_LIBRARY, validated.themeRestoreMode)
-        val result = payloads.restoreLibrary(preview, validated, targetRepository, validator)
-        assertTrue(result.isSuccess)
+        flow.commitTheme(preview, validated, targetRepository)
 
         val restored = targetRepository.library.value
         assertEquals(ThemeModePreference.DARK, restored.appearanceMode)
         assertEquals(ReadingPreferences(showSimInfo = false, inputPlaceholder = "写点什么", textScale = 1.35f), restored.readingPreferences)
         assertEquals(1, restored.installedThemes.count { it.id == BUILTIN_THEME_ID })
-        assertEquals(sourceLibrary.installedThemes.size, restored.installedThemes.size)
+        assertEquals(3, restored.installedThemes.size)
+        assertEquals(listOf(BUILTIN_THEME_ID, "custom_1", "custom_2"), restored.installedThemes.map { it.id })
         assertNull(restored.findTheme("theme_existing"))
         assertNull(restored.findTheme("theme_a"))
         assertNull(restored.findTheme("theme_b"))
         val restoredActive = restored.activeTheme()
-        val sourceActive = sourceLibrary.activeTheme()
-        assertEquals(sourceActive.displayName, restoredActive.displayName)
-        assertEquals(sourceActive.originalDisplayName, restoredActive.originalDisplayName)
-        assertEquals(sourceActive.publicInfo, restoredActive.publicInfo)
-        assertEquals(sourceActive.source, restoredActive.source)
-        assertEquals(sourceActive.installedAt, restoredActive.installedAt)
-        assertEquals(sourceActive.revision, restoredActive.revision)
-        assertNotEquals(sourceActive.id, restoredActive.id)
-        assertEquals(sourceActive.effectiveVisuals().colorSource, restoredActive.effectiveVisuals().colorSource)
+        assertEquals("custom_1", restoredActive.id)
+        assertEquals("海边-我的", restoredActive.displayName)
+        assertEquals("海边", restoredActive.originalDisplayName)
+        assertEquals(ThemePublicInfo(author = "作者", description = "简介", source = "来源"), restoredActive.publicInfo)
+        assertEquals(ThemeSource.IMPORTED, restoredActive.source)
+        assertEquals(3000L, restoredActive.installedAt)
+        assertEquals(7L, restoredActive.revision)
+        assertEquals(
+            ThemeColorSource(
+                kind = ThemeColorSourceKind.FIXED_SEED,
+                paletteVersion = 2,
+                useSameSeed = false,
+                lightSeedColor = 0xFF112233.toInt(),
+                darkSeedColor = 0xFF445566.toInt(),
+            ),
+            restoredActive.effectiveVisuals().colorSource,
+        )
         val restoredVisuals = restoredActive.effectiveVisuals()
-        assertNotNull(restoredActive.original.detail.backgrounds.dark.image)
+        // 验证原版与个人层各槽位完整保留，且隐藏槽与共用图独立可辨。
+        assertTrue(restoredActive.original.globalBackground.useSameBackgroundImage)
+        assertEquals(ThemeMode.LIGHT, restoredActive.original.globalBackground.sharedBackgroundImageMode)
+        assertEquals(ThemeBackgroundKind.IMAGE, restoredActive.original.globalBackground.light.kind)
+        assertEquals(ThemeBackgroundKind.IMAGE, restoredActive.original.globalBackground.dark.kind)
+        assertEquals(ThemeBackground.none(), restoredActive.overrides.globalBackground.light)
+        assertNull(restoredActive.overrides.globalBackground.dark)
         assertEquals(ThemeBackgroundKind.NONE, restoredVisuals.globalBackground.light.kind)
+        assertEquals(ThemeBackgroundKind.IMAGE, restoredVisuals.globalBackground.dark.kind)
+        assertEquals(
+            restoredActive.original.globalBackground.dark.image,
+            restoredVisuals.globalBackground.dark.image,
+        )
+
+        assertFalse(restoredActive.original.list.backgrounds.useSameBackgroundImage)
+        assertEquals(ThemeBackgroundKind.IMAGE, restoredActive.original.list.backgrounds.light.kind)
+        assertEquals(ThemeBackground.none(), restoredActive.original.list.backgrounds.dark)
+        assertEquals(ThemeBackgroundKind.IMAGE, restoredActive.overrides.list.light.background?.kind)
+        assertNull(restoredActive.overrides.list.dark.background)
+        assertEquals(custom("#FF010203"), restoredActive.original.list.light.rowBackgroundColor)
+        assertEquals(custom("#FF020304"), restoredActive.original.list.dark.rowBackgroundColor)
+        assertEquals(
+            ThemeColorSelection.custom(custom("#FF334455")),
+            restoredActive.overrides.list.light.senderColor,
+        )
+        assertNull(restoredActive.overrides.list.light.summaryColor)
+        assertEquals(custom("#FF010203"), restoredVisuals.list.light.rowBackgroundColor)
+        assertEquals(custom("#FF334455"), restoredVisuals.list.light.senderColor)
+        assertEquals(custom("#FF020304"), restoredVisuals.list.dark.rowBackgroundColor)
+
+        assertTrue(restoredActive.original.detail.backgrounds.useSameBackgroundImage)
+        assertEquals(ThemeMode.LIGHT, restoredActive.original.detail.backgrounds.sharedBackgroundImageMode)
+        assertTrue(restoredActive.original.detail.tintFromBackgroundImage)
+        assertEquals(ThemeBackgroundKind.IMAGE, restoredActive.original.detail.backgrounds.light.kind)
+        assertEquals(ThemeBackgroundKind.IMAGE, restoredActive.original.detail.backgrounds.dark.kind)
+        assertEquals(ThemeBackgroundKind.IMAGE, restoredActive.overrides.detail.light.background?.kind)
+        assertEquals(ThemeBackground.none(), restoredActive.overrides.detail.dark.background)
+        assertEquals(custom("#FF111111"), restoredActive.original.detail.light.sentBubbleColor)
+        assertEquals(role("primary"), restoredActive.original.detail.dark.receivedTextColor)
+        assertEquals(ThemeColorSelection.inherit(), restoredActive.overrides.detail.light.sentBubbleColor)
+        assertNull(restoredActive.overrides.detail.light.receivedTextColor)
+        assertEquals(ThemeColorSelection.custom(role("on_primary")), restoredActive.overrides.detail.dark.sentTextColor)
+        assertNull(restoredVisuals.detail.light.sentBubbleColor)
+        assertEquals(role("primary"), restoredVisuals.detail.dark.receivedTextColor)
+        assertEquals(role("on_primary"), restoredVisuals.detail.dark.sentTextColor)
         assertEquals(ThemeBackgroundKind.IMAGE, restoredVisuals.detail.backgrounds.light.kind)
-        assertNotNull(restoredVisuals.detail.backgrounds.light.image)
-        val restoredInactive = restored.installedThemes.single { it.installedAt == 2000L }
-        val sourceInactive = sourceLibrary.findTheme("theme_b")!!
-        assertEquals(sourceInactive.displayName, restoredInactive.displayName)
-        assertEquals(sourceInactive.source, restoredInactive.source)
+        assertEquals(
+            restoredActive.overrides.detail.light.background?.image,
+            restoredVisuals.detail.backgrounds.light.image,
+        )
+        assertEquals(ThemeBackgroundKind.NONE, restoredVisuals.detail.backgrounds.dark.kind)
+        assertTrue(restoredVisuals.detail.backgrounds.useSameBackgroundImage)
+        assertEquals(ThemeMode.LIGHT, restoredVisuals.detail.backgrounds.sharedBackgroundImageMode)
+
+        val restoredInactive = restored.findTheme("custom_2")!!
+        assertEquals("备用", restoredInactive.displayName)
+        assertEquals(ThemeSource.COPIED, restoredInactive.source)
+        assertEquals(2000L, restoredInactive.installedAt)
         assertEquals(
             restoredActive.original.detail.backgrounds.light.image,
             restoredInactive.original.detail.backgrounds.light.image,
-        )
-        assertEquals(
-            ref("detail_author_light"),
-            sourceActive.original.detail.backgrounds.light.image,
-        )
-        assertEquals(
-            ref("detail_author_dark"),
-            sourceActive.original.detail.backgrounds.dark.image,
-        )
-        assertEquals(
-            sourceActive.effectiveVisuals().detail.backgrounds.useSameBackgroundImage,
-            restoredActive.effectiveVisuals().detail.backgrounds.useSameBackgroundImage,
-        )
-        assertEquals(
-            sourceActive.effectiveVisuals().detail.backgrounds.sharedBackgroundImageMode,
-            restoredActive.effectiveVisuals().detail.backgrounds.sharedBackgroundImageMode,
-        )
-        assertEquals(
-            sourceActive.effectiveVisuals().detail.backgrounds.light.kind,
-            restoredActive.effectiveVisuals().detail.backgrounds.light.kind,
-        )
-        assertNotEquals(
-            "theme_a",
-            restoredActive.id,
-        )
-        assertEquals(sourceLibrary.installedThemes.size, restored.installedThemes.size)
-        assertTrue(
-            restored.installedThemes.all {
-                it.id == BUILTIN_THEME_ID || it.id.startsWith("restored_")
-            },
         )
 
         // 旧资源一对一映射，原字节完整；不同旧图不能合并成同一个新图。
@@ -279,11 +288,14 @@ class ThemeBackupTest {
         assertFalse(File(preview, "theme/draft_private.webp").exists())
         assertFalse(File(preview, "theme/stray.webp").exists())
 
-        // 打开中的旧编辑会话不能绑定新安装项。
+        // 打开中的旧编辑会话不能绑定新安装项；释放前旧图可读，释放后被回收。
         assertEquals(oldId, session.target.themeId)
         val saved = facade.saveForTarget(session.target, session.configuration) { session.configuration }
         assertTrue(saved is ThemeConfigurationSaveResult.TargetMissing)
         assertNull(restored.findTheme(oldId))
+        assertArrayEquals(bytes("existing_bg"), File(targetAssets, "existing_bg.webp").readBytes())
+        facade.releaseEditSession(session)
+        assertFalse(File(targetAssets, "existing_bg.webp").exists())
 
         // 已提交结果在磁盘重开后仍可用。
         val reopened = repository(targetIndex, targetAssets, targetDrafts)
@@ -294,14 +306,19 @@ class ThemeBackupTest {
         assertEquals(restoredActive.effectiveVisuals(), reopenedActive.effectiveVisuals())
         oldRefs.forEach { old ->
             val new = oldToNew.getValue(old.assetId)
-            assertTrue(File(targetAssets, "${new.assetId}.webp").isFile)
+            assertArrayEquals(sourceBytesByOld.getValue(old), File(targetAssets, "${new.assetId}.webp").readBytes())
         }
-        facade.releaseEditSession(session)
     }
 
     @Test
     fun legacyBackupPreservesOtherInstalls() = runBlocking {
-        val targetLibrary = targetWithExistingTheme()
+        val targetLibrary = targetWithExistingTheme().let { library ->
+            library.copy(
+                installedThemes = library.installedThemes.map {
+                    if (it.id == "theme_existing") it.copy(displayName = "我的原主题") else it
+                },
+            ).normalized()
+        }
         persistTarget(targetLibrary)
         val targetRepository = repository(targetIndex, targetAssets, targetDrafts)
         assertTrue(targetRepository.ensureLoaded().isSuccess)
@@ -309,7 +326,38 @@ class ThemeBackupTest {
         val beforeAppearance = targetLibrary.appearanceMode
 
         val backupDir = temporary.newFolder("legacy_backup")
-        val settings = temporary.newFolder("legacy_settings")
+        // 独立旧版样本：显式手写偏好列表，不从当前生产白名单或辅助常量生成。
+        val independentPreferences = """
+            [
+              {"key":"auto_download_mms","type":"boolean","value":"false"},
+              {"key":"spam_detection_enabled","type":"boolean","value":"true"},
+              {"key":"mute_spam_notifications_enabled","type":"boolean","value":"false"},
+              {"key":"spam_isolation_enabled","type":"boolean","value":"false"},
+              {"key":"show_spam_content_by_default","type":"boolean","value":"false"},
+              {"key":"smart_card_enabled","type":"boolean","value":"true"},
+              {"key":"verification_code_notification_action_enabled","type":"boolean","value":"true"},
+              {"key":"hide_verification_code_on_lock_screen_enabled","type":"boolean","value":"true"},
+              {"key":"show_verification_code_content_by_default","type":"boolean","value":"true"},
+              {"key":"verification_code_auto_delete_enabled","type":"boolean","value":"false"},
+              {"key":"unread_badge_enabled","type":"boolean","value":"true"},
+              {"key":"auto_hide_bottom_bar_enabled","type":"boolean","value":"true"},
+              {"key":"resource_auto_check_enabled","type":"boolean","value":"false"},
+              {"key":"spam_auto_action","type":"string","value":"none"},
+              {"key":"navigation_transition_style","type":"string","value":"default"},
+              {"key":"verification_code_retention_days","type":"int","value":"7"},
+              {"key":"message_time_display_format","type":"string","value":"humanized"},
+              {"key":"right_swipe_action","type":"string","value":"toggle_read"},
+              {"key":"left_swipe_action","type":"string","value":"archive"},
+              {"key":"sms_notification_icon_id","type":"string","value":"double_bubble"},
+              {"key":"resource_auto_check_interval_hours","type":"long","value":"24"},
+              {"key":"notification_action_mark_read_label","type":"string","value":"标为已读"},
+              {"key":"notification_action_mark_read_order","type":"int","value":"0"},
+              {"key":"notification_action_copy_code_label","type":"string","value":"复制 {code}"},
+              {"key":"notification_action_copy_code_order","type":"int","value":"1"},
+              {"key":"notification_action_reply_label","type":"string","value":"回复"},
+              {"key":"notification_action_reply_order","type":"int","value":"2"}
+            ]
+        """.trimIndent()
         val themeJson = """
             {
               "schemaVersion": 1,
@@ -331,7 +379,7 @@ class ThemeBackupTest {
               }
             }
         """.trimIndent()
-        val settingsJson = legacySettingsJson(themeJson)
+        val settingsJson = """{"preferences":$independentPreferences,"theme":$themeJson,"includeNormal":true,"includeSpam":false,"includeArchived":false}"""
         File(backupDir, "settings.json").writeText(settingsJson)
         File(backupDir, "theme").mkdirs()
         File(backupDir, "theme/bg_v1_l.webp").writeBytes(bytes("v1_light"))
@@ -342,13 +390,20 @@ class ThemeBackupTest {
         val manifest = core.inspect(archive, null, preview)
         assertEquals(1, manifest.schemaVersion)
         val payloads = codec()
-        val validated = payloads.validate(preview, 1, backupSettingsLimitFor(1), validator)
+        val flow = BackupSettingsFlow(payloads, validator)
+        val validated = flow.prepareRestore(
+            directory = preview,
+            selectedSections = setOf(BackupSection.SETTINGS),
+            manifest = manifest,
+            verifyStaged = { core.verifyStaged(preview, manifest) },
+        )!!
         assertEquals(BackupThemeRestoreMode.LEGACY_MIGRATE_THEME, validated.themeRestoreMode)
-        assertTrue(payloads.restoreLegacy(preview, validated, targetRepository, validator).isSuccess)
+        flow.commitTheme(preview, validated, targetRepository)
 
         val restored = targetRepository.library.value
         assertEquals(beforeAppearance, restored.appearanceMode)
         assertEquals(beforeOther, restored.findTheme("theme_existing"))
+        assertNotEquals("theme_existing", restored.activeThemeId)
         val migrated = restored.installedThemes.single { it.id != BUILTIN_THEME_ID && it.id != "theme_existing" }
         assertEquals("我的原主题", migrated.displayName)
         assertEquals(ThemeSource.MIGRATED, migrated.source)
@@ -359,6 +414,8 @@ class ThemeBackupTest {
         assertEquals("旧版输入", restored.readingPreferences.inputPlaceholder)
         assertFalse(restored.readingPreferences.showSimInfo)
         val visuals = migrated.effectiveVisuals()
+        assertEquals(custom("#FF123456"), visuals.detail.light.sentBubbleColor)
+        assertEquals(role("primary"), visuals.detail.dark.receivedTextColor)
         assertTrue(visuals.detail.backgrounds.useSameBackgroundImage)
         assertTrue(visuals.detail.tintFromBackgroundImage)
         val oldLight = "bg_v1_l"
@@ -370,7 +427,7 @@ class ThemeBackupTest {
         assertNotEquals(newLight, newDark)
         assertArrayEquals(bytes("v1_light"), File(targetAssets, "$newLight.webp").readBytes())
         assertArrayEquals(bytes("v1_dark"), File(targetAssets, "$newDark.webp").readBytes())
-        assertTrue(File(targetAssets, "existing_bg.webp").isFile)
+        assertArrayEquals(bytes("existing_bg"), File(targetAssets, "existing_bg.webp").readBytes())
 
         val reopened = repository(targetIndex, targetAssets, targetDrafts)
         assertTrue(reopened.ensureLoaded().isSuccess)
@@ -410,7 +467,10 @@ class ThemeBackupTest {
         assertEquals(targetLibrary.findTheme("theme_existing"), restored.findTheme("theme_existing"))
         assertEquals(ReadingPreferences(false, "回复短信", 1.4f), restored.readingPreferences)
         assertEquals(ThemeModePreference.LIGHT, restored.appearanceMode)
-        assertTrue(File(targetAssets, "existing_bg.webp").isFile)
+        assertArrayEquals(bytes("existing_bg"), File(targetAssets, "existing_bg.webp").readBytes())
+        val reopened = repository(targetIndex, targetAssets, targetDrafts)
+        assertTrue(reopened.ensureLoaded().isSuccess)
+        assertEquals(restored, reopened.library.value)
     }
 
     @Test
@@ -475,6 +535,80 @@ class ThemeBackupTest {
         zipDirectory(backupDir, settingsArchive, withoutSettingsManifest, extraEntries = listOf("settings.json"))
         val error = assertFailure { core.inspect(settingsArchive, null, temporary.newFolder("reject")) }
         assertEquals(BackupFailureReason.ENTRIES_MISMATCH, error.reason)
+
+        val themeArchive = temporary.newFile("no_settings_with_theme.ptbackup")
+        File(backupDir, "theme").mkdirs()
+        File(backupDir, "theme/unreferenced.webp").writeBytes(bytes("theme"))
+        zipDirectory(
+            backupDir,
+            themeArchive,
+            withoutSettingsManifest,
+            extraEntries = listOf("theme/unreferenced.webp"),
+        )
+        val themeError = assertFailure { core.inspect(themeArchive, null, temporary.newFolder("reject_theme")) }
+        assertEquals(BackupFailureReason.ENTRIES_MISMATCH, themeError.reason)
+
+        // 有设置但恢复时取消勾选：共用流程直接跳过校验与主题提交，不读取/改写本机库。
+        val selectedLibrary = ThemeLibrary(
+            installedThemes = listOf(
+                InstalledTheme.builtin(),
+                InstalledTheme(
+                    id = "theme_selected",
+                    displayName = "混合",
+                    originalDisplayName = "混合",
+                    installedAt = 3000L,
+                ),
+            ),
+        ).normalized()
+        val mixedDir = temporary.newFolder("mixed_settings")
+        val mixedCodec = codec()
+        mixedCodec.writeSettings(
+            mixedDir,
+            BackupSettings(
+                version = 2,
+                preferences = testPortablePreferences(),
+                themeLibrary = selectedLibrary,
+            ),
+        )
+        val mixedArchive = temporary.newFile("mixed.ptbackup")
+        packageDirectory(
+            mixedDir,
+            mixedArchive,
+            schemaVersion = 2,
+            sections = listOf(BackupSection.SETTINGS, BackupSection.SMS),
+        )
+        val mixedPreview = temporary.newFolder("mixed_preview")
+        val mixedManifest = core.inspect(mixedArchive, null, mixedPreview)
+        val corruptIndex = temporary.newFolder("corrupt_target")
+        File(corruptIndex, THEME_LIBRARY_FILE_NAME).writeText("{truncated")
+        val corruptBytes = File(corruptIndex, THEME_LIBRARY_FILE_NAME).readBytes()
+        val failingRepository = repository(corruptIndex, targetAssets, targetDrafts)
+        val noSettingsExportDir = temporary.newFolder("no_settings_export_dir")
+        val flow = BackupSettingsFlow(mixedCodec, validator)
+        assertFalse(
+            flow.exportIfSelected(
+                directory = noSettingsExportDir,
+                selectedSections = setOf(BackupSection.SMS),
+                repository = failingRepository,
+                preferences = { error("preferences should not be read when settings are not selected") },
+                includeNormal = { error("filters should not be read when settings are not selected") },
+                includeSpam = { false },
+                includeArchived = { false },
+                resolve = { error("assets should not be resolved when settings are not selected") },
+            ),
+        )
+        assertFalse(File(noSettingsExportDir, "settings.json").exists())
+        assertTrue(failingRepository.loadState.value is ThemeLibraryLoadState.Loading)
+
+        val validated = flow.prepareRestore(
+            directory = mixedPreview,
+            selectedSections = setOf(BackupSection.SMS),
+            manifest = mixedManifest,
+            verifyStaged = { fail("settings verify should not run when settings are not selected") },
+        )
+        assertNull(validated)
+        assertTrue(failingRepository.loadState.value is ThemeLibraryLoadState.Loading)
+        assertArrayEquals(corruptBytes, File(corruptIndex, THEME_LIBRARY_FILE_NAME).readBytes())
     }
 
     @Test
@@ -491,7 +625,7 @@ class ThemeBackupTest {
             validDir,
             BackupSettings(
                 version = 2,
-                preferences = PORTABLE_PREFERENCE_SPECS,
+                preferences = testPortablePreferences(),
                 themeLibrary = sourceLibrary,
             ),
         )
@@ -501,7 +635,9 @@ class ThemeBackupTest {
         assertTrue(targetRepository.ensureLoaded().isSuccess)
         val beforeLibrary = targetRepository.library.value
         val beforeIndex = File(targetIndex, THEME_LIBRARY_FILE_NAME).readBytes()
-        val beforeAssets = targetAssets.listFiles()!!.map { it.name to it.readBytes().contentHashCode() }.toSet()
+        val beforeAssets = assetSnapshot(targetAssets)
+
+        val flow = BackupSettingsFlow(payloads, validator)
 
         fun assertRejected(
             expected: BackupFailureReason,
@@ -513,19 +649,42 @@ class ThemeBackupTest {
             val preview = temporary.newFolder("preview_${UUID.randomUUID()}")
             val error = assertFailure {
                 val manifest = core.inspect(archive, null, preview)
-                core.verifyStaged(preview, manifest)
-                payloads.validate(preview, manifest.schemaVersion, backupSettingsLimitFor(manifest.schemaVersion), validator)
+                val validated = flow.prepareRestore(
+                    directory = preview,
+                    selectedSections = setOf(BackupSection.SETTINGS),
+                    manifest = manifest,
+                    verifyStaged = { core.verifyStaged(preview, manifest) },
+                )
+                flow.commitTheme(preview, requireNotNull(validated), targetRepository)
             }
             assertEquals(expected, error.reason)
             assertEquals(beforeLibrary, targetRepository.library.value)
             assertArrayEquals(beforeIndex, File(targetIndex, THEME_LIBRARY_FILE_NAME).readBytes())
-            assertEquals(beforeAssets, targetAssets.listFiles()!!.map { it.name to it.readBytes().contentHashCode() }.toSet())
+            assertEquals(beforeAssets, assetSnapshot(targetAssets))
         }
 
         assertRejected(BackupFailureReason.INTEGRITY_FAILED) { dir ->
             val manifest = rebuildManifest(dir, schemaVersion = 2)
-            File(dir, "theme/detail_author_light.webp").writeBytes(bytes("changed"))
+            val image = File(dir, "theme/detail_author_light.webp")
+            val bytes = image.readBytes()
+            bytes[0] = (bytes[0].toInt() xor 1).toByte()
+            image.writeBytes(bytes)
             zipDirectory(dir, temporary.newFile("wrong_sha.ptbackup"), manifest)
+        }
+        assertRejected(BackupFailureReason.INTEGRITY_FAILED) { dir ->
+            val baseManifest = rebuildManifest(dir, schemaVersion = 2)
+            val wrongSizeEntries = baseManifest.entries.map { entry ->
+                if (entry.name == "theme/detail_author_light.webp") {
+                    entry.copy(size = entry.size - 1L)
+                } else {
+                    entry
+                }
+            }
+            zipDirectory(
+                dir,
+                temporary.newFile("wrong_size.ptbackup"),
+                baseManifest.copy(entries = wrongSizeEntries),
+            )
         }
         assertRejected(BackupFailureReason.THEME_REFERENCE_MISMATCH) { dir ->
             File(dir, "theme/unreferenced.webp").writeBytes(bytes("extra"))
@@ -564,7 +723,7 @@ class ThemeBackupTest {
             val manifest = rebuildManifest(dir, schemaVersion = 2)
             zipDirectory(dir, temporary.newFile("missing_library.ptbackup"), manifest)
         }
-        assertRejected(BackupFailureReason.THEME_REFERENCE_MISMATCH) { dir ->
+        assertRejected(BackupFailureReason.THEME_LIBRARY_INVALID) { dir ->
             File(dir, "settings.json").writeText(
                 File(dir, "settings.json").readText().replace(
                     "\"assetId\":\"detail_user\"",
@@ -610,7 +769,7 @@ class ThemeBackupTest {
             val manifest = rebuildManifest(dir, schemaVersion = 2)
             zipDirectory(dir, temporary.newFile("forged_builtin.ptbackup"), manifest)
         }
-        assertRejected(BackupFailureReason.THEME_REFERENCE_MISMATCH) { dir ->
+        assertRejected(BackupFailureReason.THEME_LIBRARY_INVALID) { dir ->
             val current = File(dir, "settings.json").readText()
             File(dir, "settings.json").writeText(
                 current.replace("\"assetId\":\"detail_user\"", "\"assetId\":\"draft:pending\""),
@@ -622,16 +781,274 @@ class ThemeBackupTest {
             val manifest = rebuildManifest(dir, schemaVersion = 1)
             zipDirectory(dir, temporary.newFile("mixed_settings.ptbackup"), manifest)
         }
+        assertRejected(BackupFailureReason.THEME_LIBRARY_INVALID) { dir ->
+            val current = File(dir, "settings.json").readText()
+            assertTrue(current.contains("\"sentBubbleColor\":{\"type\":\"CUSTOM_ARGB\",\"value\":\"#FF111111\"}"))
+            File(dir, "settings.json").writeText(
+                current.replace(
+                    "\"sentBubbleColor\":{\"type\":\"CUSTOM_ARGB\",\"value\":\"#FF111111\"}",
+                    "\"sentBubbleColor\":123",
+                ),
+            )
+            val manifest = rebuildManifest(dir, schemaVersion = 2)
+            zipDirectory(dir, temporary.newFile("v2_color_number.ptbackup"), manifest)
+        }
+        assertRejected(BackupFailureReason.THEME_LIBRARY_INVALID) { dir ->
+            val current = File(dir, "settings.json").readText()
+            File(dir, "settings.json").writeText(
+                current.replace(
+                    "\"sentBubbleColor\":{\"type\":\"CUSTOM_ARGB\",\"value\":\"#FF111111\"}",
+                    "\"sentBubbleColor\":{}",
+                ),
+            )
+            val manifest = rebuildManifest(dir, schemaVersion = 2)
+            zipDirectory(dir, temporary.newFile("v2_color_empty.ptbackup"), manifest)
+        }
+        assertRejected(BackupFailureReason.THEME_LIBRARY_INVALID) { dir ->
+            val current = File(dir, "settings.json").readText()
+            assertTrue(current.contains("\"kind\":\"NONE\""))
+            File(dir, "settings.json").writeText(
+                current.replaceFirst("\"kind\":\"NONE\"", "\"kind\":\"NONE\",\"image\":\"bad\""),
+            )
+            val manifest = rebuildManifest(dir, schemaVersion = 2)
+            zipDirectory(dir, temporary.newFile("v2_none_image.ptbackup"), manifest)
+        }
+        assertRejected(BackupFailureReason.THEME_LIBRARY_INVALID) { dir ->
+            val current = File(dir, "settings.json").readText()
+            assertTrue(current.contains("\"sentBubbleColor\":{\"kind\":\"INHERIT\"}"))
+            File(dir, "settings.json").writeText(
+                current.replaceFirst(
+                    "\"sentBubbleColor\":{\"kind\":\"INHERIT\"}",
+                    "\"sentBubbleColor\":{\"kind\":\"INHERIT\",\"reference\":\"bad\"}",
+                ),
+            )
+            val manifest = rebuildManifest(dir, schemaVersion = 2)
+            zipDirectory(dir, temporary.newFile("v2_inherit_bad_ref.ptbackup"), manifest)
+        }
+        assertRejected(BackupFailureReason.THEME_LIBRARY_INVALID) { dir ->
+            val current = File(dir, "settings.json").readText()
+            File(dir, "settings.json").writeText(
+                current.replaceFirst(
+                    "\"sentBubbleColor\":{\"kind\":\"INHERIT\"}",
+                    "\"sentBubbleColor\":{}",
+                ),
+            )
+            val manifest = rebuildManifest(dir, schemaVersion = 2)
+            zipDirectory(dir, temporary.newFile("v2_override_color_empty.ptbackup"), manifest)
+        }
+        assertRejected(BackupFailureReason.THEME_LIBRARY_INVALID) { dir ->
+            val current = File(dir, "settings.json").readText()
+            assertTrue(current.contains("\"background\":{\"kind\":\"IMAGE\",\"image\":{\"assetId\":\"detail_user\"}}"))
+            File(dir, "settings.json").writeText(
+                current.replaceFirst(
+                    "\"background\":{\"kind\":\"IMAGE\",\"image\":{\"assetId\":\"detail_user\"}}",
+                    "\"background\":{}",
+                ),
+            )
+            val manifest = rebuildManifest(dir, schemaVersion = 2)
+            zipDirectory(dir, temporary.newFile("v2_override_bg_empty.ptbackup"), manifest)
+        }
+        assertRejected(BackupFailureReason.THEME_LIBRARY_INVALID) { dir ->
+            val current = File(dir, "settings.json").readText()
+            val marker = "\"id\":\"theme_a\""
+            val idx = current.indexOf(marker)
+            val origStart = current.indexOf("\"original\":{", idx)
+            val overStart = current.indexOf(",\"overrides\":", origStart)
+            File(dir, "settings.json").writeText(
+                current.take(origStart) + "\"original\":{}" + current.substring(overStart),
+            )
+            val manifest = rebuildManifest(dir, schemaVersion = 2)
+            zipDirectory(dir, temporary.newFile("v2_empty_original.ptbackup"), manifest)
+        }
+        assertRejected(BackupFailureReason.THEME_LIBRARY_INVALID) { dir ->
+            val current = File(dir, "settings.json").readText()
+            val idx = current.indexOf("\"id\":\"theme_a\"")
+            val detailIdx = current.indexOf("\"detail\":{", idx)
+            File(dir, "settings.json").writeText(
+                current.replaceRange(detailIdx, detailIdx + "\"detail\":".length, "\"removedDetail\":"),
+            )
+            val manifest = rebuildManifest(dir, schemaVersion = 2)
+            zipDirectory(dir, temporary.newFile("v2_missing_detail.ptbackup"), manifest)
+        }
+        assertRejected(BackupFailureReason.THEME_LIBRARY_INVALID) { dir ->
+            val current = File(dir, "settings.json").readText()
+            File(dir, "settings.json").writeText(
+                current.replaceFirst("\"id\":\"builtin\"", "\"id\":\"builtin_renamed\""),
+            )
+            val manifest = rebuildManifest(dir, schemaVersion = 2)
+            zipDirectory(dir, temporary.newFile("v2_missing_builtin.ptbackup"), manifest)
+        }
+        assertRejected(BackupFailureReason.THEME_LIBRARY_INVALID) { dir ->
+            val current = File(dir, "settings.json").readText()
+            File(dir, "settings.json").writeText(
+                current.replaceFirst("\"source\":\"COPIED\"", "\"source\":\"BUILTIN\""),
+            )
+            val manifest = rebuildManifest(dir, schemaVersion = 2)
+            zipDirectory(dir, temporary.newFile("v2_forged_builtin_source.ptbackup"), manifest)
+        }
+        assertRejected(BackupFailureReason.THEME_LIBRARY_INVALID) { dir ->
+            val current = File(dir, "settings.json").readText()
+            File(dir, "settings.json").writeText(
+                current.replaceFirst("\"installedAt\":3000,", "\"installedAt\":1.5,"),
+            )
+            val manifest = rebuildManifest(dir, schemaVersion = 2)
+            zipDirectory(dir, temporary.newFile("v2_fractional_long.ptbackup"), manifest)
+        }
+        assertRejected(BackupFailureReason.SETTINGS_INVALID) { dir ->
+            val current = File(dir, "settings.json").readText()
+            File(dir, "settings.json").writeText(
+                current.replace("\"key\":\"auto_download_mms\"", "\"key\":\"unknown_key\""),
+            )
+            val manifest = rebuildManifest(dir, schemaVersion = 2)
+            zipDirectory(dir, temporary.newFile("illegal_preference.ptbackup"), manifest)
+        }
+        assertRejected(BackupFailureReason.SETTINGS_INVALID) { dir ->
+            val current = File(dir, "settings.json").readText()
+            File(dir, "settings.json").writeText(
+                current.replace("\"value\":\"Copy\"", "\"value\":\"过长的自定义快捷按钮名称\""),
+            )
+            val manifest = rebuildManifest(dir, schemaVersion = 2)
+            zipDirectory(dir, temporary.newFile("illegal_quick_action_label.ptbackup"), manifest)
+        }
+        assertRejected(BackupFailureReason.SETTINGS_INVALID) { dir ->
+            val current = File(dir, "settings.json").readText()
+            File(dir, "settings.json").writeText(
+                current.replaceFirst(
+                    "\"version\":2,",
+                    "\"version\":2,\"theme\":{\"schemaVersion\":1,\"conversationDetail\":{\"light\":{},\"dark\":{}}},",
+                ),
+            )
+            val manifest = rebuildManifest(dir, schemaVersion = 2)
+            zipDirectory(dir, temporary.newFile("v2_mixed_top_level_theme.ptbackup"), manifest)
+        }
+        assertRejected(BackupFailureReason.SETTINGS_VERSION_MISMATCH) { dir ->
+            File(dir, "settings.json").writeText(
+                legacySettingsJson(
+                    """{"schemaVersion":1,"conversationDetail":{"light":{},"dark":{}}}""",
+                ),
+            )
+            val manifest = rebuildManifest(dir, schemaVersion = 2)
+            zipDirectory(dir, temporary.newFile("v2_manifest_v1_settings.ptbackup"), manifest)
+        }
 
-        // 有效包仍可校验，说明拒绝来自内容而不是无关格式错误。
+        suspend fun assertV1Rejected(
+            expected: BackupFailureReason,
+            settingsJson: String,
+        ) {
+            val dir = temporary.newFolder("v1_case_${UUID.randomUUID()}")
+            File(dir, "settings.json").writeText(settingsJson)
+            val archive = temporary.newFile("v1_case_${UUID.randomUUID()}.ptbackup")
+            zipDirectory(dir, archive, rebuildManifest(dir, schemaVersion = 1))
+            val preview = temporary.newFolder("v1_preview_${UUID.randomUUID()}")
+            val error = assertFailure {
+                val manifest = core.inspect(archive, null, preview)
+                val validated = flow.prepareRestore(
+                    directory = preview,
+                    selectedSections = setOf(BackupSection.SETTINGS),
+                    manifest = manifest,
+                    verifyStaged = { core.verifyStaged(preview, manifest) },
+                )
+                flow.commitTheme(preview, requireNotNull(validated), targetRepository)
+            }
+            assertEquals(expected, error.reason)
+            assertEquals(beforeLibrary, targetRepository.library.value)
+            assertArrayEquals(beforeIndex, File(targetIndex, THEME_LIBRARY_FILE_NAME).readBytes())
+            assertEquals(beforeAssets, assetSnapshot(targetAssets))
+        }
+
+        assertV1Rejected(
+            BackupFailureReason.SETTINGS_INVALID,
+            legacySettingsJson("""{"schemaVersion":1,"conversationDetail":{"light":{"sentBubbleColor":42}}}"""),
+        )
+        assertV1Rejected(
+            BackupFailureReason.SETTINGS_INVALID,
+            legacySettingsJson("""{"schemaVersion":1,"conversationDetail":{"light":{"sentBubbleColor":"red"}}}"""),
+        )
+        assertV1Rejected(
+            BackupFailureReason.SETTINGS_INVALID,
+            legacySettingsJson("""{"schemaVersion":1,"conversationDetail":{"light":{"sentBubbleColor":{"type":"BAD","value":"primary"}}}}"""),
+        )
+        assertV1Rejected(
+            BackupFailureReason.SETTINGS_INVALID,
+            legacySettingsJson("""{"schemaVersion":1,"conversationDetail":{"light":{"sentBubbleColor":{"type":"CUSTOM_ARGB","value":"red"}}}}"""),
+        )
+        assertV1Rejected(
+            BackupFailureReason.SETTINGS_INVALID,
+            legacySettingsJson("""{"schemaVersion":1,"conversationDetail":{"light":{"backgroundImage":"bad"}}}"""),
+        )
+        assertV1Rejected(
+            BackupFailureReason.SETTINGS_INVALID,
+            legacySettingsJson("""{"schemaVersion":1,"conversationDetail":{"light":{"backgroundImage":{}}}}"""),
+        )
+        assertV1Rejected(
+            BackupFailureReason.SETTINGS_INVALID,
+            legacySettingsJson("""{"schemaVersion":1,"conversationDetail":{"textScale":999.0}}"""),
+        )
+        assertV1Rejected(
+            BackupFailureReason.SETTINGS_INVALID,
+            legacySettingsJson("""{"schemaVersion":1,"conversationDetail":{"inputPlaceholder":"${"x".repeat(200)}"}}"""),
+        )
+        assertV1Rejected(
+            BackupFailureReason.SETTINGS_INVALID,
+            legacySettingsJson("""{"schemaVersion":1.9,"conversationDetail":{}}"""),
+        )
+        assertV1Rejected(
+            BackupFailureReason.THEME_LIBRARY_UNSUPPORTED,
+            legacySettingsJson("""{"schemaVersion":99,"conversationDetail":{}}"""),
+        )
+        // v1 设置顶层同时混入真正可解码的 v2 themeLibrary（含显式 version:1 与省略 version 两种写法），必须拒绝。
+        val validV2SettingsText = File(validDir, "settings.json").readText()
+        val validV2LibraryJson = validV2SettingsText.substringAfter("\"themeLibrary\":").substringBefore(",\"includeNormal\"")
+        assertV1Rejected(
+            BackupFailureReason.SETTINGS_INVALID,
+            """{"preferences":${testPortablePreferencesJson()},"theme":{"schemaVersion":1,"conversationDetail":{}},"themeLibrary":$validV2LibraryJson,"includeNormal":true,"includeSpam":false,"includeArchived":false}""",
+        )
+        assertV1Rejected(
+            BackupFailureReason.SETTINGS_INVALID,
+            """{"version":1,"preferences":${testPortablePreferencesJson()},"theme":{"schemaVersion":1,"conversationDetail":{}},"themeLibrary":$validV2LibraryJson,"includeNormal":true,"includeSpam":false,"includeArchived":false}""",
+        )
+
+        // 未知扩展字段在 v1 与 v2 中均不阻断校验，且已知混装与未知扩展清晰区分。
+        run {
+            val v1ExtDir = temporary.newFolder("v1_ext")
+            File(v1ExtDir, "settings.json").writeText(
+                """{"futureTop":1,"preferences":${testPortablePreferencesJson()},"theme":{"schemaVersion":1,"futureThemeExt":{"k":"v"},"conversationDetail":{}},"includeNormal":true,"includeSpam":false,"includeArchived":false}""",
+            )
+            val v1ExtArchive = temporary.newFile("v1_ext.ptbackup")
+            zipDirectory(v1ExtDir, v1ExtArchive, rebuildManifest(v1ExtDir, schemaVersion = 1))
+            val v1ExtPreview = temporary.newFolder("v1_ext_preview")
+            val v1ExtManifest = core.inspect(v1ExtArchive, null, v1ExtPreview)
+            val v1ExtValidated = flow.prepareRestore(
+                directory = v1ExtPreview,
+                selectedSections = setOf(BackupSection.SETTINGS),
+                manifest = v1ExtManifest,
+                verifyStaged = { core.verifyStaged(v1ExtPreview, v1ExtManifest) },
+            )!!
+            assertEquals(BackupThemeRestoreMode.LEGACY_READING_ONLY, v1ExtValidated.themeRestoreMode)
+        }
+
+        // 有效包（含未知扩展字段）仍可校验，说明拒绝来自内容而不是无关格式错误。
         val validArchive = temporary.newFile("valid.ptbackup")
-        zipDirectory(validDir, validArchive, rebuildManifest(validDir, schemaVersion = 2))
+        val validExtDir = temporary.newFolder("valid_ext")
+        validDir.copyRecursively(validExtDir, overwrite = true)
+        File(validExtDir, "settings.json").writeText(
+            validV2SettingsText.replaceFirst("{\"version\":2,", "{\"version\":2,\"futureExt\":{\"note\":\"ok\"},"),
+        )
+        zipDirectory(validExtDir, validArchive, rebuildManifest(validExtDir, schemaVersion = 2))
         val validPreview = temporary.newFolder("valid_preview")
         val manifest = core.inspect(validArchive, null, validPreview)
         assertEquals(2, manifest.schemaVersion)
-        val validated = payloads.validate(validPreview, 2, backupSettingsLimitFor(2), validator)
+        val validated = flow.prepareRestore(
+            directory = validPreview,
+            selectedSections = setOf(BackupSection.SETTINGS),
+            manifest = manifest,
+            verifyStaged = { core.verifyStaged(validPreview, manifest) },
+        )!!
         assertEquals(BackupThemeRestoreMode.REPLACE_LIBRARY, validated.themeRestoreMode)
         assertEquals(beforeLibrary, targetRepository.library.value)
+        val reopenedAfterRejections = repository(targetIndex, targetAssets, targetDrafts)
+        assertTrue(reopenedAfterRejections.ensureLoaded().isSuccess)
+        assertEquals(beforeLibrary, reopenedAfterRejections.library.value)
     }
 
     @Test
@@ -643,25 +1060,66 @@ class ThemeBackupTest {
         payloads.exportAssets(backupDir, sourceLibrary, assetResolver(sourceAssets))
         payloads.writeSettings(
             backupDir,
-            BackupSettings(version = 2, preferences = PORTABLE_PREFERENCE_SPECS, themeLibrary = sourceLibrary),
+            BackupSettings(version = 2, preferences = testPortablePreferences(), themeLibrary = sourceLibrary),
         )
         val archive = temporary.newFile("staged.ptbackup")
         packageDirectory(backupDir, archive, 2, listOf(BackupSection.SETTINGS))
-        val preview = temporary.newFolder("staged_preview")
-        val manifest = core.inspect(archive, null, preview)
-        val validated = payloads.validate(preview, 2, backupSettingsLimitFor(2), validator)
-        File(preview, "theme/detail_user.webp").writeBytes(byteArrayOf(0, 1, 2, 3))
+        val flow = BackupSettingsFlow(payloads, validator)
         val targetLibrary = targetWithExistingTheme()
         persistTarget(targetLibrary)
         val targetRepository = repository(targetIndex, targetAssets, targetDrafts)
         assertTrue(targetRepository.ensureLoaded().isSuccess)
-        val error = assertFailure { core.verifyStaged(preview, manifest) }
+        val beforeIndex = File(targetIndex, THEME_LIBRARY_FILE_NAME).readBytes()
+        val beforeAssets = assetSnapshot(targetAssets)
+
+        // 合法图片头、等长改一个字节：必须由复验摘要在提交前拦截。
+        val verifyPreview = temporary.newFolder("staged_verify_preview")
+        val verifyManifest = core.inspect(archive, null, verifyPreview)
+        val image = File(verifyPreview, "theme/detail_user.webp")
+        val original = image.readBytes()
+        original[4] = (original[4].toInt() xor 1).toByte()
+        image.writeBytes(original)
+        val error = assertFailure {
+            core.verifyStaged(verifyPreview, verifyManifest)
+        }
         assertEquals(BackupFailureReason.INTEGRITY_FAILED, error.reason)
-        // 校验失败不进入提交，本机库与旧图保持。
+        val prepareError = assertFailure {
+            flow.prepareRestore(
+                directory = verifyPreview,
+                selectedSections = setOf(BackupSection.SETTINGS),
+                manifest = verifyManifest,
+                verifyStaged = { core.verifyStaged(verifyPreview, verifyManifest) },
+            )
+        }
+        assertEquals(BackupFailureReason.INTEGRITY_FAILED, prepareError.reason)
         assertEquals(targetLibrary, targetRepository.library.value)
-        assertTrue(File(targetAssets, "existing_bg.webp").isFile)
-        assertFalse(payloads.restoreLibrary(preview, validated, targetRepository, validator).isSuccess)
+        assertArrayEquals(beforeIndex, File(targetIndex, THEME_LIBRARY_FILE_NAME).readBytes())
+        assertEquals(beforeAssets, assetSnapshot(targetAssets))
+
+        // 已通过预览校验后、提交复制时最后一张图损坏：前序发布图必须全部回滚。
+        val commitPreview = temporary.newFolder("staged_commit_preview")
+        val commitManifest = core.inspect(archive, null, commitPreview)
+        val validated = flow.prepareRestore(
+            directory = commitPreview,
+            selectedSections = setOf(BackupSection.SETTINGS),
+            manifest = commitManifest,
+            verifyStaged = { core.verifyStaged(commitPreview, commitManifest) },
+        )!!
+        val last = sourceLibrary.referencedAssets().maxBy { it.assetId }
+        val lastFile = File(commitPreview, "theme/${last.assetId}.webp")
+        val lastBytes = lastFile.readBytes()
+        lastBytes[4] = (lastBytes[4].toInt() xor 1).toByte()
+        lastFile.writeBytes(lastBytes)
+        val commitError = assertFailure {
+            flow.commitTheme(commitPreview, validated, targetRepository)
+        }
+        assertEquals(BackupFailureReason.INTEGRITY_FAILED, commitError.reason)
         assertEquals(targetLibrary, targetRepository.library.value)
+        assertArrayEquals(beforeIndex, File(targetIndex, THEME_LIBRARY_FILE_NAME).readBytes())
+        assertEquals(beforeAssets, assetSnapshot(targetAssets))
+        val reopened = repository(targetIndex, targetAssets, targetDrafts)
+        assertTrue(reopened.ensureLoaded().isSuccess)
+        assertEquals(targetLibrary, reopened.library.value)
     }
 
     @Test
@@ -673,13 +1131,19 @@ class ThemeBackupTest {
         payloads.exportAssets(backupDir, sourceLibrary, assetResolver(sourceAssets))
         payloads.writeSettings(
             backupDir,
-            BackupSettings(version = 2, preferences = PORTABLE_PREFERENCE_SPECS, themeLibrary = sourceLibrary),
+            BackupSettings(version = 2, preferences = testPortablePreferences(), themeLibrary = sourceLibrary),
         )
         val archive = temporary.newFile("commit.ptbackup")
         packageDirectory(backupDir, archive, 2, listOf(BackupSection.SETTINGS))
         val preview = temporary.newFolder("commit_preview")
-        core.inspect(archive, null, preview)
-        val validated = payloads.validate(preview, 2, backupSettingsLimitFor(2), validator)
+        val manifest = core.inspect(archive, null, preview)
+        val flow = BackupSettingsFlow(payloads, validator)
+        val validated = flow.prepareRestore(
+            directory = preview,
+            selectedSections = setOf(BackupSection.SETTINGS),
+            manifest = manifest,
+            verifyStaged = { core.verifyStaged(preview, manifest) },
+        )!!
 
         val targetLibrary = targetWithExistingTheme()
         persistTarget(targetLibrary)
@@ -687,13 +1151,20 @@ class ThemeBackupTest {
         val targetRepository = repository(targetIndex, targetAssets, targetDrafts, fs = fs)
         assertTrue(targetRepository.ensureLoaded().isSuccess)
         val beforeIndex = File(targetIndex, THEME_LIBRARY_FILE_NAME).readBytes()
-        val beforeAssets = targetAssets.listFiles()!!.map { it.name }.toSet()
+        val beforeAssets = assetSnapshot(targetAssets)
         fs.failMoveTarget = THEME_LIBRARY_FILE_NAME
         val result = payloads.restoreLibrary(preview, validated, targetRepository, validator)
         assertTrue(result.isFailure)
         assertEquals(targetLibrary, targetRepository.library.value)
         assertArrayEquals(beforeIndex, File(targetIndex, THEME_LIBRARY_FILE_NAME).readBytes())
-        assertEquals(beforeAssets, targetAssets.listFiles()!!.map { it.name }.toSet())
+        assertEquals(beforeAssets, assetSnapshot(targetAssets))
+        val reopened = repository(targetIndex, targetAssets, targetDrafts)
+        assertTrue(reopened.ensureLoaded().isSuccess)
+        assertEquals(targetLibrary, reopened.library.value)
+        assertEquals(
+            beforeAssets.getValue("existing_bg.webp"),
+            assetSnapshot(targetAssets).getValue("existing_bg.webp"),
+        )
     }
 
     @Test
@@ -705,30 +1176,38 @@ class ThemeBackupTest {
         payloads.exportAssets(backupDir, sourceLibrary, assetResolver(sourceAssets))
         payloads.writeSettings(
             backupDir,
-            BackupSettings(version = 2, preferences = PORTABLE_PREFERENCE_SPECS, themeLibrary = sourceLibrary),
+            BackupSettings(version = 2, preferences = testPortablePreferences(), themeLibrary = sourceLibrary),
         )
         val archive = temporary.newFile("cancel.ptbackup")
         packageDirectory(backupDir, archive, 2, listOf(BackupSection.SETTINGS))
         val preview = temporary.newFolder("cancel_preview")
-        core.inspect(archive, null, preview)
-        val validated = payloads.validate(preview, 2, backupSettingsLimitFor(2), validator)
+        val manifest = core.inspect(archive, null, preview)
+        val flow = BackupSettingsFlow(payloads, validator)
+        val validated = flow.prepareRestore(
+            directory = preview,
+            selectedSections = setOf(BackupSection.SETTINGS),
+            manifest = manifest,
+            verifyStaged = { core.verifyStaged(preview, manifest) },
+        )!!
 
         val targetLibrary = targetWithExistingTheme()
         persistTarget(targetLibrary)
         val fs = FailingFileSystem().apply {
-            copyFailureAfter = 2
-            copyFailure = CancellationException("cancelled during staging")
+            writeFailureAfter = 2
+            writeFailure = CancellationException("cancelled during staging")
         }
         val targetRepository = repository(targetIndex, targetAssets, targetDrafts, fs = fs)
         assertTrue(targetRepository.ensureLoaded().isSuccess)
-        val beforeAssets = targetAssets.listFiles()!!.map { it.name }.toSet()
+        val beforeIndex = File(targetIndex, THEME_LIBRARY_FILE_NAME).readBytes()
+        val beforeAssets = assetSnapshot(targetAssets)
         try {
-            payloads.restoreLibrary(preview, validated, targetRepository, validator)
+            flow.commitTheme(preview, validated, targetRepository)
             fail("restore should be cancelled")
         } catch (_: CancellationException) {
         }
         assertEquals(targetLibrary, targetRepository.library.value)
-        assertEquals(beforeAssets, targetAssets.listFiles()!!.map { it.name }.toSet())
+        assertArrayEquals(beforeIndex, File(targetIndex, THEME_LIBRARY_FILE_NAME).readBytes())
+        assertEquals(beforeAssets, assetSnapshot(targetAssets))
     }
 
     @Test
@@ -770,15 +1249,29 @@ class ThemeBackupTest {
         payloads.exportAssets(mediumDir, mediumLibrary, assetResolver(sourceAssets))
         payloads.writeSettings(
             mediumDir,
-            BackupSettings(version = 2, preferences = PORTABLE_PREFERENCE_SPECS, themeLibrary = mediumLibrary),
+            BackupSettings(version = 2, preferences = testPortablePreferences(), themeLibrary = mediumLibrary),
         )
         val mediumArchive = temporary.newFile("v2_medium.ptbackup")
         packageDirectory(mediumDir, mediumArchive, 2, listOf(BackupSection.SETTINGS))
+        assertEquals(32, MAX_BACKUP_ENTRIES_V1)
+        assertEquals(1024, MAX_BACKUP_ENTRIES_V2)
         val mediumPreview = temporary.newFolder("v2_medium_preview")
         val mediumManifest = core.inspect(mediumArchive, null, mediumPreview)
         assertTrue(mediumManifest.entries.size > MAX_BACKUP_ENTRIES_V1)
-        assertEquals(BackupThemeRestoreMode.REPLACE_LIBRARY,
-            payloads.validate(mediumPreview, 2, backupSettingsLimitFor(2), validator).themeRestoreMode)
+        val mediumFlow = BackupSettingsFlow(payloads, validator)
+        val mediumValidated = mediumFlow.prepareRestore(
+            directory = mediumPreview,
+            selectedSections = setOf(BackupSection.SETTINGS),
+            manifest = mediumManifest,
+            verifyStaged = { core.verifyStaged(mediumPreview, mediumManifest) },
+        )!!
+        assertEquals(BackupThemeRestoreMode.REPLACE_LIBRARY, mediumValidated.themeRestoreMode)
+        val mediumTarget = repository(targetIndex, targetAssets, targetDrafts)
+        assertTrue(mediumTarget.ensureLoaded().isSuccess)
+        mediumFlow.commitTheme(mediumPreview, mediumValidated, mediumTarget)
+        val mediumReopened = repository(targetIndex, targetAssets, targetDrafts)
+        assertTrue(mediumReopened.ensureLoaded().isSuccess)
+        assertEquals(41, mediumReopened.library.value.installedThemes.size)
 
         val boundaryLibrary = largeLibrary(MAX_BACKUP_ENTRIES_V2 - 2)
         val boundaryAssets = temporary.newFolder("v2_boundary_assets")
@@ -787,7 +1280,7 @@ class ThemeBackupTest {
         payloads.exportAssets(boundaryDir, boundaryLibrary, assetResolver(boundaryAssets))
         payloads.writeSettings(
             boundaryDir,
-            BackupSettings(version = 2, preferences = PORTABLE_PREFERENCE_SPECS, themeLibrary = boundaryLibrary),
+            BackupSettings(version = 2, preferences = testPortablePreferences(), themeLibrary = boundaryLibrary),
         )
         val boundaryArchive = temporary.newFile("v2_boundary.ptbackup")
         packageDirectory(boundaryDir, boundaryArchive, 2, listOf(BackupSection.SETTINGS))
@@ -806,9 +1299,19 @@ class ThemeBackupTest {
         payloads.exportAssets(overDir, overLibrary, assetResolver(overAssets))
         payloads.writeSettings(
             overDir,
-            BackupSettings(version = 2, preferences = PORTABLE_PREFERENCE_SPECS, themeLibrary = overLibrary),
+            BackupSettings(version = 2, preferences = testPortablePreferences(), themeLibrary = overLibrary),
         )
         val overArchive = temporary.newFile("v2_over.ptbackup")
+        val exportOverflow = assertFailure {
+            packageDirectory(
+                overDir,
+                temporary.newFile("v2_over_export.ptbackup"),
+                schemaVersion = 2,
+                sections = listOf(BackupSection.SETTINGS),
+                allowEntryOverflow = true,
+            )
+        }
+        assertEquals(BackupFailureReason.TOO_MANY_ENTRIES, exportOverflow.reason)
         zipDirectory(
             overDir,
             overArchive,
@@ -823,12 +1326,12 @@ class ThemeBackupTest {
         val sourceLibrary = richSourceLibrary()
         writeAssets(sourceAssets, sourceLibrary.referencedAssets().map { it.assetId })
         val payloads = codec()
-        fun v2Dir(name: String, limit: Long, over: Boolean): File {
+        suspend fun v2Dir(name: String, limit: Long, over: Boolean): File {
             val dir = temporary.newFolder(name)
             payloads.exportAssets(dir, sourceLibrary, assetResolver(sourceAssets))
             payloads.writeSettings(
                 dir,
-                BackupSettings(version = 2, preferences = PORTABLE_PREFERENCE_SPECS, themeLibrary = sourceLibrary),
+                BackupSettings(version = 2, preferences = testPortablePreferences(), themeLibrary = sourceLibrary),
             )
             padSettings(File(dir, "settings.json"), limit, over)
             return dir
@@ -837,21 +1340,55 @@ class ThemeBackupTest {
         val validArchive = temporary.newFile("v2_size_ok.ptbackup")
         packageDirectory(validDir, validArchive, 2, listOf(BackupSection.SETTINGS))
         val validPreview = temporary.newFolder("v2_size_ok_preview")
-        core.inspect(validArchive, null, validPreview)
-        assertTrue(File(validPreview, "settings.json").length() <= MAX_BACKUP_SETTINGS_BYTES_V2)
-        payloads.validate(validPreview, 2, backupSettingsLimitFor(2), validator)
+        val validManifest = core.inspect(validArchive, null, validPreview)
+        assertEquals(MAX_BACKUP_SETTINGS_BYTES_V2, File(validPreview, "settings.json").length())
+        BackupSettingsFlow(payloads, validator).prepareRestore(
+            directory = validPreview,
+            selectedSections = setOf(BackupSection.SETTINGS),
+            manifest = validManifest,
+            verifyStaged = { core.verifyStaged(validPreview, validManifest) },
+        )
 
         val overDir = v2Dir("v2_size_over", MAX_BACKUP_SETTINGS_BYTES_V2, over = true)
+        assertEquals(MAX_BACKUP_SETTINGS_BYTES_V2 + 1, File(overDir, "settings.json").length())
+        val exportOver = assertFailure {
+            packageDirectory(
+                overDir,
+                temporary.newFile("v2_size_over_export.ptbackup"),
+                2,
+                listOf(BackupSection.SETTINGS),
+            )
+        }
+        assertEquals(BackupFailureReason.SIZE_LIMIT, exportOver.reason)
         val overArchive = temporary.newFile("v2_size_over.ptbackup")
         zipDirectory(overDir, overArchive, rebuildManifest(overDir, schemaVersion = 2))
         val over = assertFailure { core.inspect(overArchive, null, temporary.newFolder("v2_size_over_preview")) }
         assertEquals(BackupFailureReason.SIZE_LIMIT, over.reason)
+
+        val v1ValidDir = temporary.newFolder("v1_size_ok")
+        File(v1ValidDir, "settings.json").writeText(
+            legacySettingsJson("""{"schemaVersion":1,"conversationDetail":{}}"""),
+        )
+        padSettings(File(v1ValidDir, "settings.json"), MAX_BACKUP_SETTINGS_BYTES_V1, over = false)
+        assertEquals(MAX_BACKUP_SETTINGS_BYTES_V1, File(v1ValidDir, "settings.json").length())
+        val v1ValidArchive = temporary.newFile("v1_size_ok.ptbackup")
+        zipDirectory(v1ValidDir, v1ValidArchive, rebuildManifest(v1ValidDir, schemaVersion = 1))
+        val v1ValidPreview = temporary.newFolder("v1_size_ok_preview")
+        val v1ValidManifest = core.inspect(v1ValidArchive, null, v1ValidPreview)
+        assertEquals(MAX_BACKUP_SETTINGS_BYTES_V1, File(v1ValidPreview, "settings.json").length())
+        BackupSettingsFlow(payloads, validator).prepareRestore(
+            directory = v1ValidPreview,
+            selectedSections = setOf(BackupSection.SETTINGS),
+            manifest = v1ValidManifest,
+            verifyStaged = { core.verifyStaged(v1ValidPreview, v1ValidManifest) },
+        )
 
         val v1Dir = temporary.newFolder("v1_size_over")
         File(v1Dir, "settings.json").writeText(
             legacySettingsJson("""{"schemaVersion":1,"conversationDetail":{}}"""),
         )
         padSettings(File(v1Dir, "settings.json"), MAX_BACKUP_SETTINGS_BYTES_V1, over = true)
+        assertEquals(MAX_BACKUP_SETTINGS_BYTES_V1 + 1, File(v1Dir, "settings.json").length())
         val v1Archive = temporary.newFile("v1_size_over.ptbackup")
         zipDirectory(v1Dir, v1Archive, rebuildManifest(v1Dir, schemaVersion = 1))
         val v1Over = assertFailure { core.inspect(v1Archive, null, temporary.newFolder("v1_size_over_preview")) }
@@ -867,12 +1404,16 @@ class ThemeBackupTest {
         val payloads = codec()
         payloads.writeSettings(
             dir,
-            BackupSettings(version = 2, preferences = PORTABLE_PREFERENCE_SPECS, themeLibrary = library),
+            BackupSettings(version = 2, preferences = testPortablePreferences(), themeLibrary = library),
         )
         val archive = temporary.newFile("image_ok.ptbackup")
         packageDirectory(dir, archive, 2, listOf(BackupSection.SETTINGS))
         val preview = temporary.newFolder("image_ok_preview")
         core.inspect(archive, null, preview)
+        assertEquals(
+            MAX_BACKUP_THEME_IMAGE_BYTES,
+            File(preview, "theme/one_big.webp").length(),
+        )
         assertEquals(
             BackupThemeRestoreMode.REPLACE_LIBRARY,
             payloads.validate(preview, 2, backupSettingsLimitFor(2), validator).themeRestoreMode,
@@ -883,12 +1424,35 @@ class ThemeBackupTest {
         File(overDir, "theme/one_big.webp").writeBytes(bigImage(MAX_BACKUP_THEME_IMAGE_BYTES + 1))
         payloads.writeSettings(
             overDir,
-            BackupSettings(version = 2, preferences = PORTABLE_PREFERENCE_SPECS, themeLibrary = library),
+            BackupSettings(version = 2, preferences = testPortablePreferences(), themeLibrary = library),
         )
+        val exportError = assertFailure {
+            packageDirectory(
+                overDir,
+                temporary.newFile("image_over_export.ptbackup"),
+                2,
+                listOf(BackupSection.SETTINGS),
+            )
+        }
+        assertEquals(BackupFailureReason.SIZE_LIMIT, exportError.reason)
         val overArchive = temporary.newFile("image_over.ptbackup")
-        packageDirectory(overDir, overArchive, 2, listOf(BackupSection.SETTINGS))
+        zipDirectory(overDir, overArchive, rebuildManifest(overDir, schemaVersion = 2))
         val over = assertFailure { core.inspect(overArchive, null, temporary.newFolder("image_over_preview")) }
         assertEquals(BackupFailureReason.SIZE_LIMIT, over.reason)
+
+        val exportAssetOver = assertFailure {
+            payloads.exportAssets(
+                temporary.newFolder("asset_export_over"),
+                library,
+                { File(overDir, "theme/${it.assetId}.webp") },
+            )
+        }
+        assertEquals(BackupFailureReason.THEME_IMAGE_INVALID, exportAssetOver.reason)
+
+        val streamOver = assertFailure {
+            core.copyLimited(ByteArrayInputStream(ByteArray(128)), ByteArrayOutputStream(), 127L)
+        }
+        assertEquals(BackupFailureReason.SIZE_LIMIT, streamOver.reason)
     }
 
     @Test
@@ -900,7 +1464,7 @@ class ThemeBackupTest {
         payloads.exportAssets(backupDir, sourceLibrary, assetResolver(sourceAssets))
         payloads.writeSettings(
             backupDir,
-            BackupSettings(version = 2, preferences = PORTABLE_PREFERENCE_SPECS, themeLibrary = sourceLibrary),
+            BackupSettings(version = 2, preferences = testPortablePreferences(), themeLibrary = sourceLibrary),
         )
         val archive = temporary.newFile("encrypted.ptbackup")
         packageDirectory(
@@ -910,18 +1474,62 @@ class ThemeBackupTest {
             listOf(BackupSection.SETTINGS),
             password = "correct".toCharArray(),
         )
+        val headers = ZipFile(archive).fileHeaders
+        assertTrue(headers.isNotEmpty())
+        headers.forEach { header ->
+            assertTrue(header.isEncrypted)
+            assertEquals(EncryptionMethod.AES, header.encryptionMethod)
+            assertEquals(AesKeyStrength.KEY_STRENGTH_256, header.aesExtraDataRecord?.aesKeyStrength)
+        }
         val preview = temporary.newFolder("encrypted_ok")
         val manifest = core.inspect(archive, "correct".toCharArray(), preview)
         assertEquals(2, manifest.schemaVersion)
-        var wrongRejected = false
+        val flow = BackupSettingsFlow(payloads, validator)
+        val validated = flow.prepareRestore(
+            directory = preview,
+            selectedSections = setOf(BackupSection.SETTINGS),
+            manifest = manifest,
+            verifyStaged = { core.verifyStaged(preview, manifest) },
+        )!!
+        assertEquals(BackupThemeRestoreMode.REPLACE_LIBRARY, validated.themeRestoreMode)
+        sourceLibrary.referencedAssets().forEach { reference ->
+            assertArrayEquals(
+                File(sourceAssets, "${reference.assetId}.webp").readBytes(),
+                File(preview, "theme/${reference.assetId}.webp").readBytes(),
+            )
+        }
         try {
             core.inspect(archive, "wrong".toCharArray(), temporary.newFolder("encrypted_wrong"))
-        } catch (_: Exception) {
-            wrongRejected = true
+            fail("wrong password should fail")
+        } catch (_: ZipException) {
         }
-        assertTrue(wrongRejected)
         val missing = assertFailure { core.inspect(archive, null, temporary.newFolder("encrypted_missing")) }
         assertEquals(BackupFailureReason.ENCRYPTED_NEEDS_PASSWORD, missing.reason)
+        val empty = assertFailure {
+            core.inspect(archive, charArrayOf(), temporary.newFolder("encrypted_empty"))
+        }
+        assertEquals(BackupFailureReason.ENCRYPTED_NEEDS_PASSWORD, empty.reason)
+
+        val mixed = temporary.newFile("mixed_encryption.ptbackup")
+        ZipFile(mixed, "correct".toCharArray()).use { zip ->
+            zip.addFile(
+                File(backupDir, "manifest.json"),
+                ZipParameters().apply { fileNameInZip = "manifest.json" },
+            )
+            zip.addFile(
+                File(backupDir, "settings.json"),
+                ZipParameters().apply {
+                    fileNameInZip = "settings.json"
+                    isEncryptFiles = true
+                    encryptionMethod = net.lingala.zip4j.model.enums.EncryptionMethod.AES
+                    aesKeyStrength = net.lingala.zip4j.model.enums.AesKeyStrength.KEY_STRENGTH_256
+                },
+            )
+        }
+        val mixedError = assertFailure {
+            core.inspect(mixed, "correct".toCharArray(), temporary.newFolder("mixed_encryption_preview"))
+        }
+        assertEquals(BackupFailureReason.INVALID_OR_UNSUPPORTED, mixedError.reason)
     }
 
     @Test
@@ -953,46 +1561,109 @@ class ThemeBackupTest {
         assertTrue(repository.update { it.deleteTheme("theme_snap") }.isSuccess)
         assertTrue(File(sourceAssets, "snap_bg.webp").isFile)
         val dir = temporary.newFolder("snapshot_export")
-        codec().exportAssets(dir, snapshot.library, assetResolver(sourceAssets))
+        try {
+            BackupSettingsFlow(codec(), validator).export(
+                directory = dir,
+                library = snapshot.library,
+                preferences = testPortablePreferences(),
+                includeNormal = true,
+                includeSpam = false,
+                includeArchived = false,
+                resolve = assetResolver(sourceAssets),
+            )
+        } finally {
+            snapshot.release()
+        }
         assertArrayEquals(bytes("snap_bg"), File(dir, "theme/snap_bg.webp").readBytes())
-        snapshot.release()
+        assertTrue(File(dir, "settings.json").isFile)
         assertFalse(File(sourceAssets, "snap_bg.webp").exists())
     }
 
     @Test
     fun corruptLocalLibraryBlocksSnapshotAndLeavesData() = runBlocking {
+        File(sourceAssets, "existing_bg.webp").writeBytes(bytes("existing"))
         File(sourceIndex, THEME_LIBRARY_FILE_NAME).writeText("{truncated")
         val repository = repository(sourceIndex, sourceAssets, sourceDrafts)
         assertTrue(repository.ensureLoaded().isFailure)
         assertTrue(repository.loadState.value is ThemeLibraryLoadState.Failed)
-        var snapshotBlocked = false
-        try {
-            repository.acquireAssetSnapshot()
-        } catch (_: Exception) {
-            snapshotBlocked = true
+        val outDir = temporary.newFolder("corrupt_export")
+        val error = assertThrowsAny {
+            BackupSettingsFlow(codec(), validator).exportFromRepository(
+                directory = outDir,
+                repository = repository,
+                preferences = testPortablePreferences(),
+                includeNormal = true,
+                includeSpam = false,
+                includeArchived = false,
+                resolve = assetResolver(sourceAssets),
+            )
         }
-        assertTrue(snapshotBlocked)
-        assertFalse(File(temporary.root, "settings.json").exists())
-        assertTrue(File(sourceIndex, THEME_LIBRARY_FILE_NAME).isFile)
+        assertTrue(error is IllegalStateException)
+        assertEquals("{truncated", File(sourceIndex, THEME_LIBRARY_FILE_NAME).readText())
+        assertArrayEquals(bytes("existing"), File(sourceAssets, "existing_bg.webp").readBytes())
+        assertFalse(File(outDir, "settings.json").exists())
+        assertFalse(File(outDir, "theme").exists())
     }
 
     @Test
     fun exportMissingAssetFailsWithoutWritingSettings() = runBlocking {
-        val library = singleImageLibrary()
+        val library = ThemeLibrary(
+            installedThemes = listOf(
+                InstalledTheme.builtin(),
+                InstalledTheme(
+                    id = "theme_one",
+                    displayName = "存在",
+                    originalDisplayName = "存在",
+                    installedAt = 1L,
+                    original = ThemeVisuals(
+                        detail = ConversationDetailVisuals(
+                            backgrounds = ThemeBackgrounds(
+                                light = ThemeBackground.image(ref("one_big")),
+                            ),
+                        ),
+                    ),
+                ),
+                InstalledTheme(
+                    id = "theme_missing",
+                    displayName = "缺失",
+                    originalDisplayName = "缺失",
+                    installedAt = 2L,
+                    original = ThemeVisuals(
+                        detail = ConversationDetailVisuals(
+                            backgrounds = ThemeBackgrounds(
+                                light = ThemeBackground.image(ref("zz_missing")),
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+        ).normalized()
+        File(sourceAssets, "one_big.webp").writeBytes(bytes("one_big"))
         persist(sourceIndex, library)
         val repository = repository(sourceIndex, sourceAssets, sourceDrafts)
         assertTrue(repository.ensureLoaded().isSuccess)
         val dir = temporary.newFolder("missing_asset")
-        val snapshot = repository.acquireAssetSnapshot()
-        try {
-            val error = assertFailure {
-                codec().exportAssets(dir, snapshot.library, assetResolver(sourceAssets))
-            }
-            assertEquals(BackupFailureReason.THEME_IMAGE_MISSING, error.reason)
-            assertFalse(File(dir, "settings.json").exists())
-        } finally {
-            snapshot.release()
+        val error = assertFailure {
+            BackupSettingsFlow(codec(), validator).exportFromRepository(
+                directory = dir,
+                repository = repository,
+                preferences = testPortablePreferences(),
+                includeNormal = true,
+                includeSpam = false,
+                includeArchived = false,
+                resolve = assetResolver(sourceAssets),
+            )
         }
+        assertEquals(BackupFailureReason.THEME_IMAGE_MISSING, error.reason)
+        assertFalse(File(dir, "settings.json").exists())
+        assertFalse(File(dir, "theme/one_big.webp").exists())
+        assertArrayEquals(bytes("one_big"), File(sourceAssets, "one_big.webp").readBytes())
+        assertTrue(
+            repository.update {
+                it.deleteTheme("theme_one").deleteTheme("theme_missing")
+            }.isSuccess,
+        )
+        assertFalse(File(sourceAssets, "one_big.webp").exists())
     }
 
     // ---- 合成数据与辅助 ----
@@ -1047,6 +1718,7 @@ class ThemeBackupTest {
                 ),
                 list = ConversationListOverrides(
                     light = ConversationListAppearanceOverrides(
+                        senderColor = ThemeColorSelection.custom(custom("#FF334455")),
                         background = ThemeBackground.image(ref("list_user")),
                     ),
                 ),
@@ -1056,6 +1728,7 @@ class ThemeBackupTest {
                         sentBubbleColor = ThemeColorSelection.inherit(),
                     ),
                     dark = ConversationDetailAppearanceOverrides(
+                        sentTextColor = ThemeColorSelection.custom(role("on_primary")),
                         background = ThemeBackground.none(),
                     ),
                 ),
@@ -1294,14 +1967,7 @@ class ThemeBackupTest {
     }
 
     private fun legacySettingsJson(themeJson: String): String {
-        val moshi = com.squareup.moshi.Moshi.Builder().build()
-        val prefs = moshi.adapter<List<vip.mystery0.pixel.text.data.backup.PortablePreference>>(
-            com.squareup.moshi.Types.newParameterizedType(
-                List::class.java,
-                vip.mystery0.pixel.text.data.backup.PortablePreference::class.java,
-            ),
-        ).toJson(PORTABLE_PREFERENCE_SPECS)
-        return """{"preferences":$prefs,"theme":$themeJson,"includeNormal":true,"includeSpam":false,"includeArchived":false}"""
+        return """{"preferences":${testPortablePreferencesJson()},"theme":$themeJson,"includeNormal":true,"includeSpam":false,"includeArchived":false}"""
     }
 
     private fun padSettings(file: File, limit: Long, over: Boolean) {
@@ -1377,9 +2043,22 @@ class ThemeBackupTest {
         error("unreachable")
     }
 
+    private fun assertThrowsAny(block: suspend () -> Unit): Exception {
+        try {
+            runBlocking { block() }
+        } catch (error: Exception) {
+            return error
+        }
+        fail("expected exception")
+        error("unreachable")
+    }
+
     private fun ref(assetId: String): ThemeImageReference = ThemeImageReference(assetId)
 
     private fun bytes(tag: String): ByteArray = "IMG1$tag".toByteArray()
+
+    private fun assetSnapshot(dir: File): Map<String, List<Byte>> =
+        dir.listFiles().orEmpty().associate { it.name to it.readBytes().toList() }
 
     private fun custom(argb: String): ThemeColorReference =
         ThemeColorReference(ThemeColorType.CUSTOM_ARGB, argb)
@@ -1392,12 +2071,20 @@ class ThemeBackupTest {
         var failMoveTarget: String? = null
         var copyFailureAfter: Int = -1
         var copyFailure: Throwable? = null
+        var writeFailureAfter: Int = -1
+        var writeFailure: Throwable? = null
         private var copies = 0
+        private var writes = 0
 
         override fun ensureDirectory(directory: File): Boolean = delegate.ensureDirectory(directory)
         override fun exists(file: File): Boolean = delegate.exists(file)
         override fun readBytes(file: File): ByteArray = delegate.readBytes(file)
-        override fun writeBytes(file: File, bytes: ByteArray) = delegate.writeBytes(file, bytes)
+        override fun writeBytes(file: File, bytes: ByteArray) {
+            if (writeFailureAfter >= 0 && writes++ >= writeFailureAfter) {
+                throw writeFailure ?: IllegalStateException("write failure")
+            }
+            delegate.writeBytes(file, bytes)
+        }
         override fun copyFile(source: File, target: File) {
             if (copyFailureAfter >= 0 && copies++ >= copyFailureAfter) {
                 throw copyFailure ?: IllegalStateException("copy failure")

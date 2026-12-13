@@ -11,10 +11,8 @@
     <string name="domain_backup_error_snapshot_too_large">数据库快照过大</string>
     <string name="domain_backup_error_schema_read_failed">无法读取应用数据库结构</string>
     <string name="domain_backup_error_disallowed_temp_file">快照包含不允许的临时文件</string>
-    <string name="domain_backup_error_exceeds_4gib">备份文件超过 4 GiB 限制</string>
     <string name="domain_backup_error_write_selected_file">无法写入所选文件</string>
     <string name="domain_backup_error_read_selected_file">无法读取所选文件</string>
-    <string name="domain_backup_error_inconsistent_encryption">备份条目的加密状态不一致</string>
     <string name="domain_backup_error_encrypted_needs_password">这个备份已加密，请打开「加密文件」并输入文件密码</string>
     <string name="domain_backup_error_insufficient_staging_space">暂存空间不足</string>
     <string name="domain_backup_error_missing_manifest">缺少备份清单</string>
@@ -37,8 +35,6 @@
     <string name="domain_backup_error_too_many_entries">备份包含的条目过多</string>
     <string name="domain_backup_error_invalid_theme_library">备份中的主题库无效</string>
     <string name="domain_backup_error_unsupported_theme_library">备份中的主题库版本不受支持</string>
-    <string name="domain_backup_error_invalid_quick_action">通知快捷操作文案无效</string>
-    <string name="domain_backup_error_theme_out_of_range">主题配置超出允许范围</string>
     <string name="domain_backup_error_theme_image_invalid">主题图片无效或尺寸过大</string>
     <string name="domain_backup_error_save_app_settings_failed">应用设置保存失败，部分主题可能已恢复</string>
     <string name="domain_backup_error_save_filter_settings_failed">默认筛选设置保存失败</string>

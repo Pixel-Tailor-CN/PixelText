@@ -1,6 +1,5 @@
 package vip.mystery0.pixel.text.data.backup
 
-import android.annotation.SuppressLint
 import android.content.Context
 import androidx.core.net.toUri
 import java.io.File
@@ -45,7 +44,6 @@ class BackupArchiveCodec(private val context: Context) {
     }
 
     // 暂存校验需要实际可用空间，不主动回收其他缓存来为恢复腾出空间。
-    @SuppressLint("UsableSpace")
     suspend fun inspect(
         uri: String,
         password: CharArray?,

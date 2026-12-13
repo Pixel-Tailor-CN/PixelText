@@ -26,8 +26,38 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import vip.mystery0.pixel.text.R
+import vip.mystery0.pixel.text.domain.backup.BackupOperationState
+import vip.mystery0.pixel.text.domain.backup.BackupPhase
 import vip.mystery0.pixel.text.domain.backup.BackupSection
 import vip.mystery0.pixel.text.domain.backup.BackupSummary
+
+internal enum class BackupRestoreModal { NONE, ERROR, INTERRUPTED, COMPLETED }
+
+/** 仅当存在明确非空错误、可处理中断或完成态时返回一个互斥弹窗，优先向用户呈现失败原因。 */
+internal fun resolveBackupModal(
+    state: BackupOperationState,
+    showInterruptedDialog: Boolean,
+): BackupRestoreModal = when {
+    !state.errorMessage.isNullOrEmpty() -> BackupRestoreModal.ERROR
+    showInterruptedDialog &&
+        state.restoreProtected &&
+        !state.busy &&
+        state.phase != BackupPhase.COMPLETED -> BackupRestoreModal.INTERRUPTED
+    state.phase == BackupPhase.COMPLETED &&
+        !state.busy &&
+        !state.restoreProtected -> BackupRestoreModal.COMPLETED
+    else -> BackupRestoreModal.NONE
+}
+
+/** 未勾选短信完成恢复时不展示零计数；中断时只要有任意短信进度或计数仍保留展示。 */
+internal fun BackupSummary.hasSmsRestoreDetails(): Boolean =
+    BackupSection.SMS in completedSections ||
+        inserted > 0 ||
+        existing > 0 ||
+        failed > 0 ||
+        remaining > 0 ||
+        convertedOutgoing > 0 ||
+        skippedAssociations > 0
 
 /** 备份页的任务分组与预览容器，仅负责呈现。 */
 @Composable
@@ -72,13 +102,17 @@ internal fun BackupSectionSelection(
                         onSelectionChange(if (selected) selection + section else selection - section)
                     },
                 ).padding(vertical = if (note == null) 0.dp else 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                verticalAlignment = if (note == null) Alignment.CenterVertically else Alignment.Top,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Checkbox(
                     checked = section in selection,
                     onCheckedChange = null,
-                    modifier = Modifier.clearAndSetSemantics {},
+                    modifier = if (note == null) {
+                        Modifier.clearAndSetSemantics {}
+                    } else {
+                        Modifier.padding(top = 2.dp).clearAndSetSemantics {}
+                    },
                 )
                 Column(
                     modifier = Modifier.weight(1f),
@@ -118,18 +152,20 @@ internal fun BackupPasswordField(
 @Composable
 internal fun BackupResultDetails(result: BackupSummary) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(
-            stringResource(R.string.settings_backup_result_counts, result.inserted, result.existing),
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        Text(
-            stringResource(R.string.settings_backup_result_errors, result.failed, result.remaining),
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        Text(
-            stringResource(R.string.settings_backup_result_outgoing, result.convertedOutgoing, result.skippedAssociations),
-            style = MaterialTheme.typography.bodyMedium,
-        )
+        if (result.hasSmsRestoreDetails()) {
+            Text(
+                stringResource(R.string.settings_backup_result_counts, result.inserted, result.existing),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Text(
+                stringResource(R.string.settings_backup_result_errors, result.failed, result.remaining),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Text(
+                stringResource(R.string.settings_backup_result_outgoing, result.convertedOutgoing, result.skippedAssociations),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
         if (result.completedSections.isNotEmpty()) {
             Text(
                 stringResource(

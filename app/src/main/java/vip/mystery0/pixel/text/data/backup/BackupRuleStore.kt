@@ -7,7 +7,7 @@ import vip.mystery0.pixel.text.data.repository.SenderWhitelistRepositoryImpl
 import java.io.File
 
 class BackupRuleStore(private val whitelist: SenderWhitelistRepositoryImpl) {
-    suspend fun restore(directory: File) {
+    suspend fun restore(directory: File, smsAccessReady: Boolean = true) {
         val file = File(directory, "databases/spam.db")
         val keywords = mutableListOf<BlockedKeywordEntity>()
         val rules = mutableListOf<SenderWhitelistRuleEntity>()
@@ -24,6 +24,6 @@ class BackupRuleStore(private val whitelist: SenderWhitelistRepositoryImpl) {
                 )
             }
         }
-        whitelist.mergeBackupRules(keywords, rules)
+        whitelist.mergeBackupRules(keywords, rules, smsAccessReady = smsAccessReady)
     }
 }

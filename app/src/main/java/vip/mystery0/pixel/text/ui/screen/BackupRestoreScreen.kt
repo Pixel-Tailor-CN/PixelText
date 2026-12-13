@@ -99,9 +99,11 @@ fun BackupRestoreScreen(onNavigateBack: () -> Unit, viewModel: BackupViewModel =
         }
         // 校验失败时保留密码方便重试，成功预览后再清除。
     }
-    LaunchedEffect(state.restoreProtected, state.busy, state.phase) {
-        // 中断后立即用对话框告知，用户选择“稍后处理”后不再自动弹出。
-        if (state.restoreProtected && !state.busy && state.phase != BackupPhase.COMPLETED) {
+    LaunchedEffect(state.restoreProtected, state.busy, state.phase, state.errorMessage) {
+        // 错误弹窗优先展示；解除错误后若仍处于恢复保护，再提示继续处理或结束保护。
+        if (state.restoreProtected && !state.busy && state.phase != BackupPhase.COMPLETED &&
+            state.errorMessage.isNullOrEmpty()
+        ) {
             showInterruptedDialog = true
         }
     }
@@ -278,7 +280,15 @@ fun BackupRestoreScreen(onNavigateBack: () -> Unit, viewModel: BackupViewModel =
                                 if (section != BackupSection.SETTINGS) {
                                     null
                                 } else if (section !in selection) {
-                                    stringResource(R.string.settings_backup_export_settings_desc)
+                                    when (preview.themeRestoreMode) {
+                                        BackupThemeRestoreMode.REPLACE_LIBRARY ->
+                                            stringResource(R.string.settings_backup_export_settings_desc)
+                                        BackupThemeRestoreMode.LEGACY_MIGRATE_THEME ->
+                                            stringResource(R.string.settings_backup_preview_settings_legacy_theme_scope)
+                                        BackupThemeRestoreMode.LEGACY_READING_ONLY ->
+                                            stringResource(R.string.settings_backup_preview_settings_legacy_reading_scope)
+                                        BackupThemeRestoreMode.NONE -> null
+                                    }
                                 } else when (preview.themeRestoreMode) {
                                     BackupThemeRestoreMode.REPLACE_LIBRARY ->
                                         stringResource(R.string.settings_backup_preview_settings_replace)
@@ -416,103 +426,109 @@ fun BackupRestoreScreen(onNavigateBack: () -> Unit, viewModel: BackupViewModel =
             }
         }
     }
-    // 错误提示统一用对话框，关闭后只清除提示，不影响中断进度。
-    state.errorMessage?.let { message ->
-        AlertDialog(
-            onDismissRequest = viewModel::clearError,
-            title = {
-                Text(
-                    stringResource(
-                        if (state.phase == BackupPhase.INTERRUPTED) R.string.settings_backup_error_stopped
-                        else R.string.settings_backup_error_failed,
-                    ),
-                )
-            },
-            text = {
-                Text(
-                    if (state.authorizationRequired && !authorizationNeeded) {
-                        stringResource(R.string.settings_backup_auth_restored)
-                    } else message,
-                )
-            },
-            confirmButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (authorizationNeeded) {
-                        TextButton(onClick = { viewModel.clearError(); authorize() }) { Text(stringResource(R.string.settings_action_grant)) }
-                    }
-                    TextButton(onClick = viewModel::clearError) { Text(stringResource(R.string.settings_action_ok)) }
-                }
-            },
-        )
-    }
-    // 恢复中断的进度与处理入口也放在对话框里。
-    if (showInterruptedDialog && state.restoreProtected && !state.busy &&
-        state.phase != BackupPhase.COMPLETED
-    ) {
-        AlertDialog(
-            onDismissRequest = { showInterruptedDialog = false },
-            title = { Text(stringResource(R.string.settings_backup_interrupted_title)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(stringResource(R.string.settings_backup_interrupted_body))
-                    BackupResultDetails(state.summary)
-                    if (preview == null) {
-                        if (restoreEncrypted) {
-                            BackupPasswordField(
-                                password = restorePassword,
-                                onPasswordChange = { restorePassword = it },
-                                label = stringResource(R.string.settings_backup_file_password),
-                            )
+    when (resolveBackupModal(state, showInterruptedDialog)) {
+        BackupRestoreModal.ERROR -> {
+            val message = state.errorMessage.orEmpty()
+            AlertDialog(
+                onDismissRequest = viewModel::clearError,
+                title = {
+                    Text(
+                        stringResource(
+                            if (state.phase == BackupPhase.INTERRUPTED) R.string.settings_backup_error_stopped
+                            else R.string.settings_backup_error_failed,
+                        ),
+                    )
+                },
+                text = {
+                    Text(
+                        if (state.authorizationRequired && !authorizationNeeded) {
+                            stringResource(R.string.settings_backup_auth_restored)
+                        } else message,
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                    )
+                },
+                confirmButton = {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (authorizationNeeded) {
+                            TextButton(onClick = { viewModel.clearError(); authorize() }) { Text(stringResource(R.string.settings_action_grant)) }
                         }
-                        TextButton(
-                            onClick = { showInterruptedDialog = false; open.launch(arrayOf("*/*")) },
-                            enabled = !restoreEncrypted || restorePassword.isNotEmpty(),
-                        ) { Text(stringResource(R.string.settings_backup_reselect_file)) }
+                        TextButton(onClick = viewModel::clearError) { Text(stringResource(R.string.settings_action_ok)) }
                     }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showInterruptedDialog = false; finishConfirm = true }) {
-                    Text(stringResource(R.string.settings_backup_confirm_end_protection))
-                }
-            },
-            dismissButton = { TextButton(onClick = { showInterruptedDialog = false }) { Text(stringResource(R.string.settings_action_later)) } },
-        )
-    }
-    // 导出和恢复完成后都用对话框告知结果，关闭后页面回到初始状态。
-    if (state.phase == BackupPhase.COMPLETED && !state.busy && !state.restoreProtected) {
-        val restored = state.summary.completedSections.isNotEmpty()
-        AlertDialog(
-            onDismissRequest = viewModel::dismissResult,
-            title = {
-                Text(
-                    stringResource(
-                        if (restored) R.string.settings_backup_completed_restore_title
-                        else R.string.settings_backup_completed_export_title,
-                    ),
-                )
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (restored) {
-                        Text(
-                            stringResource(
-                                if (BackupSection.SMS in state.summary.completedSections) {
-                                    R.string.settings_backup_completed_restore_body
-                                } else {
-                                    R.string.settings_backup_completed_restore_body_no_sms
-                                },
-                            ),
-                        )
+                },
+            )
+        }
+        BackupRestoreModal.INTERRUPTED -> {
+            AlertDialog(
+                onDismissRequest = { showInterruptedDialog = false },
+                title = { Text(stringResource(R.string.settings_backup_interrupted_title)) },
+                text = {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                    ) {
+                        Text(stringResource(R.string.settings_backup_interrupted_body))
                         BackupResultDetails(state.summary)
-                    } else {
-                        Text(stringResource(R.string.settings_backup_completed_export_body))
-                        if (encrypt) Text(stringResource(R.string.settings_backup_completed_export_encrypted))
+                        if (preview == null) {
+                            if (restoreEncrypted) {
+                                BackupPasswordField(
+                                    password = restorePassword,
+                                    onPasswordChange = { restorePassword = it },
+                                    label = stringResource(R.string.settings_backup_file_password),
+                                )
+                            }
+                            TextButton(
+                                onClick = { showInterruptedDialog = false; open.launch(arrayOf("*/*")) },
+                                enabled = !restoreEncrypted || restorePassword.isNotEmpty(),
+                            ) { Text(stringResource(R.string.settings_backup_reselect_file)) }
+                        }
                     }
-                }
-            },
-            confirmButton = { TextButton(onClick = viewModel::dismissResult) { Text(stringResource(R.string.settings_action_done)) } },
-        )
+                },
+                confirmButton = {
+                    TextButton(onClick = { showInterruptedDialog = false; finishConfirm = true }) {
+                        Text(stringResource(R.string.settings_backup_confirm_end_protection))
+                    }
+                },
+                dismissButton = { TextButton(onClick = { showInterruptedDialog = false }) { Text(stringResource(R.string.settings_action_later)) } },
+            )
+        }
+        BackupRestoreModal.COMPLETED -> {
+            val restored = state.summary.completedSections.isNotEmpty()
+            AlertDialog(
+                onDismissRequest = viewModel::dismissResult,
+                title = {
+                    Text(
+                        stringResource(
+                            if (restored) R.string.settings_backup_completed_restore_title
+                            else R.string.settings_backup_completed_export_title,
+                        ),
+                    )
+                },
+                text = {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                    ) {
+                        if (restored) {
+                            Text(
+                                stringResource(
+                                    if (BackupSection.SMS in state.summary.completedSections) {
+                                        R.string.settings_backup_completed_restore_body
+                                    } else {
+                                        R.string.settings_backup_completed_restore_body_no_sms
+                                    },
+                                ),
+                            )
+                            BackupResultDetails(state.summary)
+                        } else {
+                            Text(stringResource(R.string.settings_backup_completed_export_body))
+                            if (encrypt) Text(stringResource(R.string.settings_backup_completed_export_encrypted))
+                        }
+                    }
+                },
+                confirmButton = { TextButton(onClick = viewModel::dismissResult) { Text(stringResource(R.string.settings_action_done)) } },
+            )
+        }
+        BackupRestoreModal.NONE -> Unit
     }
     if (showExportContentDialog) AlertDialog(
         onDismissRequest = { showExportContentDialog = false },
@@ -560,18 +576,36 @@ fun BackupRestoreScreen(onNavigateBack: () -> Unit, viewModel: BackupViewModel =
         onDismissRequest = { warning = false },
         title = { Text(stringResource(R.string.settings_backup_unencrypted_title)) },
         text = {
-            val body = when {
-                BackupSection.SETTINGS in selection && BackupSection.SMS in selection ->
-                    R.string.settings_backup_unencrypted_body_all
-                BackupSection.SETTINGS in selection ->
-                    R.string.settings_backup_unencrypted_body_settings
-                BackupSection.SMS in selection && BackupSection.RULES in selection ->
-                    R.string.settings_backup_unencrypted_body_no_settings
-                BackupSection.SMS in selection ->
-                    R.string.settings_backup_unencrypted_body_sms
-                else -> R.string.settings_backup_unencrypted_body_rules
+            val selectedItems = buildList {
+                if (BackupSection.SMS in selection) {
+                    add(stringResource(R.string.settings_backup_unencrypted_item_sms))
+                }
+                if (BackupSection.RULES in selection) {
+                    add(stringResource(R.string.settings_backup_unencrypted_item_rules))
+                }
+                if (BackupSection.SETTINGS in selection) {
+                    add(stringResource(R.string.settings_backup_unencrypted_item_settings))
+                }
             }
-            Text(stringResource(body))
+            val joined = when (selectedItems.size) {
+                0 -> ""
+                1 -> selectedItems[0]
+                2 -> stringResource(
+                    R.string.settings_backup_unencrypted_join_two,
+                    selectedItems[0],
+                    selectedItems[1],
+                )
+                else -> stringResource(
+                    R.string.settings_backup_unencrypted_join_three,
+                    selectedItems[0],
+                    selectedItems[1],
+                    selectedItems[2],
+                )
+            }
+            Text(
+                stringResource(R.string.settings_backup_unencrypted_body, joined),
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+            )
         },
         confirmButton = { TextButton(onClick = { warning = false; createFile() }) { Text(stringResource(R.string.settings_backup_unencrypted_confirm)) } },
         dismissButton = { TextButton(onClick = { warning = false }) { Text(stringResource(R.string.settings_action_cancel)) } },
@@ -601,7 +635,12 @@ fun BackupRestoreScreen(onNavigateBack: () -> Unit, viewModel: BackupViewModel =
     if (finishConfirm) AlertDialog(
         onDismissRequest = { finishConfirm = false },
         title = { Text(stringResource(R.string.settings_backup_finish_confirm_title)) },
-        text = { Text(stringResource(R.string.settings_backup_finish_confirm_body)) },
+        text = {
+            Text(
+                stringResource(R.string.settings_backup_finish_confirm_body),
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+            )
+        },
         confirmButton = { TextButton(onClick = { finishConfirm = false; viewModel.acknowledge() }) { Text(stringResource(R.string.settings_action_confirm)) } },
         dismissButton = { TextButton(onClick = { finishConfirm = false }) { Text(stringResource(R.string.settings_action_cancel)) } },
     )

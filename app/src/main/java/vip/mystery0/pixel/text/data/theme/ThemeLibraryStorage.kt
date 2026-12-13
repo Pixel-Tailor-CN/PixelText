@@ -70,10 +70,10 @@ internal fun decodeThemeLibraryDocument(
     moshi: Moshi,
 ): ThemeLibraryDecodeResult {
     val root = try {
-        rawMapAdapter(moshi).fromJson(json)
+        parseJsonObjectPreservingLongs(json)
     } catch (_: Throwable) {
         return ThemeLibraryDecodeResult.Failure(ThemeLibraryLoadFailure.CORRUPT)
-    } ?: return ThemeLibraryDecodeResult.Failure(ThemeLibraryLoadFailure.CORRUPT)
+    }
 
     val formatVersion = root["formatVersion"].asIntOrNull()
         ?: return ThemeLibraryDecodeResult.Failure(ThemeLibraryLoadFailure.CORRUPT)
@@ -88,10 +88,12 @@ internal fun decodeThemeLibraryDocument(
 /**
  * 校验库外层必要字段、版本与规范化稳定性。
  * 备份导入要求 [ThemeLibraryDecodeResult.Success.canonical]，索引恢复仍允许局部规范化。
+ * [strictStructure] 只供备份校验使用；本机索引保持 2A 的局部容错。
  */
 internal fun decodeThemeLibraryValue(
     libraryMap: Map<*, *>,
     moshi: Moshi,
+    strictStructure: Boolean = false,
 ): ThemeLibraryDecodeResult {
     when (validateLibraryShape(libraryMap)) {
         ShapeCheck.CORRUPT -> return ThemeLibraryDecodeResult.Failure(
@@ -102,9 +104,14 @@ internal fun decodeThemeLibraryValue(
         )
         ShapeCheck.OK -> Unit
     }
+    if (strictStructure && !hasCompleteBackupLibraryStructure(libraryMap)) {
+        return ThemeLibraryDecodeResult.Failure(ThemeLibraryLoadFailure.CORRUPT)
+    }
 
     val decoded = try {
-        moshi.adapter(ThemeLibrary::class.java).fromJsonValue(libraryMap)
+        // 用保留 Long 的 JSON 文本重新解码，避免 Map -> fromJsonValue 把整数变成 Double。
+        moshi.adapter(ThemeLibrary::class.java)
+            .fromJson(rawMapAdapter(moshi).toJson(libraryMap.toJsonCompatibleMap()))
     } catch (_: Throwable) {
         null
     } ?: return ThemeLibraryDecodeResult.Failure(ThemeLibraryLoadFailure.CORRUPT)
@@ -166,6 +173,185 @@ private fun validateLibraryShape(library: Map<*, *>): ShapeCheck {
     return ShapeCheck.OK
 }
 
+/**
+ * 备份 v2 必须包含真实写出格式的关键对象；空 original 或缺失分区不能靠默认值通过。
+ * 仅检查结构，不拒绝未知扩展字段。
+ */
+private fun hasCompleteBackupLibraryStructure(library: Map<*, *>): Boolean {
+    val themes = library["installedThemes"] as? List<*> ?: return false
+    return themes.all { item ->
+        val theme = item as? Map<*, *> ?: return@all false
+        val original = theme["original"] as? Map<*, *> ?: return@all false
+        val overrides = theme["overrides"] as? Map<*, *> ?: return@all false
+        hasCompleteVisuals(original) && hasCompleteOverrides(overrides)
+    }
+}
+
+private fun hasCompleteVisuals(visuals: Map<*, *>): Boolean {
+    val colorSource = visuals["colorSource"] as? Map<*, *> ?: return false
+    if (!hasCompleteColorSource(colorSource)) return false
+    if (!hasCompleteBackgrounds(visuals["globalBackground"], requireGlobal = true)) return false
+    if (!hasCompleteListVisuals(visuals["list"])) return false
+    if (!hasCompleteDetailVisuals(visuals["detail"])) return false
+    return true
+}
+
+private fun hasCompleteOverrides(overrides: Map<*, *>): Boolean {
+    val colorSource = overrides["colorSource"] as? Map<*, *> ?: return false
+    val list = overrides["list"] as? Map<*, *> ?: return false
+    val detail = overrides["detail"] as? Map<*, *> ?: return false
+    if (!hasCompleteColorSourceOverrides(colorSource)) return false
+    if (!hasCompleteBackgroundOverrides(overrides["globalBackground"])) return false
+    if (!hasCompleteListOverrides(list)) return false
+    if (!hasCompleteDetailOverrides(detail)) return false
+    return true
+}
+
+private fun hasCompleteColorSource(source: Map<*, *>): Boolean =
+    source["kind"] is String &&
+        source["paletteVersion"].asIntOrNull() != null &&
+        source["useSameSeed"] is Boolean &&
+        source["lightSeedColor"].isNullableIntOrNull() &&
+        source["darkSeedColor"].isNullableIntOrNull()
+
+private fun hasCompleteColorSourceOverrides(source: Map<*, *>): Boolean =
+    source["kind"].isNullOrString() &&
+        source["useSameSeed"] is String &&
+        source["lightSeedColor"].isNullableIntOrNull() &&
+        source["darkSeedColor"].isNullableIntOrNull()
+
+private fun hasCompleteListVisuals(value: Any?): Boolean {
+    val list = value as? Map<*, *> ?: return false
+    val light = list["light"] as? Map<*, *> ?: return false
+    val dark = list["dark"] as? Map<*, *> ?: return false
+    return light["rowBackgroundOpacity"].isNullableFiniteNumber() &&
+        dark["rowBackgroundOpacity"].isNullableFiniteNumber() &&
+        hasCompleteBackgrounds(list["backgrounds"], requireGlobal = false)
+}
+
+private fun hasCompleteDetailVisuals(value: Any?): Boolean {
+    val detail = value as? Map<*, *> ?: return false
+    return detail["light"] is Map<*, *> &&
+        detail["dark"] is Map<*, *> &&
+        hasCompleteBackgrounds(detail["backgrounds"], requireGlobal = false) &&
+        detail["tintFromBackgroundImage"] is Boolean
+}
+
+private fun hasCompleteBackgrounds(value: Any?, requireGlobal: Boolean): Boolean {
+    val backgrounds = value as? Map<*, *> ?: return false
+    val light = backgrounds["light"] as? Map<*, *> ?: return false
+    val dark = backgrounds["dark"] as? Map<*, *> ?: return false
+    if (!hasCompleteBackground(light, requireGlobal)) return false
+    if (!hasCompleteBackground(dark, requireGlobal)) return false
+    return backgrounds["useSameBackgroundImage"] is Boolean &&
+        backgrounds["sharedBackgroundImageMode"] is String
+}
+
+private fun hasCompleteBackground(background: Map<*, *>, requireGlobal: Boolean): Boolean {
+    val kind = background["kind"] as? String ?: return false
+    if (requireGlobal && kind == "INHERIT") return false
+    val image = background["image"]
+    if (kind == "IMAGE" && image !is Map<*, *>) return false
+    return true
+}
+
+private fun hasCompleteBackgroundOverrides(value: Any?): Boolean {
+    val overrides = value as? Map<*, *> ?: return false
+    overrides["light"]?.let { light ->
+        val map = light as? Map<*, *> ?: return false
+        if (!hasCompleteBackground(map, requireGlobal = true)) return false
+    }
+    overrides["dark"]?.let { dark ->
+        val map = dark as? Map<*, *> ?: return false
+        if (!hasCompleteBackground(map, requireGlobal = true)) return false
+    }
+    if (overrides["sharing"] != null) {
+        val sharing = overrides["sharing"] as? Map<*, *> ?: return false
+        if (sharing["useSameBackgroundImage"] !is Boolean) return false
+        if (sharing["sharedBackgroundImageMode"] !is String) return false
+    }
+    return true
+}
+
+private fun hasCompleteListOverrides(list: Map<*, *>): Boolean {
+    val light = list["light"] as? Map<*, *> ?: return false
+    val dark = list["dark"] as? Map<*, *> ?: return false
+    if (!hasCompleteAppearanceOverride(light, LIST_COLOR_OVERRIDE_KEYS) ||
+        !hasCompleteAppearanceOverride(dark, LIST_COLOR_OVERRIDE_KEYS)
+    ) {
+        return false
+    }
+    val sharing = list["backgroundSharing"]
+    if (sharing != null) {
+        val map = sharing as? Map<*, *> ?: return false
+        if (map["useSameBackgroundImage"] !is Boolean) return false
+        if (map["sharedBackgroundImageMode"] !is String) return false
+    }
+    return true
+}
+
+private fun hasCompleteDetailOverrides(detail: Map<*, *>): Boolean {
+    val light = detail["light"] as? Map<*, *> ?: return false
+    val dark = detail["dark"] as? Map<*, *> ?: return false
+    if (!hasCompleteAppearanceOverride(light, DETAIL_COLOR_OVERRIDE_KEYS) ||
+        !hasCompleteAppearanceOverride(dark, DETAIL_COLOR_OVERRIDE_KEYS)
+    ) {
+        return false
+    }
+    if (detail["tintFromBackgroundImage"] !is String) return false
+    val sharing = detail["backgroundSharing"]
+    if (sharing != null) {
+        val map = sharing as? Map<*, *> ?: return false
+        if (map["useSameBackgroundImage"] !is Boolean) return false
+        if (map["sharedBackgroundImageMode"] !is String) return false
+    }
+    return true
+}
+
+private val LIST_COLOR_OVERRIDE_KEYS = listOf(
+    "rowBackgroundColor",
+    "senderColor",
+    "summaryColor",
+    "timestampColor",
+    "unreadIndicatorColor",
+)
+
+private val DETAIL_COLOR_OVERRIDE_KEYS = listOf(
+    "receivedTextColor",
+    "sentTextColor",
+    "receivedBubbleColor",
+    "sentBubbleColor",
+    "inputBackgroundColor",
+)
+
+private fun hasCompleteAppearanceOverride(
+    value: Map<*, *>,
+    colorKeys: List<String>,
+): Boolean {
+    value["background"]?.let { background ->
+        val map = background as? Map<*, *> ?: return false
+        if (!hasCompleteBackground(map, requireGlobal = false)) return false
+    }
+    if (!value["rowBackgroundOpacity"].isNullableFiniteNumber()) return false
+    return colorKeys.all { key ->
+        val selection = value[key] ?: return@all true
+        val map = selection as? Map<*, *> ?: return@all false
+        val kind = map["kind"] as? String ?: return@all false
+        kind != "CUSTOM" || map["reference"] is Map<*, *>
+    }
+}
+
+private fun Any?.isNullableIntOrNull(): Boolean =
+    this == null || asIntOrNull() != null
+
+private fun Any?.isNullableFiniteNumber(): Boolean {
+    if (this == null) return true
+    val number = this as? Number ?: return false
+    return number.toDouble().isFinite()
+}
+
+private fun Any?.isNullOrString(): Boolean = this == null || this is String
+
 private enum class ShapeCheck { OK, CORRUPT, UNSUPPORTED }
 
 private fun Any?.asIntOrNull(): Int? {
@@ -176,16 +362,12 @@ private fun Any?.asIntOrNull(): Int? {
     return value.toInt()
 }
 
-private fun Any?.asLongOrNull(): Long? {
-    val number = this as? Number ?: return null
-    val double = number.toDouble()
-    if (!double.isFinite() || double % 1.0 != 0.0) {
-        return null
-    }
-    if (double < Long.MIN_VALUE.toDouble() || double > Long.MAX_VALUE.toDouble()) {
-        return null
-    }
-    return double.toLong()
+private fun Any?.asLongOrNull(): Long? = when (this) {
+    is Long -> this
+    is Int -> toLong()
+    is Short -> toLong()
+    is Byte -> toLong()
+    else -> null
 }
 
 private fun Any?.asDoubleOrNull(): Double? {
@@ -211,7 +393,6 @@ internal class ThemeLibraryStorage(
 
     private val legacyAdapter = moshi.adapter(ThemeConfiguration::class.java)
     private val documentAdapter = moshi.adapter(ThemeLibraryDocument::class.java)
-    private val rawMapAdapter = rawMapAdapter(moshi)
 
     fun load(): ThemeStorageLoadResult {
         return try {
@@ -299,10 +480,10 @@ internal class ThemeLibraryStorage(
 
     private fun decodeLegacyConfiguration(json: String): LegacyDecode {
         val root = try {
-            rawMapAdapter.fromJson(json)
+            parseJsonObjectPreservingLongs(json)
         } catch (_: Throwable) {
             return LegacyDecode.Failure(ThemeLibraryLoadFailure.CORRUPT)
-        } ?: return LegacyDecode.Failure(ThemeLibraryLoadFailure.CORRUPT)
+        }
 
         val schemaVersion = root["schemaVersion"].asIntOrNull()
             ?: return LegacyDecode.Failure(ThemeLibraryLoadFailure.CORRUPT)

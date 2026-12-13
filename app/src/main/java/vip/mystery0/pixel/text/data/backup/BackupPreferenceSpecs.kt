@@ -12,67 +12,67 @@ import vip.mystery0.pixel.text.domain.settings.defaultLabelTemplate
 import vip.mystery0.pixel.text.domain.settings.defaultOrder
 import vip.mystery0.pixel.text.domain.settings.preferenceLabelKey
 import vip.mystery0.pixel.text.domain.settings.preferenceOrderKey
-import vip.mystery0.pixel.text.domain.settings.validationError
+import vip.mystery0.pixel.text.domain.settings.validationErrorRes
 
 /**
- * 便携偏好白名单，产品与 JVM 校验共用。
- * 显式列表避免资源版本、任务进度、教学提示等随新设置自动进入备份。
+ * 便携偏好固定键、类型与非本地化默认值。
+ * 校验与 JVM 测试只依赖这份纯数据；Android 导出再按需要替换本地化标签默认值。
+ */
+internal val PORTABLE_PREFERENCE_SHAPES: List<PortablePreference> = buildList {
+    fun bool(key: String, value: Boolean) {
+        add(PortablePreference(key, "boolean", value.toString()))
+    }
+    bool("auto_download_mms", false)
+    bool("spam_detection_enabled", true)
+    bool("mute_spam_notifications_enabled", false)
+    bool("spam_isolation_enabled", false)
+    bool("show_spam_content_by_default", false)
+    bool("smart_card_enabled", true)
+    bool("verification_code_notification_action_enabled", true)
+    bool("hide_verification_code_on_lock_screen_enabled", true)
+    bool("show_verification_code_content_by_default", true)
+    bool("verification_code_auto_delete_enabled", false)
+    bool("unread_badge_enabled", true)
+    bool("auto_hide_bottom_bar_enabled", true)
+    bool("resource_auto_check_enabled", false)
+    add(PortablePreference("spam_auto_action", "string", "none"))
+    add(
+        PortablePreference(
+            "navigation_transition_style",
+            "string",
+            AppSettingsKeys.DEFAULT_NAVIGATION_TRANSITION_STYLE.storageValue,
+        ),
+    )
+    add(PortablePreference("verification_code_retention_days", "int", "7"))
+    add(PortablePreference("message_time_display_format", "string", "humanized"))
+    add(PortablePreference("right_swipe_action", "string", "toggle_read"))
+    add(PortablePreference("left_swipe_action", "string", "archive"))
+    add(
+        PortablePreference(
+            "sms_notification_icon_id",
+            "string",
+            AppSettingsKeys.DEFAULT_SMS_NOTIFICATION_ICON_ID,
+        ),
+    )
+    add(PortablePreference("resource_auto_check_interval_hours", "long", "24"))
+    for (type in NotificationQuickActionType.entries) {
+        add(PortablePreference(type.preferenceLabelKey(), "string", ""))
+        add(PortablePreference(type.preferenceOrderKey(), "int", type.defaultOrder().toString()))
+    }
+}
+
+private val PORTABLE_PREFERENCE_SHAPE_BY_KEY: Map<String, PortablePreference> =
+    PORTABLE_PREFERENCE_SHAPES.associateBy { it.key }
+
+/**
+ * Android 导出默认值：快捷动作标签使用资源文案。
+ * 只有真正导出时才读取 AppStrings，不参与 JVM 校验。
  */
 internal val PORTABLE_PREFERENCE_SPECS: List<PortablePreference>
-    get() = buildList {
-        fun bool(key: String, value: Boolean) {
-            add(PortablePreference(key, "boolean", value.toString()))
-        }
-        bool("auto_download_mms", false)
-        bool("spam_detection_enabled", true)
-        bool("mute_spam_notifications_enabled", false)
-        bool("spam_isolation_enabled", false)
-        bool("show_spam_content_by_default", false)
-        bool("smart_card_enabled", true)
-        bool("verification_code_notification_action_enabled", true)
-        bool("hide_verification_code_on_lock_screen_enabled", true)
-        bool("show_verification_code_content_by_default", true)
-        bool("verification_code_auto_delete_enabled", false)
-        bool("unread_badge_enabled", true)
-        bool("auto_hide_bottom_bar_enabled", true)
-        bool("resource_auto_check_enabled", false)
-        add(PortablePreference("spam_auto_action", "string", "none"))
-        add(
-            PortablePreference(
-                "navigation_transition_style",
-                "string",
-                AppSettingsKeys.DEFAULT_NAVIGATION_TRANSITION_STYLE.storageValue,
-            ),
-        )
-        add(PortablePreference("verification_code_retention_days", "int", "7"))
-        add(PortablePreference("message_time_display_format", "string", "humanized"))
-        add(PortablePreference("right_swipe_action", "string", "toggle_read"))
-        add(PortablePreference("left_swipe_action", "string", "archive"))
-        add(
-            PortablePreference(
-                "sms_notification_icon_id",
-                "string",
-                AppSettingsKeys.DEFAULT_SMS_NOTIFICATION_ICON_ID,
-            ),
-        )
-        add(PortablePreference("resource_auto_check_interval_hours", "long", "24"))
-        for (type in NotificationQuickActionType.entries) {
-            add(PortablePreference(type.preferenceLabelKey(), "string", type.portableDefaultLabel()))
-            add(PortablePreference(type.preferenceOrderKey(), "int", type.defaultOrder().toString()))
-        }
-    }
-
-/**
- * 默认标签在应用中来自资源；纯 JVM 测试没有 AppStrings 时使用稳定占位，
- * 避免备份核心因缺少 Android 上下文而无法构造白名单。
- */
-private fun NotificationQuickActionType.portableDefaultLabel(): String =
-    runCatching { defaultLabelTemplate() }.getOrElse {
-        when (this) {
-            NotificationQuickActionType.MARK_READ -> "mark"
-            NotificationQuickActionType.COPY_CODE -> "copy"
-            NotificationQuickActionType.REPLY -> "reply"
-        }
+    get() = PORTABLE_PREFERENCE_SHAPES.map { spec ->
+        val labelType = NotificationQuickActionType.entries
+            .firstOrNull { it.preferenceLabelKey() == spec.key }
+        if (labelType == null) spec else spec.copy(value = labelType.defaultLabelTemplate())
     }
 
 /** 校验偏好键、类型、范围与枚举；任何多余、缺失或重复键都拒绝。 */
@@ -92,11 +92,11 @@ internal fun validatePortablePreferences(
     val keys = preferences.map { it.key }
     backupFailureRequire(
         keys.toSet().size == keys.size &&
-            keys.toSet() == PORTABLE_PREFERENCE_SPECS.map { it.key }.toSet(),
+            keys.toSet() == PORTABLE_PREFERENCE_SHAPE_BY_KEY.keys,
         BackupFailureReason.SETTINGS_INVALID,
     )
     preferences.forEach { entry ->
-        val spec = PORTABLE_PREFERENCE_SPECS.singleOrNull { it.key == entry.key }
+        val spec = PORTABLE_PREFERENCE_SHAPE_BY_KEY[entry.key]
         backupFailureRequire(
             spec != null && entry.type == spec.type,
             BackupFailureReason.SETTINGS_INVALID,
@@ -120,7 +120,7 @@ internal fun validatePortablePreferences(
             .firstOrNull { it.preferenceLabelKey() == entry.key }
             ?.let { type ->
                 backupFailureRequire(
-                    NotificationQuickActionConfig(type, entry.value, 0).validationError() == null,
+                    NotificationQuickActionConfig(type, entry.value, 0).validationErrorRes() == null,
                     BackupFailureReason.SETTINGS_INVALID,
                 )
             }
@@ -157,6 +157,5 @@ internal fun validatePortablePreferences(
     }
 }
 
-/** 导出时从 SharedPreferences 读取的显式白名单。 */
 internal val PORTABLE_PREFERENCE_KEYS: Set<String>
-    get() = PORTABLE_PREFERENCE_SPECS.map { it.key }.toSet()
+    get() = PORTABLE_PREFERENCE_SHAPE_BY_KEY.keys

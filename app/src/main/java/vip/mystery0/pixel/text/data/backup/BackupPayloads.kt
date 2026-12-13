@@ -47,6 +47,7 @@ data class BackupSettings(
 data class ValidatedBackupSettings(
     val settings: BackupSettings,
     val themeRestoreMode: BackupThemeRestoreMode,
+    val themeAssets: Map<String, BackupEntry> = emptyMap(),
 )
 
 data class ValidatedBackup(val directory: File, val manifest: BackupManifest)
@@ -95,14 +96,9 @@ internal fun backupFailureRequire(condition: Boolean, reason: BackupFailureReaso
 
 internal fun backupRequire(
     condition: Boolean,
-    message: String = defaultBackupErrorMessage(),
+    message: String = AppStrings.get(R.string.domain_backup_error_invalid_or_unsupported),
 ) {
     if (!condition) throw BackupException(message)
 }
-
-/** JVM 测试不初始化 Android 字符串时仍保持异常类型稳定。 */
-private fun defaultBackupErrorMessage(): String =
-    runCatching { AppStrings.get(R.string.domain_backup_error_invalid_or_unsupported) }
-        .getOrDefault("backup invalid or unsupported")
 
 internal class BackupException(message: String) : Exception(message)

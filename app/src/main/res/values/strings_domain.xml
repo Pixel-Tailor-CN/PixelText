@@ -11,10 +11,8 @@
     <string name="domain_backup_error_snapshot_too_large">Database snapshot is too large</string>
     <string name="domain_backup_error_schema_read_failed">Unable to read app database schema</string>
     <string name="domain_backup_error_disallowed_temp_file">Snapshot contains disallowed temporary files</string>
-    <string name="domain_backup_error_exceeds_4gib">Backup file exceeds the 4 GiB limit</string>
     <string name="domain_backup_error_write_selected_file">Unable to write to the selected file</string>
     <string name="domain_backup_error_read_selected_file">Unable to read the selected file</string>
-    <string name="domain_backup_error_inconsistent_encryption">Inconsistent encryption state across backup entries</string>
     <string name="domain_backup_error_encrypted_needs_password">This backup is encrypted. Enable "Encrypt file" and enter the password</string>
     <string name="domain_backup_error_insufficient_staging_space">Insufficient temporary storage space</string>
     <string name="domain_backup_error_missing_manifest">Backup manifest is missing</string>
@@ -37,8 +35,6 @@
     <string name="domain_backup_error_too_many_entries">Backup contains too many entries</string>
     <string name="domain_backup_error_invalid_theme_library">The theme library in this backup is invalid</string>
     <string name="domain_backup_error_unsupported_theme_library">The theme library in this backup is not supported</string>
-    <string name="domain_backup_error_invalid_quick_action">Invalid notification quick action label</string>
-    <string name="domain_backup_error_theme_out_of_range">Theme configuration is out of allowed range</string>
     <string name="domain_backup_error_theme_image_invalid">Theme image is invalid or too large</string>
     <string name="domain_backup_error_save_app_settings_failed">Failed to save app settings; part of the theme may have been restored</string>
     <string name="domain_backup_error_save_filter_settings_failed">Failed to save default filter settings</string>

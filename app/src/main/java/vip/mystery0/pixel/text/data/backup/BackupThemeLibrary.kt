@@ -1,12 +1,17 @@
 package vip.mystery0.pixel.text.data.backup
 
 import com.squareup.moshi.Moshi
-import com.squareup.moshi.Types
 import java.io.File
+import java.security.MessageDigest
 import java.util.UUID
-import vip.mystery0.pixel.text.data.theme.createThemeMoshi
-import vip.mystery0.pixel.text.data.theme.decodeThemeLibraryValue
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import vip.mystery0.pixel.text.data.theme.ThemeLibraryDecodeResult
+import vip.mystery0.pixel.text.data.theme.createStrictThemeMoshi
+import vip.mystery0.pixel.text.data.theme.decodeThemeLibraryValue
+import vip.mystery0.pixel.text.data.theme.parseJsonObjectPreservingLongs
+import vip.mystery0.pixel.text.data.theme.toJsonCompatibleMap
 import vip.mystery0.pixel.text.domain.backup.BackupThemeRestoreMode
 import vip.mystery0.pixel.text.domain.theme.BUILTIN_THEME_ID
 import vip.mystery0.pixel.text.domain.theme.CURRENT_THEME_SCHEMA_VERSION
@@ -28,11 +33,10 @@ import vip.mystery0.pixel.text.domain.theme.ThemeLibraryRepository
 import vip.mystery0.pixel.text.domain.theme.ThemeOverrides
 import vip.mystery0.pixel.text.domain.theme.ThemeVisuals
 import vip.mystery0.pixel.text.domain.theme.hasVisualCustomization
+import vip.mystery0.pixel.text.domain.theme.isValidPersistedThemeAssetId
 import vip.mystery0.pixel.text.domain.theme.normalized
 import vip.mystery0.pixel.text.domain.theme.orderedInstalledThemes
 import vip.mystery0.pixel.text.domain.theme.toInitialLibrary
-import vip.mystery0.pixel.text.domain.theme.normalizedOrNull
-import vip.mystery0.pixel.text.domain.theme.isValidPersistedThemeAssetId
 
 /** 窄图片校验边界：Android 实现真实解码，JVM 测试可注入受控样本校验。 */
 internal fun interface ThemeBackupImageValidator {
@@ -44,16 +48,11 @@ internal fun interface ThemeBackupImageValidator {
  * 不依赖 Android，产品路径与 JVM 测试共用同一实现。
  */
 internal class BackupThemeLibraryCodec(
-    private val moshi: Moshi = createThemeMoshi(),
+    private val moshi: Moshi = createStrictThemeMoshi(),
     private val newThemeId: () -> String = { "restored_${UUID.randomUUID()}" },
     private val installedAt: () -> Long = { System.currentTimeMillis() },
 ) {
     private val settingsAdapter = moshi.adapter(BackupSettings::class.java)
-    private val legacyAdapter = moshi.adapter(ThemeConfiguration::class.java)
-    private val colorAdapter = moshi.adapter(ThemeColorReference::class.java)
-    private val rawMapAdapter = moshi.adapter<Map<String, Any?>>(
-        Types.newParameterizedType(Map::class.java, String::class.java, Any::class.java),
-    )
 
     /** 写 v2 设置；版本、库规范性与大小在此再次校验。 */
     fun writeSettings(directory: File, settings: BackupSettings) {
@@ -83,29 +82,47 @@ internal class BackupThemeLibraryCodec(
      * 按受保护快照复制所有被引用图片，同一资产只写一次。
      * 原版、个人改动、显式无图屏蔽的原图与共图隐藏槽位都在引用集合内。
      */
-    fun exportAssets(
+    suspend fun exportAssets(
         directory: File,
         library: ThemeLibrary,
         resolve: (ThemeImageReference) -> File?,
     ) {
-        library.referencedAssets()
-            .sortedBy { it.assetId }
-            .forEach { reference ->
-                backupFailureRequire(
-                    isValidPersistedThemeAssetId(reference.assetId),
-                    BackupFailureReason.THEME_REFERENCE_MISMATCH,
-                )
-                val source = resolve(reference)
-                    ?: throw BackupFailure(BackupFailureReason.THEME_IMAGE_MISSING)
-                backupFailureRequire(source.isFile, BackupFailureReason.THEME_IMAGE_MISSING)
-                backupFailureRequire(
-                    source.length() in 1..MAX_BACKUP_THEME_IMAGE_BYTES,
-                    BackupFailureReason.THEME_IMAGE_INVALID,
-                )
-                val target = File(directory, "theme/${reference.assetId}.webp")
-                target.parentFile?.mkdirs()
-                source.copyTo(target, overwrite = false)
+        var total = 0L
+        val copiedTargets = mutableListOf<File>()
+        try {
+            library.referencedAssets()
+                .sortedBy { it.assetId }
+                .forEach { reference ->
+                    currentCoroutineContext().ensureActive()
+                    backupFailureRequire(
+                        isValidPersistedThemeAssetId(reference.assetId),
+                        BackupFailureReason.THEME_REFERENCE_MISMATCH,
+                    )
+                    val source = resolve(reference)
+                        ?: throw BackupFailure(BackupFailureReason.THEME_IMAGE_MISSING)
+                    backupFailureRequire(source.isFile, BackupFailureReason.THEME_IMAGE_MISSING)
+                    backupFailureRequire(
+                        source.length() in 1..MAX_BACKUP_THEME_IMAGE_BYTES,
+                        BackupFailureReason.THEME_IMAGE_INVALID,
+                    )
+                    total += source.length()
+                    backupFailureRequire(
+                        total <= MAX_BACKUP_BYTES,
+                        BackupFailureReason.SIZE_LIMIT,
+                    )
+                    val target = File(directory, "theme/${reference.assetId}.webp")
+                    target.parentFile?.mkdirs()
+                    source.copyTo(target, overwrite = false)
+                    copiedTargets += target
+                }
+        } catch (error: Throwable) {
+            copiedTargets.forEach { runCatching { it.delete() } }
+            val themeDir = File(directory, "theme")
+            if (themeDir.isDirectory && themeDir.listFiles().isNullOrEmpty()) {
+                runCatching { themeDir.delete() }
             }
+            throw error
+        }
     }
 
     /**
@@ -117,13 +134,15 @@ internal class BackupThemeLibraryCodec(
         expectedVersion: Int,
         settingsLimit: Long,
         imageValidator: ThemeBackupImageValidator,
+        themeEntries: List<BackupEntry> = emptyList(),
     ): ValidatedBackupSettings {
         val file = File(directory, "settings.json")
         backupFailureRequire(file.isFile, BackupFailureReason.SETTINGS_INVALID)
         backupFailureRequire(file.length() <= settingsLimit, BackupFailureReason.SIZE_LIMIT)
+        val text = file.readText()
         val root = try {
-            rawMapAdapter.fromJson(file.readText())
-        } catch (_: Throwable) {
+            parseJsonObjectPreservingLongs(text)
+        } catch (_: Exception) {
             null
         } ?: throw BackupFailure(BackupFailureReason.SETTINGS_INVALID)
 
@@ -133,10 +152,16 @@ internal class BackupThemeLibraryCodec(
             BackupFailureReason.SETTINGS_VERSION_MISMATCH,
         )
         val settings = try {
-            settingsAdapter.fromJsonValue(root)
-        } catch (_: Throwable) {
+            settingsAdapter.fromJson(text)
+        } catch (_: Exception) {
             null
-        } ?: throw BackupFailure(BackupFailureReason.SETTINGS_INVALID)
+        } ?: throw BackupFailure(
+            if (version == CURRENT_BACKUP_SCHEMA_VERSION_WITH_SETTINGS) {
+                BackupFailureReason.THEME_LIBRARY_INVALID
+            } else {
+                BackupFailureReason.SETTINGS_INVALID
+            },
+        )
 
         backupFailureRequire(root["includeNormal"] is Boolean, BackupFailureReason.SETTINGS_INVALID)
         backupFailureRequire(root["includeSpam"] is Boolean, BackupFailureReason.SETTINGS_INVALID)
@@ -150,7 +175,8 @@ internal class BackupThemeLibraryCodec(
                 validateLibrary(directory, root, settings, imageValidator)
             else -> throw BackupFailure(BackupFailureReason.SETTINGS_VERSION_MISMATCH)
         }
-        return ValidatedBackupSettings(settings, mode)
+        val assets = verifyThemeEntries(directory, themeEntries)
+        return ValidatedBackupSettings(settings, mode, assets)
     }
 
     private fun validateLegacy(
@@ -165,43 +191,64 @@ internal class BackupThemeLibraryCodec(
         )
         val themeMap = root["theme"] as? Map<*, *>
             ?: throw BackupFailure(BackupFailureReason.SETTINGS_INVALID)
-        val schemaVersion = themeMap["schemaVersion"] as? Number
+        val schemaVersion = themeMap["schemaVersion"].backupIntOrNull()
+            ?: throw BackupFailure(BackupFailureReason.SETTINGS_INVALID)
         backupFailureRequire(
-            schemaVersion?.toInt() == CURRENT_THEME_SCHEMA_VERSION,
+            schemaVersion == CURRENT_THEME_SCHEMA_VERSION,
             BackupFailureReason.THEME_LIBRARY_UNSUPPORTED,
         )
-        backupFailureRequire(
-            themeMap["conversationDetail"] is Map<*, *>,
-            BackupFailureReason.SETTINGS_INVALID,
-        )
-        val config = try {
-            legacyAdapter.fromJsonValue(themeMap)
-        } catch (_: Throwable) {
-            null
-        } ?: throw BackupFailure(BackupFailureReason.SETTINGS_INVALID)
+        val module = themeMap["conversationDetail"] as? Map<*, *>
+            ?: throw BackupFailure(BackupFailureReason.SETTINGS_INVALID)
+        validateLegacyModuleShape(module)
+        val config = settings.theme
+            ?: throw BackupFailure(BackupFailureReason.SETTINGS_INVALID)
         val normalized = runCatching { config.normalized() }.getOrNull()
             ?: throw BackupFailure(BackupFailureReason.SETTINGS_INVALID)
         backupFailureRequire(
-            settings.theme == config,
+            normalized == config,
             BackupFailureReason.SETTINGS_INVALID,
         )
-        val collected = linkedSetOf<String>()
-        collectReferences(themeMap, collected, strictColors = false)
         val migrated = try {
             normalized.toInitialLibrary(id = "backup_probe", installedAt = 0L)
-        } catch (_: Throwable) {
+        } catch (_: Exception) {
             throw BackupFailure(BackupFailureReason.SETTINGS_INVALID)
         }
         val expected = migrated.referencedAssets().map { it.assetId }.toSet()
-        backupFailureRequire(
-            collected == expected,
-            BackupFailureReason.THEME_REFERENCE_MISMATCH,
-        )
         verifyAssets(directory, expected, imageValidator)
         return if (runCatching { config.hasVisualCustomization() }.getOrDefault(false)) {
             BackupThemeRestoreMode.LEGACY_MIGRATE_THEME
         } else {
             BackupThemeRestoreMode.LEGACY_READING_ONLY
+        }
+    }
+
+    private fun validateLegacyModuleShape(module: Map<*, *>) {
+        module["light"]?.let {
+            backupFailureRequire(it is Map<*, *>, BackupFailureReason.SETTINGS_INVALID)
+        }
+        module["dark"]?.let {
+            backupFailureRequire(it is Map<*, *>, BackupFailureReason.SETTINGS_INVALID)
+        }
+        module["useSameBackgroundImage"]?.let {
+            backupFailureRequire(it is Boolean, BackupFailureReason.SETTINGS_INVALID)
+        }
+        module["sharedBackgroundImageMode"]?.let {
+            backupFailureRequire(it is String, BackupFailureReason.SETTINGS_INVALID)
+        }
+        module["generateColorsFromBackgroundImage"]?.let {
+            backupFailureRequire(it is Boolean, BackupFailureReason.SETTINGS_INVALID)
+        }
+        module["showSimInfo"]?.let {
+            backupFailureRequire(it is Boolean, BackupFailureReason.SETTINGS_INVALID)
+        }
+        module["inputPlaceholder"]?.let {
+            backupFailureRequire(it is String, BackupFailureReason.SETTINGS_INVALID)
+        }
+        module["textScale"]?.let {
+            backupFailureRequire(
+                it.backupFiniteDoubleOrNull() != null,
+                BackupFailureReason.SETTINGS_INVALID,
+            )
         }
     }
 
@@ -222,9 +269,9 @@ internal class BackupThemeLibraryCodec(
             themeMaps.any { (it as? Map<*, *>)?.get("id") == activeId },
             BackupFailureReason.THEME_LIBRARY_INVALID,
         )
-        val collected = linkedSetOf<String>()
-        collectReferences(libraryMap, collected, strictColors = true)
-        val decoded = when (val result = decodeThemeLibraryValue(libraryMap, moshi)) {
+        val decoded = when (
+            val result = decodeThemeLibraryValue(libraryMap, moshi, strictStructure = true)
+        ) {
             is ThemeLibraryDecodeResult.Success -> result
             is ThemeLibraryDecodeResult.Failure -> throw BackupFailure(
                 if (result.failure == ThemeLibraryLoadFailure.UNSUPPORTED_VERSION) {
@@ -239,25 +286,14 @@ internal class BackupThemeLibraryCodec(
             BackupFailureReason.THEME_LIBRARY_INVALID,
         )
         val expected = decoded.library.referencedAssets().map { it.assetId }.toSet()
-        backupFailureRequire(
-            collected == expected,
-            BackupFailureReason.THEME_REFERENCE_MISMATCH,
-        )
         verifyAssets(directory, expected, imageValidator)
         return BackupThemeRestoreMode.REPLACE_LIBRARY
     }
 
     private fun readVersion(root: Map<String, Any?>): Int {
         val raw = root["version"] ?: return CURRENT_BACKUP_SCHEMA_VERSION_WITHOUT_SETTINGS
-        val number = raw as? Number
+        val version = raw.backupIntOrNull()
             ?: throw BackupFailure(BackupFailureReason.SETTINGS_INVALID)
-        val value = number.toDouble()
-        backupFailureRequire(
-            value.isFinite() && value % 1.0 == 0.0 &&
-                value >= Int.MIN_VALUE.toDouble() && value <= Int.MAX_VALUE.toDouble(),
-            BackupFailureReason.SETTINGS_INVALID,
-        )
-        val version = value.toInt()
         if (version != CURRENT_BACKUP_SCHEMA_VERSION_WITHOUT_SETTINGS &&
             version != CURRENT_BACKUP_SCHEMA_VERSION_WITH_SETTINGS
         ) {
@@ -296,41 +332,36 @@ internal class BackupThemeLibraryCodec(
         }
     }
 
-    /**
-     * 收集原始 JSON 中的图片与颜色引用，确保适配器没有把非法值静默清空。
-     */
-    private fun collectReferences(
-        node: Any?,
-        assetIds: MutableSet<String>,
-        strictColors: Boolean,
-    ) {
-        when (node) {
-            is Map<*, *> -> {
-                if (node.containsKey("assetId")) {
-                    val assetId = node["assetId"]
-                    backupFailureRequire(
-                        assetId is String && isValidPersistedThemeAssetId(assetId),
-                        BackupFailureReason.THEME_REFERENCE_MISMATCH,
-                    )
-                    assetIds += assetId as String
-                }
-                if (node["kind"] == ThemeBackgroundKind.IMAGE.name) {
-                    backupFailureRequire(
-                        node["image"] is Map<*, *>,
-                        BackupFailureReason.THEME_REFERENCE_MISMATCH,
-                    )
-                }
-                if (strictColors && node.containsKey("type")) {
-                    val reference = runCatching { colorAdapter.fromJsonValue(node) }.getOrNull()
-                    backupFailureRequire(
-                        reference != null && reference.normalizedOrNull() != null,
-                        BackupFailureReason.THEME_LIBRARY_INVALID,
-                    )
-                }
-                node.values.forEach { collectReferences(it, assetIds, strictColors) }
-            }
-            is List<*> -> node.forEach { collectReferences(it, assetIds, strictColors) }
+    /** 记录并复核清单中的主题图摘要；恢复复制时再次按同一摘要校验字节。 */
+    private fun verifyThemeEntries(
+        directory: File,
+        entries: List<BackupEntry>,
+    ): Map<String, BackupEntry> {
+        if (entries.isEmpty()) return emptyMap()
+        val result = LinkedHashMap<String, BackupEntry>()
+        entries.forEach { entry ->
+            backupFailureRequire(
+                entry.name.startsWith("theme/") && entry.name.endsWith(".webp"),
+                BackupFailureReason.ENTRIES_MISMATCH,
+            )
+            val assetId = entry.name.removePrefix("theme/").removeSuffix(".webp")
+            backupFailureRequire(
+                isValidPersistedThemeAssetId(assetId),
+                BackupFailureReason.THEME_REFERENCE_MISMATCH,
+            )
+            val file = File(directory, entry.name)
+            backupFailureRequire(
+                file.isFile && file.length() == entry.size &&
+                    sha256(file.readBytes()) == entry.sha256,
+                BackupFailureReason.INTEGRITY_FAILED,
+            )
+            result[assetId] = entry
         }
+        backupFailureRequire(
+            result.keys.size == entries.size,
+            BackupFailureReason.ENTRIES_MISMATCH,
+        )
+        return result
     }
 
     /**
@@ -386,29 +417,47 @@ internal class BackupThemeLibraryCodec(
             settings.themeLibrary
                 ?: return Result.failure(BackupFailure(BackupFailureReason.SETTINGS_INVALID))
         }
+        val backupThemeIds = backupLibrary.installedThemes.map { it.id }.toSet()
         val references = backupLibrary.referencedAssets().sortedBy { it.assetId }
         val remapped = linkedMapOf<ThemeImageReference, ThemeImageReference>()
         val generatedIds = linkedSetOf<String>()
         return repository.updateWithAssets(
             prepare = { staging ->
                 references.forEach { reference ->
+                    currentCoroutineContext().ensureActive()
                     val source = File(directory, "theme/${reference.assetId}.webp")
                     backupFailureRequire(source.isFile, BackupFailureReason.THEME_IMAGE_MISSING)
+                    backupFailureRequire(
+                        source.length() in 1..MAX_BACKUP_THEME_IMAGE_BYTES,
+                        BackupFailureReason.THEME_IMAGE_INVALID,
+                    )
                     backupFailureRequire(
                         runCatching { imageValidator.isValid(source) }.getOrDefault(false),
                         BackupFailureReason.THEME_IMAGE_INVALID,
                     )
-                    remapped[reference] = staging.publish(source).getOrThrow()
+                    val bytes = source.readBytes()
+                    backupFailureRequire(
+                        bytes.size.toLong() in 1..MAX_BACKUP_THEME_IMAGE_BYTES,
+                        BackupFailureReason.THEME_IMAGE_INVALID,
+                    )
+                    validated.themeAssets[reference.assetId]?.let { expected ->
+                        backupFailureRequire(
+                            bytes.size.toLong() == expected.size && sha256(bytes) == expected.sha256,
+                            BackupFailureReason.INTEGRITY_FAILED,
+                        )
+                    }
+                    remapped[reference] = staging.publish(bytes).getOrThrow()
                 }
             },
             transform = { latest ->
                 try {
+                    val existingIds = latest.installedThemes.map { it.id }.toSet() + backupThemeIds
                     if (legacy) {
                         mergeLegacyRestore(
                             latest = latest,
                             migrated = requireNotNull(migrated),
                             newThemeId = {
-                                nextUniqueThemeId(latest.installedThemes.map { it.id }.toSet() + generatedIds)
+                                nextUniqueThemeId(existingIds + generatedIds)
                                     .also { generatedIds += it }
                             },
                             remap = { reference ->
@@ -421,7 +470,7 @@ internal class BackupThemeLibraryCodec(
                             backup = backupLibrary,
                             latest = latest,
                             newThemeId = {
-                                nextUniqueThemeId(latest.installedThemes.map { it.id }.toSet() + generatedIds)
+                                nextUniqueThemeId(existingIds + generatedIds)
                                     .also { generatedIds += it }
                             },
                             remap = { reference ->
@@ -430,9 +479,11 @@ internal class BackupThemeLibraryCodec(
                             },
                         )
                     }
+                } catch (error: CancellationException) {
+                    throw error
                 } catch (error: BackupFailure) {
                     throw error
-                } catch (_: Throwable) {
+                } catch (_: Exception) {
                     throw BackupFailure(BackupFailureReason.THEME_LIBRARY_INVALID)
                 }.normalized()
             },
@@ -464,7 +515,11 @@ internal fun remapRestoredLibrary(
     newThemeId: () -> String,
     remap: (ThemeImageReference) -> ThemeImageReference,
 ): ThemeLibrary {
-    val used = latest.installedThemes.map { it.id }.toMutableSet()
+    val used = buildSet {
+        addAll(latest.installedThemes.map { it.id })
+        addAll(backup.installedThemes.map { it.id })
+        add(BUILTIN_THEME_ID)
+    }.toMutableSet()
     val ids = mutableMapOf<String, String>()
     val themes = backup.installedThemes.map { theme ->
         if (theme.id == BUILTIN_THEME_ID) {
@@ -595,3 +650,24 @@ private fun ThemeBackground.remapAssets(
 private fun ThemeBackground?.remapAssetsOrNull(
     remap: (ThemeImageReference) -> ThemeImageReference,
 ): ThemeBackground? = this?.remapAssets(remap)
+
+private fun Any?.backupIntOrNull(): Int? {
+    val value = when (this) {
+        is Long -> this
+        is Int -> toLong()
+        else -> return null
+    }
+    if (value < Int.MIN_VALUE || value > Int.MAX_VALUE) {
+        return null
+    }
+    return value.toInt()
+}
+
+private fun Any?.backupFiniteDoubleOrNull(): Double? {
+    val number = this as? Number ?: return null
+    return number.toDouble().takeIf { it.isFinite() }
+}
+
+private fun sha256(bytes: ByteArray): String =
+    MessageDigest.getInstance("SHA-256").digest(bytes)
+        .joinToString("") { "%02x".format(it) }

@@ -65,17 +65,20 @@ fun NotificationQuickActionConfig.renderLabel(code: String): String {
     }
 }
 
-fun NotificationQuickActionConfig.validationError(): String? {
+fun NotificationQuickActionConfig.validationErrorRes(): Int? {
     val trimmedLabel = labelTemplate.trim()
     if (trimmedLabel.isBlank()) {
-        return AppStrings.get(R.string.domain_notification_action_error_empty)
+        return R.string.domain_notification_action_error_empty
     }
     return when (type) {
-        NotificationQuickActionType.COPY_CODE -> validateCopyCodeLabel(trimmedLabel)
+        NotificationQuickActionType.COPY_CODE -> validateCopyCodeLabelRes(trimmedLabel)
         NotificationQuickActionType.MARK_READ,
-        NotificationQuickActionType.REPLY -> validateNormalLabel(trimmedLabel)
+        NotificationQuickActionType.REPLY -> validateNormalLabelRes(trimmedLabel)
     }
 }
+
+fun NotificationQuickActionConfig.validationError(): String? =
+    validationErrorRes()?.let(AppStrings::get)
 
 fun NotificationQuickActionType.defaultLabelTemplate(): String {
     return when (this) {
@@ -122,25 +125,25 @@ fun NotificationQuickActionType.defaultOrder(): Int {
     }
 }
 
-private fun validateNormalLabel(label: String): String? {
+private fun validateNormalLabelRes(label: String): Int? {
     if (label.contains(NOTIFICATION_CODE_PLACEHOLDER)) {
-        return AppStrings.get(R.string.domain_notification_action_error_no_placeholder)
+        return R.string.domain_notification_action_error_no_placeholder
     }
     return if (label.displayWidthUnits() > NOTIFICATION_ACTION_LABEL_MAX_UNITS) {
-        AppStrings.get(R.string.domain_notification_action_error_too_long)
+        R.string.domain_notification_action_error_too_long
     } else {
         null
     }
 }
 
-private fun validateCopyCodeLabel(label: String): String? {
+private fun validateCopyCodeLabelRes(label: String): Int? {
     val placeholderCount = label.countPlaceholderOccurrences()
     if (placeholderCount > 1) {
-        return AppStrings.get(R.string.domain_notification_action_error_duplicate_placeholder)
+        return R.string.domain_notification_action_error_duplicate_placeholder
     }
     val fixedLabel = label.replace(NOTIFICATION_CODE_PLACEHOLDER, "")
     return if (fixedLabel.displayWidthUnits() > NOTIFICATION_ACTION_LABEL_MAX_UNITS) {
-        AppStrings.get(R.string.domain_notification_action_error_fixed_too_long)
+        R.string.domain_notification_action_error_fixed_too_long
     } else {
         null
     }

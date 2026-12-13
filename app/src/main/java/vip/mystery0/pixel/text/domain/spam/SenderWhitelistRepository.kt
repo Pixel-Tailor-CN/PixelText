@@ -28,23 +28,29 @@ class SenderWhitelistMatcher(type: WhitelistRuleType, private val value: String)
     companion object {
         const val MAX_RULE_LENGTH = 256
         const val MAX_RULES = 500
-        fun validate(type: WhitelistRuleType, value: String): String? {
-            if (value.isBlank()) return AppStrings.get(R.string.domain_whitelist_error_empty)
-            if (value.length > MAX_RULE_LENGTH) {
-                return AppStrings.get(R.string.domain_whitelist_error_too_long, MAX_RULE_LENGTH)
-            }
+        /** 纯规则校验，返回错误文案资源 ID，避免无 Context 环境触发 AppStrings。 */
+        fun validationErrorRes(type: WhitelistRuleType, value: String): Int? {
+            if (value.isBlank()) return R.string.domain_whitelist_error_empty
+            if (value.length > MAX_RULE_LENGTH) return R.string.domain_whitelist_error_too_long
             if (type == WhitelistRuleType.EXACT && !Regex("\\+?[0-9]{1,32}").matches(value)) {
-                return AppStrings.get(R.string.domain_whitelist_error_exact_format)
+                return R.string.domain_whitelist_error_exact_format
             }
             return try {
                 val matcher = SenderWhitelistMatcher(type, value)
                 if (type == WhitelistRuleType.REGEX && matcher.pattern!!.matcher("").matches()) {
-                    AppStrings.get(R.string.domain_whitelist_error_regex_empty_match)
+                    R.string.domain_whitelist_error_regex_empty_match
                 } else null
             } catch (_: com.google.re2j.PatternSyntaxException) {
-                AppStrings.get(R.string.domain_whitelist_error_regex_invalid)
+                R.string.domain_whitelist_error_regex_invalid
             }
         }
+
+        fun validate(type: WhitelistRuleType, value: String): String? =
+            when (val errorRes = validationErrorRes(type, value)) {
+                null -> null
+                R.string.domain_whitelist_error_too_long -> AppStrings.get(errorRes, MAX_RULE_LENGTH)
+                else -> AppStrings.get(errorRes)
+            }
     }
 }
 
