@@ -32,8 +32,11 @@ import vip.mystery0.pixel.text.domain.settings.MessageTimeDisplayFormat
 import vip.mystery0.pixel.text.domain.theme.ThemeMode
 import vip.mystery0.pixel.text.ui.message.MessageItem
 import vip.mystery0.pixel.text.ui.screen.mock.MockMessageSpec
+import vip.mystery0.pixel.text.ui.theme.LoadedThemeBackground
+import vip.mystery0.pixel.text.ui.theme.ProvideThemeModeConfiguration
 import vip.mystery0.pixel.text.ui.theme.ResolvedConversationDetailStyle
 import vip.mystery0.pixel.text.ui.theme.rememberConversationBackgroundColorScheme
+import vip.mystery0.pixel.text.ui.theme.rememberResolvedThemeBackground
 import vip.mystery0.pixel.text.ui.theme.ThemeBackgroundImage
 import vip.mystery0.pixel.text.util.AppStrings
 import java.io.File
@@ -63,6 +66,7 @@ val ConversationDetailPreviewMessageSpecs: List<MockMessageSpec>
 @Composable
 fun ConversationDetailPreviewTheme(
     mode: ThemeMode,
+    background: LoadedThemeBackground? = null,
     backgroundFile: File? = null,
     generateColorsFromBackgroundImage: Boolean = false,
     fallbackColorScheme: ColorScheme? = null,
@@ -74,20 +78,25 @@ fun ConversationDetailPreviewTheme(
         ThemeMode.LIGHT -> dynamicLightColorScheme(context)
         ThemeMode.DARK -> dynamicDarkColorScheme(context)
     }
+    val resolvedBackground = background ?: rememberResolvedThemeBackground(
+        file = if (generateColorsFromBackgroundImage) backgroundFile else null,
+    )
     val result = rememberConversationBackgroundColorScheme(
-        file = backgroundFile,
+        background = resolvedBackground,
         mode = mode,
         enabled = generateColorsFromBackgroundImage,
         fallback = fallback,
     )
-    MaterialExpressiveTheme(
-        colorScheme = if (applyGeneratedColorScheme) result.colorScheme else fallback,
-    ) {
-        content(
-            result.colorScheme,
-            result.usesBackgroundImageColors,
-            result.isLoading,
-        )
+    ProvideThemeModeConfiguration(mode = mode) {
+        MaterialExpressiveTheme(
+            colorScheme = if (applyGeneratedColorScheme) result.colorScheme else fallback,
+        ) {
+            content(
+                result.colorScheme,
+                result.usesBackgroundImageColors,
+                result.isLoading,
+            )
+        }
     }
 }
 
@@ -96,8 +105,9 @@ fun ConversationDetailPreview(
     messages: List<MessageModel>,
     style: ResolvedConversationDetailStyle,
     timeDisplayFormat: MessageTimeDisplayFormat,
-    backgroundFile: File?,
     modifier: Modifier = Modifier,
+    backgroundFile: File? = null,
+    background: LoadedThemeBackground? = null,
 ) {
     Surface(
         modifier = modifier
@@ -113,10 +123,17 @@ fun ConversationDetailPreview(
                     .weight(1f)
                     .fillMaxWidth(),
             ) {
-                ThemeBackgroundImage(
-                    file = backgroundFile,
-                    modifier = Modifier.matchParentSize(),
-                )
+                if (background != null) {
+                    ThemeBackgroundImage(
+                        background = background,
+                        modifier = Modifier.matchParentSize(),
+                    )
+                } else {
+                    ThemeBackgroundImage(
+                        file = backgroundFile,
+                        modifier = Modifier.matchParentSize(),
+                    )
+                }
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxSize()

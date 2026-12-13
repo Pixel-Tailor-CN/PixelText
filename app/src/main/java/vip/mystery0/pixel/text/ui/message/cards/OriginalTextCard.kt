@@ -45,7 +45,7 @@ fun OriginalTextCard(
     isReceived: Boolean = true,
     subject: String? = null,
     textScale: Float = DefaultOriginalTextScale,
-    backgroundColor: Color = MaterialTheme.colorScheme.surfaceVariant,
+    backgroundColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
     textColor: Color = MaterialTheme.colorScheme.onSurface,
 ) {
     val colorScheme = MaterialTheme.colorScheme

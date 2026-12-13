@@ -42,7 +42,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import vip.mystery0.pixel.text.ui.ExternalConversationNavigation
-import vip.mystery0.pixel.text.ui.theme.PixelTextTheme
+import vip.mystery0.pixel.text.ui.theme.PixelTextAppTheme
 
 class ComposeSmsActivity : ComponentActivity() {
     override fun attachBaseContext(newBase: Context) {
@@ -57,7 +57,7 @@ class ComposeSmsActivity : ComponentActivity() {
         val body = externalInput.body
 
         setContent {
-            PixelTextTheme {
+            PixelTextAppTheme {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background

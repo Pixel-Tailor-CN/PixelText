@@ -14,7 +14,8 @@ import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.isSystemInDarkTheme
+import vip.mystery0.pixel.text.domain.theme.ThemeMode
+import vip.mystery0.pixel.text.ui.theme.LocalThemeMode
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -74,7 +75,7 @@ fun MmsHtmlViewer(
     var pendingLink by remember(document) { mutableStateOf<String?>(null) }
     var unavailable by remember(document) { mutableStateOf(false) }
     var plainOnly by remember(part.key) { mutableStateOf(false) }
-    val dark = isSystemInDarkTheme()
+    val dark = LocalThemeMode.current == ThemeMode.DARK
     val fontScale = LocalDensity.current.fontScale
     Scaffold(topBar = {
         TopAppBar(

@@ -3,7 +3,6 @@ package vip.mystery0.pixel.text.viewmodel
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -36,6 +35,12 @@ import vip.mystery0.pixel.text.domain.theme.normalized
 import vip.mystery0.pixel.text.util.AppStrings
 import vip.mystery0.pixel.text.domain.theme.withAppearance
 import vip.mystery0.pixel.text.ui.theme.HighTextContrastMonitor
+
+data class PreviewBackgroundTarget(
+    val mode: ThemeMode,
+    val reference: ThemeImageReference,
+    val draft: ThemeImageDraft? = null,
+)
 
 data class ConversationDetailCustomizationUiState(
     val persistedTheme: ThemeConfiguration = ThemeConfiguration(),
@@ -442,29 +447,31 @@ class ConversationDetailCustomizationViewModel(
         selectionJobs[mode] = job
     }
 
-    fun resolvePreviewBackground(mode: ThemeMode): File? {
+    /**
+     * 仅读取主线程内存中的草稿或引用标识，不执行任何磁盘定位或 stat；
+     * 具体文件解析与解码可用性交由统一后台加载器在 IO 线程完成。
+     */
+    fun previewBackgroundTarget(mode: ThemeMode): PreviewBackgroundTarget? {
         val module = _uiState.value.draftTheme.conversationDetail
         val backgroundMode = module.backgroundMode(mode)
-        imageDrafts[backgroundMode]?.let { draft ->
-            themeAssetRepository.resolve(draft)?.let { return it }
-        }
-        val reference = module.appearance(backgroundMode).backgroundImage ?: return null
-        parseDraftId(reference)?.let { draftId ->
-            return themeAssetRepository.resolve(
-                ThemeImageDraft(draftId = draftId, mode = backgroundMode),
+        val reference = module.appearance(backgroundMode).backgroundImage
+        val activeDraft = imageDrafts[backgroundMode]
+        if (activeDraft != null) {
+            return PreviewBackgroundTarget(
+                mode = backgroundMode,
+                reference = reference ?: draftImageReference(activeDraft),
+                draft = activeDraft,
             )
         }
-        return themeAssetRepository.resolve(reference)
-    }
-
-    /**
-     * True when the draft references a background for [mode] but the image file cannot be resolved.
-     * Used to prompt re-selection without snackbar spam.
-     */
-    fun isBackgroundMissing(mode: ThemeMode): Boolean {
-        val module = _uiState.value.draftTheme.conversationDetail
-        return module.appearance(module.backgroundMode(mode)).backgroundImage != null &&
-            resolvePreviewBackground(mode) == null
+        val nonNullRef = reference ?: return null
+        val parsedDraft = parseDraftId(nonNullRef)?.let { draftId ->
+            ThemeImageDraft(draftId = draftId, mode = backgroundMode)
+        }
+        return PreviewBackgroundTarget(
+            mode = backgroundMode,
+            reference = nonNullRef,
+            draft = parsedDraft,
+        )
     }
 
     fun save(exitAfterSave: Boolean = false) {

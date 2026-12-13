@@ -1,36 +1,37 @@
-@file:Suppress("RestrictedApi")
-
 package vip.mystery0.pixel.text.ui.theme
 
-import androidx.core.graphics.scale
-
+import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Log
-import android.util.LruCache
 import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.ui.graphics.Color
-import com.google.android.material.color.utilities.DynamicColor
-import com.google.android.material.color.utilities.Hct
-import com.google.android.material.color.utilities.MaterialDynamicColors
+import androidx.core.graphics.scale
 import com.google.android.material.color.utilities.QuantizerCelebi
-import com.google.android.material.color.utilities.SchemeTonalSpot
 import com.google.android.material.color.utilities.Score
-import java.io.File
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import vip.mystery0.pixel.text.domain.theme.ThemeMode
+import java.io.File
 
 private const val TAG = "ConversationBgColors"
 private const val MAX_QUANTIZED_IMAGE_DIMENSION = 128
 private const val MAX_QUANTIZED_COLORS = 128
-private val seedColorCache = LruCache<String, Int>(8)
-private val materialColors = MaterialDynamicColors()
+private const val MAX_SEED_CACHE_ENTRIES = 16
+
+private val seedCacheLock = Any()
+private val seedColorCache = LinkedHashMap<String, Int>(16, 0.75f, true)
+
+@Immutable
+data class BackgroundSeedColorResult(
+    val seedColor: Int?,
+    val isLoading: Boolean,
+)
 
 @Immutable
 data class ConversationBackgroundColorSchemeResult(
@@ -46,6 +47,117 @@ private sealed interface SeedColorState {
     data class Ready(val color: Int) : SeedColorState
 }
 
+private data class KeyedSeedColorState(
+    val cacheKey: String?,
+    val state: SeedColorState,
+)
+
+/**
+ * 复用统一背景图加载结果提取主色种子，零主线程磁盘 stat，并在图失效时即时停用局部取色。
+ */
+@Composable
+fun rememberConversationBackgroundSeedColor(
+    background: LoadedThemeBackground,
+    enabled: Boolean,
+): BackgroundSeedColorResult {
+    val activeStamp = remember(background, enabled) {
+        if (enabled && background.isAvailable) background.contentStamp else null
+    }
+    val waitingForBackground = enabled && background.isLoading
+    val cachedSeed = remember(activeStamp) {
+        activeStamp?.let(::peekCachedSeedColor)
+    }
+    val initialForKey = when {
+        !enabled -> SeedColorState.Disabled
+        waitingForBackground -> SeedColorState.Loading
+        activeStamp == null -> SeedColorState.Unavailable
+        cachedSeed != null -> SeedColorState.Ready(cachedSeed)
+        else -> SeedColorState.Loading
+    }
+    val keyedState by produceState(
+        initialValue = KeyedSeedColorState(activeStamp, initialForKey),
+        enabled,
+        activeStamp,
+        waitingForBackground,
+    ) {
+        if (!enabled) {
+            value = KeyedSeedColorState(activeStamp, SeedColorState.Disabled)
+            return@produceState
+        }
+        if (waitingForBackground) {
+            value = KeyedSeedColorState(activeStamp, SeedColorState.Loading)
+            return@produceState
+        }
+        val stamp = activeStamp
+        val file = background.file
+        if (stamp == null || file == null) {
+            value = KeyedSeedColorState(activeStamp, SeedColorState.Unavailable)
+            return@produceState
+        }
+        val hit = peekCachedSeedColor(stamp)
+        if (hit != null) {
+            value = KeyedSeedColorState(stamp, SeedColorState.Ready(hit))
+            return@produceState
+        }
+        value = KeyedSeedColorState(stamp, SeedColorState.Loading)
+        val extracted = withContext(Dispatchers.IO) {
+            coroutineContext.ensureActive()
+            extractSeedColor(file).also {
+                coroutineContext.ensureActive()
+            }
+        }
+        value = if (extracted != null) {
+            putCachedSeedColor(stamp, extracted)
+            KeyedSeedColorState(stamp, SeedColorState.Ready(extracted))
+        } else {
+            KeyedSeedColorState(stamp, SeedColorState.Unavailable)
+        }
+    }
+    val effectiveState = if (keyedState.cacheKey == activeStamp) {
+        keyedState.state
+    } else {
+        initialForKey
+    }
+    return BackgroundSeedColorResult(
+        seedColor = (effectiveState as? SeedColorState.Ready)?.color,
+        isLoading = effectiveState == SeedColorState.Loading,
+    )
+}
+
+@Composable
+fun rememberConversationBackgroundSeedColor(
+    file: File?,
+    enabled: Boolean,
+): BackgroundSeedColorResult {
+    val background = rememberResolvedThemeBackground(file = if (enabled) file else null)
+    return rememberConversationBackgroundSeedColor(
+        background = background,
+        enabled = enabled,
+    )
+}
+
+@Composable
+fun rememberConversationBackgroundColorScheme(
+    background: LoadedThemeBackground,
+    mode: ThemeMode,
+    enabled: Boolean,
+    fallback: ColorScheme,
+): ConversationBackgroundColorSchemeResult {
+    val seedResult = rememberConversationBackgroundSeedColor(
+        background = background,
+        enabled = enabled,
+    )
+    val seedColor = seedResult.seedColor
+    val generated = remember(seedColor, mode, fallback) {
+        seedColor?.let { seed -> generateMaterialColorScheme(seed, mode, fallback) }
+    }
+    return ConversationBackgroundColorSchemeResult(
+        colorScheme = generated ?: fallback,
+        usesBackgroundImageColors = enabled && generated != null,
+        isLoading = seedResult.isLoading,
+    )
+}
+
 @Composable
 fun rememberConversationBackgroundColorScheme(
     file: File?,
@@ -53,46 +165,29 @@ fun rememberConversationBackgroundColorScheme(
     enabled: Boolean,
     fallback: ColorScheme,
 ): ConversationBackgroundColorSchemeResult {
-    val cacheKey = file?.takeIf(File::isFile)?.let(::backgroundCacheKey)
-    val cachedSeed = cacheKey?.let(seedColorCache::get)
-    val seedState by produceState(
-        initialValue = when {
-            !enabled || cacheKey == null -> SeedColorState.Disabled
-            cachedSeed != null -> SeedColorState.Ready(cachedSeed)
-            else -> SeedColorState.Loading
-        },
-        enabled,
-        cacheKey,
-    ) {
-        when {
-            !enabled || cacheKey == null -> value = SeedColorState.Disabled
-            cachedSeed != null -> value = SeedColorState.Ready(cachedSeed)
-            else -> {
-                value = SeedColorState.Loading
-                value = withContext(Dispatchers.Default) {
-                    extractSeedColor(file)
-                }?.let { seed ->
-                    seedColorCache.put(cacheKey, seed)
-                    SeedColorState.Ready(seed)
-                } ?: SeedColorState.Unavailable
-            }
-        }
-    }
-    val seedColor = (seedState as? SeedColorState.Ready)?.color
-    val generated = remember(seedColor, mode, fallback) {
-        seedColor?.let { seed -> generateMaterialColorScheme(seed, mode, fallback) }
-    }
-    return ConversationBackgroundColorSchemeResult(
-        colorScheme = generated ?: fallback,
-        usesBackgroundImageColors = enabled && generated != null,
-        isLoading = seedState == SeedColorState.Loading,
+    val background = rememberResolvedThemeBackground(file = if (enabled) file else null)
+    return rememberConversationBackgroundColorScheme(
+        background = background,
+        mode = mode,
+        enabled = enabled,
+        fallback = fallback,
     )
 }
 
-private fun backgroundCacheKey(file: File): String {
-    return "${file.absolutePath}:${file.length()}:${file.lastModified()}"
+private fun peekCachedSeedColor(stamp: String): Int? = synchronized(seedCacheLock) {
+    seedColorCache[stamp]
 }
 
+private fun putCachedSeedColor(stamp: String, color: Int) = synchronized(seedCacheLock) {
+    seedColorCache[stamp] = color
+    val iterator = seedColorCache.entries.iterator()
+    while (seedColorCache.size > MAX_SEED_CACHE_ENTRIES && iterator.hasNext()) {
+        iterator.next()
+        iterator.remove()
+    }
+}
+
+@SuppressLint("RestrictedApi")
 private fun extractSeedColor(file: File): Int? {
     return try {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -100,13 +195,13 @@ private fun extractSeedColor(file: File): Int? {
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
             return null
         }
-        var sampleSize = 1
-        while (
-            bounds.outWidth / sampleSize > MAX_QUANTIZED_IMAGE_DIMENSION * 2 ||
-            bounds.outHeight / sampleSize > MAX_QUANTIZED_IMAGE_DIMENSION * 2
-        ) {
-            sampleSize *= 2
-        }
+        val sampleSize = calculateBoundedInSampleSize(
+            srcWidth = bounds.outWidth,
+            srcHeight = bounds.outHeight,
+            reqWidth = MAX_QUANTIZED_IMAGE_DIMENSION * 2,
+            reqHeight = MAX_QUANTIZED_IMAGE_DIMENSION * 2,
+            maxEdgePx = MAX_QUANTIZED_IMAGE_DIMENSION * 4,
+        )
         val decoded = BitmapFactory.decodeFile(
             file.absolutePath,
             BitmapFactory.Options().apply {
@@ -129,7 +224,7 @@ private fun extractSeedColor(file: File): Int? {
             QuantizerCelebi.quantize(opaquePixels, MAX_QUANTIZED_COLORS),
         ).firstOrNull()
     } catch (error: Exception) {
-        Log.w(TAG, "background color extraction failed path=${file.absolutePath}", error)
+        Log.w(TAG, "background color extraction failed type=${error::class.java.simpleName}")
         null
     }
 }
@@ -144,64 +239,5 @@ private fun scaleForQuantization(bitmap: Bitmap): Bitmap {
         (bitmap.width * scale).toInt().coerceAtLeast(1),
         (bitmap.height * scale).toInt().coerceAtLeast(1),
         true,
-    )
-}
-
-private fun generateMaterialColorScheme(
-    seedColor: Int,
-    mode: ThemeMode,
-    fallback: ColorScheme,
-): ColorScheme {
-    val scheme = SchemeTonalSpot(Hct.fromInt(seedColor), mode == ThemeMode.DARK, 0.0)
-    fun color(role: DynamicColor): Color = Color(role.getArgb(scheme))
-    return fallback.copy(
-        primary = color(materialColors.primary()),
-        onPrimary = color(materialColors.onPrimary()),
-        primaryContainer = color(materialColors.primaryContainer()),
-        onPrimaryContainer = color(materialColors.onPrimaryContainer()),
-        inversePrimary = color(materialColors.inversePrimary()),
-        secondary = color(materialColors.secondary()),
-        onSecondary = color(materialColors.onSecondary()),
-        secondaryContainer = color(materialColors.secondaryContainer()),
-        onSecondaryContainer = color(materialColors.onSecondaryContainer()),
-        tertiary = color(materialColors.tertiary()),
-        onTertiary = color(materialColors.onTertiary()),
-        tertiaryContainer = color(materialColors.tertiaryContainer()),
-        onTertiaryContainer = color(materialColors.onTertiaryContainer()),
-        background = color(materialColors.background()),
-        onBackground = color(materialColors.onBackground()),
-        surface = color(materialColors.surface()),
-        onSurface = color(materialColors.onSurface()),
-        surfaceVariant = color(materialColors.surfaceVariant()),
-        onSurfaceVariant = color(materialColors.onSurfaceVariant()),
-        surfaceTint = color(materialColors.surfaceTint()),
-        inverseSurface = color(materialColors.inverseSurface()),
-        inverseOnSurface = color(materialColors.inverseOnSurface()),
-        error = color(materialColors.error()),
-        onError = color(materialColors.onError()),
-        errorContainer = color(materialColors.errorContainer()),
-        onErrorContainer = color(materialColors.onErrorContainer()),
-        outline = color(materialColors.outline()),
-        outlineVariant = color(materialColors.outlineVariant()),
-        scrim = color(materialColors.scrim()),
-        surfaceBright = color(materialColors.surfaceBright()),
-        surfaceDim = color(materialColors.surfaceDim()),
-        surfaceContainer = color(materialColors.surfaceContainer()),
-        surfaceContainerHigh = color(materialColors.surfaceContainerHigh()),
-        surfaceContainerHighest = color(materialColors.surfaceContainerHighest()),
-        surfaceContainerLow = color(materialColors.surfaceContainerLow()),
-        surfaceContainerLowest = color(materialColors.surfaceContainerLowest()),
-        primaryFixed = color(materialColors.primaryFixed()),
-        primaryFixedDim = color(materialColors.primaryFixedDim()),
-        onPrimaryFixed = color(materialColors.onPrimaryFixed()),
-        onPrimaryFixedVariant = color(materialColors.onPrimaryFixedVariant()),
-        secondaryFixed = color(materialColors.secondaryFixed()),
-        secondaryFixedDim = color(materialColors.secondaryFixedDim()),
-        onSecondaryFixed = color(materialColors.onSecondaryFixed()),
-        onSecondaryFixedVariant = color(materialColors.onSecondaryFixedVariant()),
-        tertiaryFixed = color(materialColors.tertiaryFixed()),
-        tertiaryFixedDim = color(materialColors.tertiaryFixedDim()),
-        onTertiaryFixed = color(materialColors.onTertiaryFixed()),
-        onTertiaryFixedVariant = color(materialColors.onTertiaryFixedVariant()),
     )
 }

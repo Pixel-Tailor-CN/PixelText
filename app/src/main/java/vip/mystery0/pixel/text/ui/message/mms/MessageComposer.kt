@@ -81,7 +81,7 @@ fun MessageComposer(
     isExternalInput: Boolean = false,
     showRecipient: Boolean = false,
     sessionKey: String = recipient,
-    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainer,
     placeholder: String? = null,
     resetOnSubmission: Boolean = true,
     onSubmitted: () -> Unit = {},

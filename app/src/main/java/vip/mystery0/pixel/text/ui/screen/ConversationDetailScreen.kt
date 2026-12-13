@@ -8,11 +8,11 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateZoom
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -92,16 +92,24 @@ import vip.mystery0.pixel.text.domain.repository.ConversationContentFilter
 import vip.mystery0.pixel.text.domain.settings.AppSettingsRepository
 import vip.mystery0.pixel.text.domain.theme.MAX_CONVERSATION_DETAIL_TEXT_SCALE
 import vip.mystery0.pixel.text.domain.theme.MIN_CONVERSATION_DETAIL_TEXT_SCALE
+import vip.mystery0.pixel.text.domain.theme.ResolvedThemeBackground
 import vip.mystery0.pixel.text.domain.theme.ThemeAssetRepository
-import vip.mystery0.pixel.text.domain.theme.ThemeConfigurationRepository
-import vip.mystery0.pixel.text.domain.theme.ThemeMode
-import vip.mystery0.pixel.text.domain.theme.backgroundAppearance
+import vip.mystery0.pixel.text.domain.theme.ThemeBackgroundOrigin
+import vip.mystery0.pixel.text.domain.theme.ThemeBackgroundScope
+import vip.mystery0.pixel.text.domain.theme.ThemeLibraryRepository
+import vip.mystery0.pixel.text.domain.theme.effectiveVisuals
 import vip.mystery0.pixel.text.ui.component.AppEmptyState
 import vip.mystery0.pixel.text.ui.message.MessageItem
 import vip.mystery0.pixel.text.ui.theme.HighTextContrastMonitor
+import vip.mystery0.pixel.text.ui.theme.LocalResolvedThemeRenderState
+import vip.mystery0.pixel.text.ui.theme.LocalSystemColorScheme
+import vip.mystery0.pixel.text.ui.theme.LocalThemeLibrary
+import vip.mystery0.pixel.text.ui.theme.LocalThemeMode
 import vip.mystery0.pixel.text.ui.theme.ThemeBackgroundImage
-import vip.mystery0.pixel.text.ui.theme.rememberConversationBackgroundColorScheme
-import vip.mystery0.pixel.text.ui.theme.resolveConversationDetailStyle
+import vip.mystery0.pixel.text.ui.theme.ThemedBackdropOverlay
+import vip.mystery0.pixel.text.ui.theme.rememberConversationBackgroundSeedColor
+import vip.mystery0.pixel.text.ui.theme.rememberResolvedThemeBackground
+import vip.mystery0.pixel.text.ui.theme.resolveThemeRenderState
 import vip.mystery0.pixel.text.viewmodel.ConversationDetailViewModel
 import vip.mystery0.pixel.text.viewmodel.DeleteMessageResultEvent
 import vip.mystery0.pixel.text.viewmodel.ManualSpamCheckState
@@ -131,33 +139,60 @@ fun ConversationDetailScreen(
     initialMessageText: String = "",
     viewModel: ConversationDetailViewModel = koinViewModel(),
     settingsRepository: AppSettingsRepository = koinInject(),
-    themeRepository: ThemeConfigurationRepository = koinInject(),
+    themeLibraryRepository: ThemeLibraryRepository = koinInject(),
     themeAssetRepository: ThemeAssetRepository = koinInject(),
     highTextContrastMonitor: HighTextContrastMonitor = koinInject(),
 ) {
     vip.mystery0.pixel.text.ui.message.mms.MmsPlaybackSession(koinInject())
     val appSettings by settingsRepository.settings.collectAsState()
-    val themeConfiguration by themeRepository.configuration.collectAsState()
-    val highTextContrast by highTextContrastMonitor.enabled.collectAsState()
-    val mode = if (isSystemInDarkTheme()) ThemeMode.DARK else ThemeMode.LIGHT
-    val backgroundFile = themeConfiguration.conversationDetail
-        .backgroundAppearance(mode)
-        .backgroundImage
-        ?.let(themeAssetRepository::resolve)
-    val backgroundColorScheme = rememberConversationBackgroundColorScheme(
-        file = backgroundFile,
-        mode = mode,
-        enabled = themeConfiguration.conversationDetail.generateColorsFromBackgroundImage &&
-            !highTextContrast,
-        fallback = MaterialTheme.colorScheme,
+    val library = LocalThemeLibrary.current
+    val mode = LocalThemeMode.current
+    val monitoredHighTextContrast by highTextContrastMonitor.enabled.collectAsState()
+    val highTextContrast = LocalResolvedThemeRenderState.current?.highTextContrastEnabled
+        ?: monitoredHighTextContrast
+    val systemColorScheme = LocalSystemColorScheme.current ?: MaterialTheme.colorScheme
+    val activeTheme = library.activeTheme()
+    val visuals = remember(activeTheme) { activeTheme.effectiveVisuals() }
+    val rawDetailBackgroundRef = remember(visuals, mode, highTextContrast) {
+        if (highTextContrast) {
+            null
+        } else {
+            visuals.resolveBackground(ThemeBackgroundScope.DETAIL, mode).image
+        }
+    }
+    val loadedDetailBackground = rememberResolvedThemeBackground(
+        reference = rawDetailBackgroundRef,
+        themeAssetRepository = themeAssetRepository,
+        revisionKey = activeTheme.revision,
     )
-    MaterialExpressiveTheme(colorScheme = backgroundColorScheme.colorScheme) {
-        val detailStyle = resolveConversationDetailStyle(
-            themeConfiguration,
-            mode,
-            MaterialTheme.colorScheme,
-            highTextContrast,
+    val backgroundSeedResult = rememberConversationBackgroundSeedColor(
+        background = loadedDetailBackground,
+        enabled = visuals.detail.tintFromBackgroundImage && !highTextContrast,
+    )
+    val defaultInputPlaceholder = stringResource(R.string.domain_default_input_placeholder)
+    val renderState = remember(
+        visuals,
+        library.readingPreferences,
+        mode,
+        systemColorScheme,
+        highTextContrast,
+        backgroundSeedResult.seedColor,
+        defaultInputPlaceholder,
+        loadedDetailBackground,
+    ) {
+        resolveThemeRenderState(
+            visuals = visuals,
+            readingPreferences = library.readingPreferences,
+            mode = mode,
+            systemColorScheme = systemColorScheme,
+            highTextContrastEnabled = highTextContrast,
+            detailBackgroundSeedColor = backgroundSeedResult.seedColor,
+            defaultInputPlaceholder = defaultInputPlaceholder,
+            isAssetAvailable = { ref -> loadedDetailBackground.isAssetAvailableFor(ref) },
         )
+    }
+    val detailStyle = renderState.detailStyle
+    MaterialExpressiveTheme(colorScheme = renderState.detailColorScheme) {
     val effectiveContentFilter = if (appSettings.spamIsolationEnabled) {
         requestedContentFilter
     } else {
@@ -320,7 +355,7 @@ fun ConversationDetailScreen(
             ) {
                 if (!hasReplacementWrite) {
                     textScale =
-                        themeRepository.configuration.value.conversationDetail.textScale
+                        themeLibraryRepository.library.value.readingPreferences.textScale
                 }
                 textScaleResolvedGeneration = pendingFailureGeneration
                 textScalePendingFailureGeneration = 0
@@ -336,9 +371,9 @@ fun ConversationDetailScreen(
                 // Persistence itself is non-cancellable inside the repository.
                 // Failure UI uses an explicit pending-failure state machine (no LaunchedEffect).
                 coroutineScope.launch {
-                    val result = themeRepository.update { latest ->
+                    val result = themeLibraryRepository.update { latest ->
                         latest.copy(
-                            conversationDetail = latest.conversationDetail.copy(
+                            readingPreferences = latest.readingPreferences.copy(
                                 textScale = finalScale,
                             )
                         )
@@ -353,7 +388,7 @@ fun ConversationDetailScreen(
                             textScalePendingFailureGeneration = persistGeneration
                         } else {
                             textScale =
-                                themeRepository.configuration.value.conversationDetail.textScale
+                                themeLibraryRepository.library.value.readingPreferences.textScale
                             textScaleResolvedGeneration = persistGeneration
                             textScalePendingFailureGeneration = 0
                             snackbarHostState.showSnackbar(resources.getString(R.string.conv_text_scale_save_failed))
@@ -602,7 +637,7 @@ fun ConversationDetailScreen(
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     )
                 )
             } else {
@@ -655,7 +690,11 @@ fun ConversationDetailScreen(
             }
         },
         bottomBar = {
-            Column {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.background),
+            ) {
                 outgoing.filter { !it.deleted && it.sourceId == null && it.snapshot.recipientAddress == vip.mystery0.pixel.text.mms.outgoing.MmsRecipient.normalize(address) }
                     .forEach { vip.mystery0.pixel.text.ui.message.mms.OutgoingMmsStatus(it) }
                 vip.mystery0.pixel.text.ui.message.mms.MessageComposer(
@@ -747,13 +786,18 @@ fun ConversationDetailScreen(
                         .padding(paddingValues)
                         .then(zoomGestureModifier)
                 ) {
-                    ThemeBackgroundImage(
-                        file = detailStyle.background.image
-                            ?.let(themeAssetRepository::resolve),
-                        modifier = Modifier.matchParentSize(),
-                    )
+                    val hasEffectiveBackground =
+                        !detailStyle.customizationSuppressed && detailStyle.background.image != null
+                    if (hasEffectiveBackground) {
+                        ThemeBackgroundImage(
+                            background = loadedDetailBackground,
+                            modifier = Modifier.matchParentSize(),
+                        )
+                    }
                     if (state.messages.isEmpty()) {
-                        AppEmptyState(stringResource(R.string.conv_empty_messages), modifier = Modifier.fillMaxSize())
+                        ThemedBackdropOverlay(hasBackgroundImage = hasEffectiveBackground) {
+                            AppEmptyState(stringResource(R.string.conv_empty_messages))
+                        }
                     }
                     LazyColumn(
                         state = listState,

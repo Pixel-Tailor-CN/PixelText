@@ -4,17 +4,20 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
-import vip.mystery0.pixel.text.R
 import vip.mystery0.pixel.text.domain.theme.ConversationDetailAppearance
+import vip.mystery0.pixel.text.domain.theme.ConversationDetailColors
 import vip.mystery0.pixel.text.domain.theme.MaterialColorRole
+import vip.mystery0.pixel.text.domain.theme.ReadingPreferences
+import vip.mystery0.pixel.text.domain.theme.ThemeBackgroundOrigin
+import vip.mystery0.pixel.text.domain.theme.ThemeBackgroundScope
 import vip.mystery0.pixel.text.domain.theme.ThemeColorReference
 import vip.mystery0.pixel.text.domain.theme.ThemeColorType
 import vip.mystery0.pixel.text.domain.theme.ThemeConfiguration
 import vip.mystery0.pixel.text.domain.theme.ThemeImageReference
 import vip.mystery0.pixel.text.domain.theme.ThemeMode
+import vip.mystery0.pixel.text.domain.theme.ThemeVisuals
 import vip.mystery0.pixel.text.domain.theme.appearance
 import vip.mystery0.pixel.text.domain.theme.backgroundAppearance
-import vip.mystery0.pixel.text.util.AppStrings
 import kotlin.math.max
 
 private const val MIN_LINK_CONTRAST_RATIO = 3f
@@ -33,6 +36,15 @@ data class ResolvedInputAreaStyle(val backgroundColor: Color)
 @Immutable
 data class ResolvedConversationBackgroundStyle(
     val image: ThemeImageReference?,
+    val origin: ThemeBackgroundOrigin =
+        if (image == null) ThemeBackgroundOrigin.NONE else ThemeBackgroundOrigin.PAGE,
+)
+
+@Immutable
+data class ConversationDetailDefaultColors(
+    val textColor: Color,
+    val bubbleColor: Color,
+    val inputBackgroundColor: Color,
 )
 
 @Immutable
@@ -45,6 +57,27 @@ data class ResolvedConversationDetailStyle(
     val textScale: Float,
     val customizationSuppressed: Boolean,
 )
+
+/**
+ * 会话详情渲染与选色器共用的默认颜色契约，保证气泡 (`surfaceContainerHigh`) 与输入区 (`surfaceContainer`) 一致。
+ */
+fun resolveConversationDetailDefaultColors(
+    colorScheme: ColorScheme,
+    highTextContrastEnabled: Boolean = false,
+): ConversationDetailDefaultColors {
+    if (highTextContrastEnabled) {
+        return ConversationDetailDefaultColors(
+            textColor = colorScheme.onSurface,
+            bubbleColor = colorScheme.surface,
+            inputBackgroundColor = colorScheme.surface,
+        )
+    }
+    return ConversationDetailDefaultColors(
+        textColor = colorScheme.onSurface,
+        bubbleColor = colorScheme.surfaceContainerHigh,
+        inputBackgroundColor = colorScheme.surfaceContainer,
+    )
+}
 
 fun MaterialColorRole.resolve(scheme: ColorScheme): Color {
     return when (this) {
@@ -88,61 +121,140 @@ fun ThemeColorReference?.resolveOr(
 }
 
 fun resolveConversationDetailStyle(
+    visuals: ThemeVisuals,
+    readingPreferences: ReadingPreferences,
+    mode: ThemeMode,
+    colorScheme: ColorScheme,
+    highTextContrastEnabled: Boolean,
+    defaultInputPlaceholder: String = "",
+    isAssetAvailable: (ThemeImageReference) -> Boolean = { true },
+): ResolvedConversationDetailStyle {
+    val normalizedPrefs = readingPreferences.normalized()
+    val placeholder = normalizedPrefs.inputPlaceholder.ifBlank { defaultInputPlaceholder }
+    val defaults = resolveConversationDetailDefaultColors(
+        colorScheme = colorScheme,
+        highTextContrastEnabled = highTextContrastEnabled,
+    )
+    if (highTextContrastEnabled) {
+        return ResolvedConversationDetailStyle(
+            originalMessage = ResolvedOriginalMessageStyle(
+                receivedTextColor = defaults.textColor,
+                sentTextColor = defaults.textColor,
+                receivedBubbleColor = defaults.bubbleColor,
+                sentBubbleColor = defaults.bubbleColor,
+            ),
+            inputArea = ResolvedInputAreaStyle(backgroundColor = defaults.inputBackgroundColor),
+            background = ResolvedConversationBackgroundStyle(
+                image = null,
+                origin = ThemeBackgroundOrigin.NONE,
+            ),
+            showSimInfo = normalizedPrefs.showSimInfo,
+            inputPlaceholder = placeholder,
+            textScale = normalizedPrefs.textScale,
+            customizationSuppressed = true,
+        )
+    }
+
+    val colors: ConversationDetailColors = when (mode) {
+        ThemeMode.LIGHT -> visuals.detail.light
+        ThemeMode.DARK -> visuals.detail.dark
+    }
+    val background = resolveAvailableBackground(
+        visuals = visuals,
+        scope = ThemeBackgroundScope.DETAIL,
+        mode = mode,
+        isAssetAvailable = isAssetAvailable,
+    )
+    val resolvedInputColor = colors.inputBackgroundColor
+        .resolveOr(colorScheme, defaults.inputBackgroundColor)
+        .compositeOver(defaults.inputBackgroundColor)
+        .copy(alpha = 1f)
+
+    return ResolvedConversationDetailStyle(
+        originalMessage = ResolvedOriginalMessageStyle(
+            receivedTextColor = colors.receivedTextColor.resolveOr(colorScheme, defaults.textColor),
+            sentTextColor = colors.sentTextColor.resolveOr(colorScheme, defaults.textColor),
+            receivedBubbleColor = colors.receivedBubbleColor.resolveOr(
+                colorScheme,
+                defaults.bubbleColor,
+            ),
+            sentBubbleColor = colors.sentBubbleColor.resolveOr(colorScheme, defaults.bubbleColor),
+        ),
+        inputArea = ResolvedInputAreaStyle(backgroundColor = resolvedInputColor),
+        background = ResolvedConversationBackgroundStyle(
+            image = background.image,
+            origin = background.origin,
+        ),
+        showSimInfo = normalizedPrefs.showSimInfo,
+        inputPlaceholder = placeholder,
+        textScale = normalizedPrefs.textScale,
+        customizationSuppressed = false,
+    )
+}
+
+fun resolveConversationDetailStyle(
     configuration: ThemeConfiguration,
     mode: ThemeMode,
     colorScheme: ColorScheme,
     highTextContrastEnabled: Boolean,
+    defaultInputPlaceholder: String = "",
 ): ResolvedConversationDetailStyle {
     val module = configuration.conversationDetail
+    val defaults = resolveConversationDetailDefaultColors(
+        colorScheme = colorScheme,
+        highTextContrastEnabled = highTextContrastEnabled,
+    )
+    val placeholder = module.inputPlaceholder.ifBlank { defaultInputPlaceholder }
     if (highTextContrastEnabled) {
-        val highContrastText = colorScheme.onSurface
-        val highContrastSurface = colorScheme.surface
         return ResolvedConversationDetailStyle(
             originalMessage = ResolvedOriginalMessageStyle(
-                receivedTextColor = highContrastText,
-                sentTextColor = highContrastText,
-                receivedBubbleColor = highContrastSurface,
-                sentBubbleColor = highContrastSurface,
+                receivedTextColor = defaults.textColor,
+                sentTextColor = defaults.textColor,
+                receivedBubbleColor = defaults.bubbleColor,
+                sentBubbleColor = defaults.bubbleColor,
             ),
-            inputArea = ResolvedInputAreaStyle(backgroundColor = highContrastSurface),
-            background = ResolvedConversationBackgroundStyle(image = null),
+            inputArea = ResolvedInputAreaStyle(backgroundColor = defaults.inputBackgroundColor),
+            background = ResolvedConversationBackgroundStyle(
+                image = null,
+                origin = ThemeBackgroundOrigin.NONE,
+            ),
             showSimInfo = module.showSimInfo,
-            inputPlaceholder = module.inputPlaceholder.ifBlank {
-                AppStrings.get(R.string.domain_default_input_placeholder)
-            },
+            inputPlaceholder = placeholder,
             textScale = module.textScale,
             customizationSuppressed = true,
         )
     }
 
     val appearance: ConversationDetailAppearance = module.appearance(mode)
-    val defaultText = colorScheme.onSurface
-    val defaultBubble = colorScheme.surfaceContainerHigh
-    val defaultInput = colorScheme.surfaceContainer
+    val bgImage = module.backgroundAppearance(mode).backgroundImage
+    val resolvedInputColor = appearance.inputBackgroundColor
+        .resolveOr(colorScheme, defaults.inputBackgroundColor)
+        .compositeOver(defaults.inputBackgroundColor)
+        .copy(alpha = 1f)
 
     return ResolvedConversationDetailStyle(
         originalMessage = ResolvedOriginalMessageStyle(
-            receivedTextColor = appearance.receivedTextColor.resolveOr(colorScheme, defaultText),
-            sentTextColor = appearance.sentTextColor.resolveOr(colorScheme, defaultText),
+            receivedTextColor = appearance.receivedTextColor.resolveOr(
+                colorScheme,
+                defaults.textColor,
+            ),
+            sentTextColor = appearance.sentTextColor.resolveOr(colorScheme, defaults.textColor),
             receivedBubbleColor = appearance.receivedBubbleColor.resolveOr(
                 colorScheme,
-                defaultBubble,
+                defaults.bubbleColor,
             ),
-            sentBubbleColor = appearance.sentBubbleColor.resolveOr(colorScheme, defaultBubble),
-        ),
-        inputArea = ResolvedInputAreaStyle(
-            backgroundColor = appearance.inputBackgroundColor.resolveOr(
+            sentBubbleColor = appearance.sentBubbleColor.resolveOr(
                 colorScheme,
-                defaultInput,
+                defaults.bubbleColor,
             ),
         ),
+        inputArea = ResolvedInputAreaStyle(backgroundColor = resolvedInputColor),
         background = ResolvedConversationBackgroundStyle(
-            image = module.backgroundAppearance(mode).backgroundImage,
+            image = bgImage,
+            origin = if (bgImage == null) ThemeBackgroundOrigin.NONE else ThemeBackgroundOrigin.PAGE,
         ),
         showSimInfo = module.showSimInfo,
-        inputPlaceholder = module.inputPlaceholder.ifBlank {
-            AppStrings.get(R.string.domain_default_input_placeholder)
-        },
+        inputPlaceholder = placeholder,
         textScale = module.textScale,
         customizationSuppressed = false,
     )
@@ -185,7 +297,7 @@ private fun Char.isHexDigit(): Boolean {
     return this in '0'..'9' || this in 'a'..'f' || this in 'A'..'F'
 }
 
-private fun Color.compositeOver(background: Color): Color {
+internal fun Color.compositeOver(background: Color): Color {
     val alpha = this.alpha
     if (alpha >= 1f) {
         return this

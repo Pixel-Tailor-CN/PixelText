@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -80,6 +81,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -94,6 +96,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -104,6 +107,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -124,11 +129,21 @@ import org.koin.androidx.compose.koinViewModel
 import vip.mystery0.pixel.text.R
 import vip.mystery0.pixel.text.domain.model.ConversationModel
 import vip.mystery0.pixel.text.domain.settings.ConversationSwipeAction
+import vip.mystery0.pixel.text.domain.theme.ThemeVisuals
 import vip.mystery0.pixel.text.ui.component.SenderAvatar
 import vip.mystery0.pixel.text.ui.message.DataInitializationProgressContent
 import vip.mystery0.pixel.text.ui.createDefaultSmsAppRequestIntent
 import vip.mystery0.pixel.text.ui.isDefaultSmsApp
 import vip.mystery0.pixel.text.ui.ObserveListScrollDirection
+import vip.mystery0.pixel.text.ui.theme.ConversationSwipeLayerSpec
+import vip.mystery0.pixel.text.ui.theme.LocalResolvedThemeRenderState
+import vip.mystery0.pixel.text.ui.theme.LocalThemeMode
+import vip.mystery0.pixel.text.ui.theme.ResolvedConversationListStyle
+import vip.mystery0.pixel.text.ui.theme.ThemeBackgroundImage
+import vip.mystery0.pixel.text.ui.theme.ThemedBackdropOverlay
+import vip.mystery0.pixel.text.ui.theme.rememberResolvedListRenderState
+import vip.mystery0.pixel.text.ui.theme.resolveConversationListStyle
+import vip.mystery0.pixel.text.ui.theme.resolveConversationSwipeLayerSpec
 import vip.mystery0.pixel.text.util.AppStrings
 import vip.mystery0.pixel.text.util.SimInfoProvider
 import vip.mystery0.pixel.text.util.isDebugModeEnabled
@@ -179,6 +194,7 @@ fun ConversationListScreen(
     }
     val appDisplayName = currentAppDisplayName()
     val showDebugMenu = isDebugModeEnabled()
+    val (listStyle, loadedBackground) = rememberResolvedListRenderState()
     var hasPermission by remember {
         mutableStateOf(
             PermissionChecker.checkSelfPermission(
@@ -474,7 +490,11 @@ fun ConversationListScreen(
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.background
+                        containerColor = if (selectionMode) {
+                            MaterialTheme.colorScheme.surfaceContainerHigh
+                        } else {
+                            MaterialTheme.colorScheme.background
+                        },
                     )
                 )
             },
@@ -525,21 +545,21 @@ fun ConversationListScreen(
                 if (isDefaultSmsRoleHeld && hasPermission) vip.mystery0.pixel.text.ui.message.MirrorSyncBanner()
                 vip.mystery0.pixel.text.ui.message.mms.MmsDraftsAndPendingButton()
                 Box(modifier = Modifier.weight(1f)) {
+                    if (listStyle.hasBackgroundImage) {
+                        ThemeBackgroundImage(
+                            background = loadedBackground,
+                            modifier = Modifier.matchParentSize(),
+                        )
+                    }
                     when (val state = uiState) {
                         is ConversationListUiState.Loading -> {
-                            Box(
-                                modifier = Modifier.fillMaxSize(),
-                                contentAlignment = Alignment.Center
-                            ) {
+                            ThemedBackdropOverlay(hasBackgroundImage = listStyle.hasBackgroundImage) {
                                 LoadingIndicator()
                             }
                         }
 
                         is ConversationListUiState.Error -> {
-                            Box(
-                                modifier = Modifier.fillMaxSize(),
-                                contentAlignment = Alignment.Center
-                            ) {
+                            ThemedBackdropOverlay(hasBackgroundImage = listStyle.hasBackgroundImage) {
                                 Text(
                                     stringResource(R.string.conv_load_failed, state.message),
                                     color = MaterialTheme.colorScheme.error
@@ -549,33 +569,36 @@ fun ConversationListScreen(
 
                         is ConversationListUiState.Success -> {
                             if (state.conversations.isEmpty()) {
-                                val emptyContent: @Composable () -> Unit = {
-                                    Column(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                val emptyContent: @Composable (Boolean) -> Unit = { fillContainer ->
+                                    ThemedBackdropOverlay(
+                                        hasBackgroundImage = listStyle.hasBackgroundImage,
+                                        fillContainer = fillContainer,
                                     ) {
-                                        AppEmptyState(stringResource(R.string.conv_empty_conversations))
-                                        if (!isDefaultSmsRoleHeld && !showDefaultSmsSuggestion) {
-                                            Button(onClick = {
-                                                requestPermissionsAfterDefaultPrompt(
-                                                    arrayOf(Manifest.permission.READ_SMS)
-                                                )
-                                            }) {
-                                                Text(stringResource(R.string.conv_set_as_default_sms_app))
+                                        Column(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                        ) {
+                                            AppEmptyState(stringResource(R.string.conv_empty_conversations))
+                                            if (!isDefaultSmsRoleHeld && !showDefaultSmsSuggestion) {
+                                                Button(onClick = {
+                                                    requestPermissionsAfterDefaultPrompt(
+                                                        arrayOf(Manifest.permission.READ_SMS)
+                                                    )
+                                                }) {
+                                                    Text(stringResource(R.string.conv_set_as_default_sms_app))
+                                                }
+                                                Spacer(Modifier.height(24.dp))
                                             }
-                                            Spacer(Modifier.height(24.dp))
                                         }
                                     }
                                 }
                                 if (showPrompt) {
                                     LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
                                         item(key = "engagement_prompt") { promptCard() }
-                                        item(key = "empty_conversations") { emptyContent() }
+                                        item(key = "empty_conversations") { emptyContent(false) }
                                     }
                                 } else {
-                                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                        emptyContent()
-                                    }
+                                    emptyContent(true)
                                 }
                                 return@Box
                             }
@@ -602,6 +625,7 @@ fun ConversationListScreen(
                                             modifier = Modifier.animateItem(),
                                             conversation = conversation,
                                             selected = selected,
+                                            listStyle = listStyle,
                                             rightSwipeAction = settings.rightSwipeAction,
                                             leftSwipeAction = settings.leftSwipeAction,
                                             gesturesEnabled = conversationSwipeGesturesEnabled,
@@ -859,6 +883,7 @@ private fun SwipeableConversationItem(
     modifier: Modifier = Modifier,
     conversation: ConversationModel,
     selected: Boolean,
+    listStyle: ResolvedConversationListStyle,
     rightSwipeAction: ConversationSwipeAction,
     leftSwipeAction: ConversationSwipeAction,
     gesturesEnabled: Boolean,
@@ -882,6 +907,7 @@ private fun SwipeableConversationItem(
             modifier = modifier,
             conversation = conversation,
             selected = selected,
+            listStyle = listStyle,
             onClick = onClick,
             onLongClick = onLongClick
         )
@@ -940,31 +966,56 @@ private fun SwipeableConversationItem(
         gesturesEnabled = gesturesEnabled &&
                 lockedGestureDirection != ConversationSwipeGestureDirection.Vertical,
         backgroundContent = {
-            val swipeDistancePx = abs(
-                runCatching { dismissState.requireOffset() }.getOrDefault(0f)
-            )
-            val backgroundAlpha = calculateSwipeBackgroundAlpha(
-                distancePx = swipeDistancePx,
-                startPx = with(density) { 8.dp.toPx() },
-                endPx = with(density) { 40.dp.toPx() }
-            )
+            val swipeOffsetPx = runCatching { dismissState.requireOffset() }.getOrDefault(0f)
             val direction = dismissState.dismissDirection
             val action = when (direction) {
                 SwipeToDismissBoxValue.StartToEnd -> rightSwipeAction
                 SwipeToDismissBoxValue.EndToStart -> leftSwipeAction
                 SwipeToDismissBoxValue.Settled -> ConversationSwipeAction.NONE
             }
+            val spec = resolveConversationSwipeLayerSpec(
+                swipeOffsetPx = swipeOffsetPx,
+                action = action,
+                colorScheme = MaterialTheme.colorScheme,
+                listStyle = listStyle,
+                rampStartPx = with(density) { 8.dp.toPx() },
+                rampEndPx = with(density) { 40.dp.toPx() },
+            )
             ConversationSwipeActionBackground(
+                spec = spec,
                 action = action,
                 direction = direction,
                 unread = conversation.unreadCount > 0,
-                alpha = backgroundAlpha
             )
         }
     ) {
+        val activeForegroundAction by remember(dismissState, rightSwipeAction, leftSwipeAction) {
+            derivedStateOf {
+                val offset = abs(runCatching { dismissState.requireOffset() }.getOrDefault(0f))
+                if (offset < 1f) {
+                    ConversationSwipeAction.NONE
+                } else {
+                    when (dismissState.dismissDirection) {
+                        SwipeToDismissBoxValue.StartToEnd -> rightSwipeAction
+                        SwipeToDismissBoxValue.EndToStart -> leftSwipeAction
+                        SwipeToDismissBoxValue.Settled -> ConversationSwipeAction.NONE
+                    }
+                }
+            }
+        }
+        val foregroundSpec = resolveConversationSwipeLayerSpec(
+            swipeOffsetPx = if (activeForegroundAction != ConversationSwipeAction.NONE) 1f else 0f,
+            action = activeForegroundAction,
+            colorScheme = MaterialTheme.colorScheme,
+            listStyle = listStyle,
+            rampStartPx = with(density) { 8.dp.toPx() },
+            rampEndPx = with(density) { 40.dp.toPx() },
+        )
         ConversationItem(
             conversation = conversation,
             selected = selected,
+            listStyle = listStyle,
+            rowBackgroundOverride = if (selected) null else foregroundSpec.foregroundRowColor,
             onClick = onClick,
             onLongClick = onLongClick
         )
@@ -986,58 +1037,64 @@ private fun SwipeableConversationItem(
 
 @Composable
 private fun ConversationSwipeActionBackground(
+    spec: ConversationSwipeLayerSpec,
     action: ConversationSwipeAction,
     direction: SwipeToDismissBoxValue,
     unread: Boolean,
-    alpha: Float
 ) {
-    val surfaceColor = MaterialTheme.colorScheme.surface
-    val containerColor = when (action) {
-        ConversationSwipeAction.ARCHIVE -> MaterialTheme.colorScheme.primaryContainer
-        ConversationSwipeAction.DELETE -> MaterialTheme.colorScheme.errorContainer
-        ConversationSwipeAction.TOGGLE_READ -> MaterialTheme.colorScheme.secondaryContainer
-        ConversationSwipeAction.NONE -> Color.Transparent
-    }.copy(alpha = alpha)
-    val contentColor = when (action) {
-        ConversationSwipeAction.ARCHIVE -> MaterialTheme.colorScheme.onPrimaryContainer
-        ConversationSwipeAction.DELETE -> MaterialTheme.colorScheme.onErrorContainer
-        ConversationSwipeAction.TOGGLE_READ -> MaterialTheme.colorScheme.onSecondaryContainer
-        ConversationSwipeAction.NONE -> Color.Transparent
-    }.copy(alpha = alpha)
-    val arrangement = when (direction) {
-        SwipeToDismissBoxValue.EndToStart -> Arrangement.End
-        else -> Arrangement.Start
+    if (!spec.drawBackground) {
+        return
+    }
+    val density = LocalDensity.current
+    val exposedWidthDp = with(density) { spec.exposedWidthPx.toDp() }
+    val alignment = if (direction == SwipeToDismissBoxValue.EndToStart) {
+        Alignment.CenterEnd
+    } else {
+        Alignment.CenterStart
+    }
+    val arrangement = if (direction == SwipeToDismissBoxValue.EndToStart) {
+        Arrangement.End
+    } else {
+        Arrangement.Start
     }
 
-    Row(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(surfaceColor)
-            .background(containerColor)
-            .padding(horizontal = 24.dp),
-        horizontalArrangement = arrangement,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        if (direction == SwipeToDismissBoxValue.EndToStart) {
-            Text(
-                text = action.swipeLabel(unread),
-                style = MaterialTheme.typography.labelLarge,
-                color = contentColor
+    Box(modifier = Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier
+                .align(alignment)
+                .fillMaxHeight()
+                .width(exposedWidthDp)
+                .clipToBounds()
+                .background(spec.containerColor)
+                .padding(horizontal = 24.dp),
+            horizontalArrangement = arrangement,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (direction == SwipeToDismissBoxValue.EndToStart) {
+                Text(
+                    text = action.swipeLabel(unread),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = spec.contentColor,
+                    softWrap = false,
+                    maxLines = 1,
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+            }
+            Icon(
+                imageVector = action.swipeIcon(),
+                contentDescription = null,
+                tint = spec.contentColor
             )
-            Spacer(modifier = Modifier.width(8.dp))
-        }
-        Icon(
-            imageVector = action.swipeIcon(),
-            contentDescription = null,
-            tint = contentColor
-        )
-        if (direction != SwipeToDismissBoxValue.EndToStart) {
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = action.swipeLabel(unread),
-                style = MaterialTheme.typography.labelLarge,
-                color = contentColor
-            )
+            if (direction != SwipeToDismissBoxValue.EndToStart) {
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = action.swipeLabel(unread),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = spec.contentColor,
+                    softWrap = false,
+                    maxLines = 1,
+                )
+            }
         }
     }
 }
@@ -1047,19 +1104,54 @@ fun ConversationItem(
     modifier: Modifier = Modifier,
     conversation: ConversationModel,
     selected: Boolean = false,
+    listStyle: ResolvedConversationListStyle? = null,
+    rowBackgroundOverride: Color? = null,
     onClick: () -> Unit,
     onLongClick: () -> Unit = {}
 ) {
     val title = conversation.displayName?.takeIf { it.isNotBlank() } ?: conversation.address
-    val containerColor = if (selected) {
-        MaterialTheme.colorScheme.secondaryContainer
+    val highTextContrast = LocalResolvedThemeRenderState.current?.highTextContrastEnabled ?: false
+    val resolvedStyle = listStyle ?: resolveConversationListStyle(
+        visuals = ThemeVisuals(),
+        mode = LocalThemeMode.current,
+        colorScheme = MaterialTheme.colorScheme,
+        highTextContrastEnabled = highTextContrast,
+    )
+    val containerColor = rowBackgroundOverride ?: if (selected) {
+        resolvedStyle.selectedRowBackgroundColor
     } else {
-        MaterialTheme.colorScheme.surface
+        resolvedStyle.rowBackgroundColor
     }
+    val indicatorBorderColor = if (selected) {
+        resolvedStyle.selectedRowBackgroundColor
+    } else {
+        resolvedStyle.opaqueRowBackgroundColor
+    }
+    val senderColor = if (selected) {
+        resolvedStyle.selectedRowContentColor
+    } else {
+        resolvedStyle.senderColor
+    }
+    val timestampColor = if (selected) {
+        resolvedStyle.selectedRowContentColor
+    } else if (conversation.unreadCount > 0) {
+        resolvedStyle.unreadTimestampColor
+    } else {
+        resolvedStyle.readTimestampColor
+    }
+    val summaryColor = if (selected) {
+        resolvedStyle.selectedRowContentColor
+    } else if (conversation.unreadCount > 0) {
+        resolvedStyle.unreadSummaryColor
+    } else {
+        resolvedStyle.readSummaryColor
+    }
+    val largeFont = LocalDensity.current.fontScale >= 1.3f
 
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .semantics { this.selected = selected }
             .background(containerColor)
             .combinedClickable(
                 onClick = onClick,
@@ -1081,9 +1173,9 @@ fun ConversationItem(
                     modifier = Modifier
                         .size(12.dp)
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.error)
+                        .background(resolvedStyle.unreadIndicatorColor)
                         .align(Alignment.TopEnd)
-                        .border(2.dp, containerColor, CircleShape)
+                        .border(2.dp, indicatorBorderColor, CircleShape)
                 )
             }
         }
@@ -1093,14 +1185,16 @@ fun ConversationItem(
         Column(modifier = Modifier.weight(1f)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     text = title,
                     style = if (conversation.unreadCount > 0) MaterialTheme.typography.bodyLarge.copy(
                         fontWeight = FontWeight.Bold
                     ) else MaterialTheme.typography.bodyLarge,
-                    maxLines = 1,
+                    color = senderColor,
+                    maxLines = if (largeFont) 2 else 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
@@ -1108,7 +1202,9 @@ fun ConversationItem(
                 Text(
                     text = formatTimeShort(conversation.timestamp),
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (conversation.unreadCount > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    color = timestampColor,
+                    softWrap = false,
+                    maxLines = 1,
                 )
             }
             Spacer(modifier = Modifier.height(2.dp))
@@ -1134,9 +1230,10 @@ fun ConversationItem(
                         conversation.snippet
                     },
                     style = MaterialTheme.typography.bodyMedium,
-                    color = if (conversation.unreadCount > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    color = summaryColor,
+                    maxLines = if (largeFont) 2 else 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
                 )
             }
         }
@@ -1256,15 +1353,6 @@ private fun ConversationSwipeAction.swipeIcon(): ImageVector {
         ConversationSwipeAction.TOGGLE_READ -> Icons.Rounded.DoneAll
         ConversationSwipeAction.NONE -> Icons.Rounded.Close
     }
-}
-
-private fun calculateSwipeBackgroundAlpha(
-    distancePx: Float,
-    startPx: Float,
-    endPx: Float
-): Float {
-    if (endPx <= startPx) return 1f
-    return ((distancePx - startPx) / (endPx - startPx)).coerceIn(0f, 1f)
 }
 
 fun formatTimeShort(timestamp: Long): String {

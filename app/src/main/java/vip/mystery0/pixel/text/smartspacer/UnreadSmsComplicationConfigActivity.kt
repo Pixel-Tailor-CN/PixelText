@@ -47,7 +47,7 @@ import com.kieronquinn.app.smartspacer.sdk.SmartspacerConstants
 import com.kieronquinn.app.smartspacer.sdk.provider.SmartspacerComplicationProvider
 import org.koin.android.ext.android.inject
 import vip.mystery0.pixel.text.R
-import vip.mystery0.pixel.text.ui.theme.PixelTextTheme
+import vip.mystery0.pixel.text.ui.theme.PixelTextAppTheme
 
 class UnreadSmsComplicationConfigActivity : ComponentActivity() {
     private val settingsRepository: UnreadSmsComplicationSettingsRepository by inject()
@@ -64,7 +64,7 @@ class UnreadSmsComplicationConfigActivity : ComponentActivity() {
         val initialSettings = settingsRepository.getSettings(smartspacerId)
 
         setContent {
-            PixelTextTheme {
+            PixelTextAppTheme {
                 UnreadSmsComplicationConfigScreen(
                     initialSettings = initialSettings,
                     onNavigateBack = ::finish,

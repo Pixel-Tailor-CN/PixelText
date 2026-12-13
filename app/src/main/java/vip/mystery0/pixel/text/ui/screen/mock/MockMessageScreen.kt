@@ -1,6 +1,5 @@
 package vip.mystery0.pixel.text.ui.screen.mock
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -30,9 +29,10 @@ import org.koin.compose.koinInject
 import vip.mystery0.pixel.text.R
 import vip.mystery0.pixel.text.domain.settings.MessageTimeDisplayFormat
 import vip.mystery0.pixel.text.domain.theme.ThemeConfiguration
-import vip.mystery0.pixel.text.domain.theme.ThemeMode
 import vip.mystery0.pixel.text.ui.message.MessageItem
 import vip.mystery0.pixel.text.ui.screen.currentAppDisplayName
+import vip.mystery0.pixel.text.ui.theme.LocalResolvedThemeRenderState
+import vip.mystery0.pixel.text.ui.theme.LocalThemeMode
 import vip.mystery0.pixel.text.ui.theme.resolveConversationDetailStyle
 
 @Composable
@@ -53,12 +53,14 @@ fun MockMessageScreen(
             }
         )
     }
-    val mode = if (isSystemInDarkTheme()) ThemeMode.DARK else ThemeMode.LIGHT
-    val detailStyle = resolveConversationDetailStyle(
+    val mode = LocalThemeMode.current
+    val resolvedPlaceholder = stringResource(R.string.domain_default_input_placeholder)
+    val detailStyle = LocalResolvedThemeRenderState.current?.detailStyle ?: resolveConversationDetailStyle(
         configuration = ThemeConfiguration(),
         mode = mode,
         colorScheme = MaterialTheme.colorScheme,
         highTextContrastEnabled = false,
+        defaultInputPlaceholder = resolvedPlaceholder,
     )
 
     Scaffold(

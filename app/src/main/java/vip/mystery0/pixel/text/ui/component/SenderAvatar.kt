@@ -74,7 +74,7 @@ fun SenderAvatar(
             Icon(
                 imageVector = Icons.Rounded.AccountCircle,
                 contentDescription = null,
-                tint = Color.White,
+                tint = if (selected) MaterialTheme.colorScheme.onPrimary else Color.White,
                 modifier = Modifier.size(size * 0.67f),
             )
         }
