@@ -74,8 +74,8 @@ interface ThemeLibraryRepository {
     /**
      * 先发布本次新增正式资源，再对最新库做变换并提交索引。
      * 任一阶段失败都会回滚本次新增资源；提交成功后不再因调用方取消删除资源。
-     * [onCommitted] 在索引提交成功且仍持有提交锁时回调，供调用方把新投影的正式图保护
-     * 交给现有持有者；此时外部删除尚未能进入提交边界。
+     * [onCommitted] 在提交成功且仍持有提交锁时回调；结果与最新库等价、未重写索引的成功提交
+     * 同样回调。调用方据此把最终投影的正式图保护交给现有持有者，此时外部删除尚未能进入提交边界。
      */
     suspend fun updateWithAssets(
         prepare: suspend (ThemeAssetStaging) -> Unit,

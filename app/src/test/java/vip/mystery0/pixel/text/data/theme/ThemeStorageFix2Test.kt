@@ -49,6 +49,7 @@ import vip.mystery0.pixel.text.domain.theme.ThemeColorType
 import vip.mystery0.pixel.text.domain.theme.ThemeConfiguration
 import vip.mystery0.pixel.text.domain.theme.ThemeConfigurationEditBaseline
 import vip.mystery0.pixel.text.domain.theme.ThemeConfigurationEditField
+import vip.mystery0.pixel.text.domain.theme.ThemeConfigurationEditTarget
 import vip.mystery0.pixel.text.domain.theme.ThemeConfigurationSaveResult
 import vip.mystery0.pixel.text.domain.theme.ThemeImageDraft
 import vip.mystery0.pixel.text.domain.theme.ThemeImageReference
@@ -328,6 +329,7 @@ class ThemeStorageFix2Test {
 
         // 不能从已取消的 Deferred 取回新会话；释放原会话必须覆盖交接后的资源。
         facade.releaseEditSession(session)
+        facade.releaseEditSession(session)
         assertTrue(repository.update { it.deleteTheme("theme_a") }.isSuccess)
         assertNull("取消交接后新快照不得滞留", store.resolve(ref("bg_11")))
     }
@@ -391,6 +393,7 @@ class ThemeStorageFix2Test {
         assertNotNull(adopted)
         assertEquals(ref("bg_33"), adopted!!.conversationDetail.light.backgroundImage)
         assertEquals("展示投影必须与交接结果一致", adopted, displayed)
+        assertEquals("撤销后基线必须切到外部新图", adopted, baseline.base)
         assertEquals(adopted, baseline.configuration)
         assertNull("交接后旧图应回收", store.resolve(ref("bg_11")))
 
@@ -429,8 +432,116 @@ class ThemeStorageFix2Test {
         assertEquals(savedTarget, session.target.themeId)
         assertNull("目标已删除，不得复活", repository.library.value.findTheme(savedTarget))
         assertNotNull("保存会话应在删除运行前已持有新图", store.resolve(image))
+        assertArrayEquals(
+            "保存后的正式图应保留原字节",
+            byteArrayOf(42),
+            store.resolve(image)!!.readBytes(),
+        )
         facade.releaseEditSession(session)
         assertNull(store.resolve(image))
+    }
+
+    @Test
+    fun equivalentSaveHandsOffMergedProjectionBeforeDelete() = runBlocking {
+        // 原版无图，图 11 只是个人覆盖：换图后仅剩 A 的旧快照还引用它。
+        val theme = detailTheme(
+            id = "theme_a",
+            installedAt = 1000L,
+            overrides = ThemeOverrides(
+                detail = ConversationDetailOverrides(
+                    light = ConversationDetailAppearanceOverrides(
+                        background = ThemeBackground.image(ref("bg_11")),
+                    ),
+                ),
+            ),
+        )
+        writeAsset("bg_11", 11)
+        persistInitial(libraryOf(theme, active = "theme_a"))
+        val store = newAssetStore()
+        val repository = newRepository(store, Dispatchers.Unconfined)
+        assertTrue(repository.ensureLoaded().isSuccess)
+        val facade = newFacade(repository)
+
+        // 两个编辑者都从默认气泡色和图 11 打开同一安装项。
+        val editorA = facade.captureEditSession("theme_a").getOrThrow()
+        val editorB = facade.captureEditSession("theme_a").getOrThrow()
+        var published: ThemeImageReference? = null
+        val savedB = facade.saveForTarget(
+            target = editorB.target,
+            base = editorB.configuration,
+            session = editorB,
+        ) { staging ->
+            val image = staging.publish(byteArrayOf(33)).getOrThrow()
+            published = image
+            editorB.configuration.recolor(BLUE).withLightBackground(image)
+        }
+        assertTrue(savedB is ThemeConfigurationSaveResult.Saved)
+        facade.releaseEditSession(editorB)
+        val image = published!!
+        assertEquals(1L, (savedB as ThemeConfigurationSaveResult.Saved).target.revision)
+        assertEquals(1L, repository.library.value.findTheme("theme_a")!!.revision)
+        assertArrayEquals(byteArrayOf(33), store.resolve(image)!!.readBytes())
+        // 其他编辑者已释放，只有 A 的旧快照仍引用旧图。
+        assertArrayEquals("A 保存前旧图仍由其旧快照保护", byteArrayOf(11), assetFile("bg_11").readBytes())
+
+        val indexBefore = indexDir.resolve(THEME_LIBRARY_FILE_NAME).readBytes()
+        val libraryBefore = repository.library.value
+        // A 只改蓝色；B 已把同一项改成蓝色并换图 33，三方合并结果与当前库完全等价。
+        val savedA = facade.saveForTarget(
+            target = editorA.target,
+            base = editorA.configuration,
+            session = editorA,
+        ) { editorA.configuration.recolor(BLUE) }
+        assertTrue(savedA is ThemeConfigurationSaveResult.Saved)
+        val saved = savedA as ThemeConfigurationSaveResult.Saved
+
+        val expected = repository.library.value.toLegacyConfiguration("theme_a")!!
+        assertEquals(expected, saved.configuration)
+        assertEquals(ThemeConfigurationEditTarget("theme_a", 1L), saved.target)
+        assertEquals(BLUE, saved.configuration.conversationDetail.light.sentBubbleColor)
+        assertEquals(image, saved.configuration.conversationDetail.light.backgroundImage)
+        assertEquals("会话必须持有保存后的目标与修订", saved.target, editorA.target)
+        assertEquals("会话必须持有保存后的最终投影", saved.configuration, editorA.configuration)
+        assertArrayEquals(
+            "会话必须能读出保存后的真实字节",
+            byteArrayOf(33),
+            store.resolve(
+                editorA.configuration.conversationDetail.light.backgroundImage!!,
+            )!!.readBytes(),
+        )
+        assertEquals("等价保存不得升版", 1L, repository.library.value.findTheme("theme_a")!!.revision)
+        assertEquals("等价保存不得改写内存库", libraryBefore, repository.library.value)
+        assertArrayEquals(
+            "等价保存不得重写索引",
+            indexBefore,
+            indexDir.resolve(THEME_LIBRARY_FILE_NAME).readBytes(),
+        )
+        // 等价保存接管新快照后，旧快照释放，旧图应立即回收；未采用暂存图也不得漏盘。
+        assertFalse("等价保存交接后旧快照必须交出旧图", assetFile("bg_11").exists())
+        assertEquals(
+            setOf("${image.assetId}.webp"),
+            assetsDir.listFiles().orEmpty().map { it.name }.toSet(),
+        )
+
+        assertTrue(repository.update { it.deleteTheme("theme_a") }.isSuccess)
+        assertNull("目标已删除，不得复活", repository.library.value.findTheme("theme_a"))
+        assertArrayEquals(
+            "删除后会话仍须读出保存后的真实字节",
+            byteArrayOf(33),
+            store.resolve(image)!!.readBytes(),
+        )
+        assertEquals(
+            setOf("${image.assetId}.webp"),
+            assetsDir.listFiles().orEmpty().map { it.name }.toSet(),
+        )
+        facade.releaseEditSession(editorA)
+        facade.releaseEditSession(editorA)
+        assertNull(store.resolve(image))
+        assertTrue(assetsDir.listFiles().orEmpty().isEmpty())
+
+        val reopened = newRepository(Dispatchers.Unconfined)
+        assertTrue(reopened.ensureLoaded().isSuccess)
+        assertNull(reopened.library.value.findTheme("theme_a"))
     }
 
     @Test

@@ -207,7 +207,10 @@ internal class ThemeLibraryRepositoryImpl(
             val current = _library.value
             val next = transform(current).normalized()
             if (next == current) {
+                // 等价保存不重写索引、不增加修订，但最终投影仍需在提交锁内交接：
+                // 否则编辑会话会继续持有旧修订，并在旧快照释放后引用已失效的图片。
                 staging?.rollback(updateLockHeld = true)
+                notifyCommitted(current, onCommitted)
                 return Result.success(Unit)
             }
             storage.persist(next).getOrThrow()
@@ -216,13 +219,7 @@ internal class ThemeLibraryRepositoryImpl(
             indexCommitted = true
             onIndexCommitted()
             // 提交回调失败不应推翻已落盘索引；记录后继续完成本次提交。
-            try {
-                onCommitted(next)
-            } catch (error: Throwable) {
-                logger.warning(
-                    "theme committed callback failed type=${error::class.java.simpleName}",
-                )
-            }
+            notifyCommitted(next, onCommitted)
             staging?.markCommitted()
             assets.confirmReferenced(next.referencedAssets())
             runCatching { garbageCollectLocked() }
@@ -241,6 +238,18 @@ internal class ThemeLibraryRepositoryImpl(
                 "theme library commit failed type=${error::class.java.simpleName}",
             )
             return Result.failure(error)
+        }
+    }
+
+    /** 提交回调失败不应推翻已落盘索引；记录后继续完成本次提交。 */
+    private suspend fun notifyCommitted(
+        library: ThemeLibrary,
+        onCommitted: suspend (ThemeLibrary) -> Unit,
+    ) {
+        try {
+            onCommitted(library)
+        } catch (error: Throwable) {
+            logger.warning("theme committed callback failed type=${error::class.java.simpleName}")
         }
     }
 
