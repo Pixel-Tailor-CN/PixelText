@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -13,8 +14,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import vip.mystery0.pixel.text.R
 import vip.mystery0.pixel.text.domain.theme.ConversationDetailAppearance
 import vip.mystery0.pixel.text.domain.theme.DEFAULT_CONVERSATION_DETAIL_TEXT_SCALE
@@ -24,8 +24,7 @@ import vip.mystery0.pixel.text.domain.theme.ThemeAssetRepository
 import vip.mystery0.pixel.text.domain.theme.ThemeAssetStaging
 import vip.mystery0.pixel.text.domain.theme.ThemeColorReference
 import vip.mystery0.pixel.text.domain.theme.ThemeConfiguration
-import vip.mystery0.pixel.text.domain.theme.ThemeConfigurationEditSession
-import vip.mystery0.pixel.text.domain.theme.ThemeConfigurationEditTarget
+import vip.mystery0.pixel.text.domain.theme.ThemeConfigurationEditBaseline
 import vip.mystery0.pixel.text.domain.theme.ThemeConfigurationRepository
 import vip.mystery0.pixel.text.domain.theme.ThemeConfigurationSaveResult
 import vip.mystery0.pixel.text.domain.theme.ThemeImageDraft
@@ -65,17 +64,16 @@ class ConversationDetailCustomizationViewModel(
     private val imageDrafts = mutableMapOf<ThemeMode, ThemeImageDraft>()
     private val selectionJobs = mutableMapOf<ThemeMode, Job>()
     private var targetJob: Job? = null
-    private val sessionMutex = Mutex()
+    private var sessionSyncJob: Job? = null
+    private var sessionSyncRequested = false
 
-    /** 清除后到达的会话交接必须自行释放新快照，不能把资源保护写回已释放的字段。 */
+    /** 清除后到达或仍在进行的会话交接必须自行释放新快照，不能把资源保护写回已清理状态。 */
     @Volatile
     private var sessionReleased = false
 
     private val initialConfiguration = themeRepository.configuration.value
     // 绑定编辑目标与真实基线；Loading 占位值不能成为起点。
-    private var editTarget: ThemeConfigurationEditTarget? = null
-    private var editSession: ThemeConfigurationEditSession? = null
-    private var baseConfiguration: ThemeConfiguration = initialConfiguration
+    private var baseline: ThemeConfigurationEditBaseline? = null
     private val _uiState = MutableStateFlow(
         ConversationDetailCustomizationUiState(
             persistedTheme = initialConfiguration,
@@ -95,23 +93,32 @@ class ConversationDetailCustomizationViewModel(
             themeAssetRepository.cleanStaleDrafts()
         }
         viewModelScope.launch {
-            val loaded = themeRepository.ensureLoaded()
-            val session = themeRepository.captureEditSession()
-            if (loaded.isFailure || session.isFailure) {
-                publish(highTextContrastEnabled = highTextContrastMonitor.enabled.value)
-                return@launch
+            // 捕获与接管在不可取消边界内一次完成：返回时取消或页面已清除都不留下快照。
+            withContext(NonCancellable) {
+                val captured = themeRepository.captureEditSession()
+                if (captured.isFailure) {
+                    if (!sessionReleased) {
+                        publish(highTextContrastEnabled = highTextContrastMonitor.enabled.value)
+                    }
+                    return@withContext
+                }
+                val session = captured.getOrThrow()
+                if (sessionReleased) {
+                    themeRepository.releaseEditSession(session)
+                    return@withContext
+                }
+                val created = ThemeConfigurationEditBaseline(themeRepository, session)
+                baseline = created
+                publish(
+                    persistedTheme = created.configuration,
+                    draftTheme = created.configuration,
+                    highTextContrastEnabled = highTextContrastMonitor.enabled.value,
+                    isReady = true,
+                )
+                observeTarget(created.target.themeId)
+                // 打开页面即锁定一次正式图，后续交接统一走仓库的原子替换。
+                requestSessionSync()
             }
-            val sessionData = session.getOrThrow()
-            editTarget = sessionData.target
-            editSession = sessionData
-            baseConfiguration = sessionData.configuration
-            publish(
-                persistedTheme = sessionData.configuration,
-                draftTheme = sessionData.configuration,
-                highTextContrastEnabled = highTextContrastMonitor.enabled.value,
-                isReady = true,
-            )
-            observeTarget(sessionData.target.themeId)
         }
         viewModelScope.launch {
             highTextContrastMonitor.enabled.collect { enabled ->
@@ -124,41 +131,57 @@ class ConversationDetailCustomizationViewModel(
         targetJob?.cancel()
         targetJob = viewModelScope.launch {
             themeRepository.observeTheme(themeId).collect { configuration ->
-                if (editTarget?.themeId != themeId) {
+                if (baseline?.target?.themeId != themeId) {
                     return@collect
                 }
                 if (configuration == null) {
                     publish(isTargetMissing = true)
                     return@collect
                 }
-                val wasClean =
-                    _uiState.value.draftTheme == baseConfiguration && !_uiState.value.isSaving
+                // 清洁草稿由 publish 触发基线交接；脏草稿只记录库投影，不改绑当前展示。
                 publish(persistedTheme = configuration, isTargetMissing = false)
-                if (wasClean) {
-                    refreshSessionFor(themeId)
-                }
             }
         }
     }
 
-    /** 先持有新目标资源，再释放旧会话；外部更新、保存和放弃共用同一交接。 */
-    private suspend fun refreshSessionFor(themeId: String) {
-        sessionMutex.withLock {
-            if (sessionReleased) {
-                return
-            }
-            val current = editSession ?: return
-            val refreshed = themeRepository.refreshEditSession(current, themeId)
-            if (refreshed.isFailure) {
-                return
-            }
-            val next = refreshed.getOrThrow()
-            if (sessionReleased) {
-                themeRepository.releaseEditSession(next)
-            } else {
-                editSession = next
+    /** 串行化基线交接；在途交接结束后若又有请求，再按最新库交接一次。 */
+    private fun requestSessionSync() {
+        if (sessionReleased) {
+            return
+        }
+        sessionSyncRequested = true
+        if (sessionSyncJob?.isActive == true) {
+            return
+        }
+        sessionSyncJob = viewModelScope.launch {
+            while (sessionSyncRequested && !sessionReleased) {
+                sessionSyncRequested = false
+                syncEditSession()
             }
         }
+    }
+
+    /**
+     * 只有草稿仍等于旧基线时才允许改绑；仓库在交接边界内再次确认，
+     * 返回的投影与页面展示共用同一份受保护快照。
+     */
+    private suspend fun syncEditSession() {
+        val baseline = baseline ?: return
+        baseline.adoptLatest(
+            canAdopt = {
+                !sessionReleased &&
+                    _uiState.value.isReady &&
+                    !_uiState.value.isSaving &&
+                    !_uiState.value.isTargetMissing &&
+                    _uiState.value.draftTheme == baseline.base
+            },
+            onAdopted = { configuration ->
+                // 与资源交接同一临界区展示；旧快照会在之后才释放。
+                if (!sessionReleased) {
+                    publish(persistedTheme = configuration, draftTheme = configuration)
+                }
+            },
+        )
     }
 
     fun setPreviewMode(mode: ThemeMode) {
@@ -449,7 +472,8 @@ class ConversationDetailCustomizationViewModel(
         if (!canEdit()) {
             return
         }
-        val target = editTarget ?: return
+        val baseline = baseline ?: return
+        val target = baseline.target
         // Drop in-flight picks so they cannot mutate draft after the save snapshot/event.
         cancelAllSelections()
         if (!current.hasUnsavedChanges) {
@@ -462,32 +486,33 @@ class ConversationDetailCustomizationViewModel(
         }
         // Claim save synchronously before launching to prevent duplicate concurrent saves.
         val draftSnapshot = current.draftTheme
-        val baseSnapshot = baseConfiguration
+        val baseSnapshot = baseline.base
         publish(isSaving = true)
         viewModelScope.launch {
             try {
                 val result = themeRepository.saveForTarget(
                     target = target,
                     base = baseSnapshot,
+                    session = baseline.session,
                     prepare = { staging ->
                         commitDraftBackgrounds(draftSnapshot, staging)
                     },
                 )
                 when (result) {
                     is ThemeConfigurationSaveResult.Saved -> {
-                        baseConfiguration = result.configuration
-                        editTarget = result.target
-                        refreshSessionFor(result.target.themeId)
+                        // 仓库已在提交锁内把保存目标的正式图移交给本会话；这里只同步页面基线。
+                        baseline.acceptLatest()
+                        val configuration = baseline.configuration
                         val draftsToDiscard = imageDrafts.values.toList()
                         imageDrafts.clear()
                         draftsToDiscard.forEach(themeAssetRepository::discardDraft)
                         publish(
-                            persistedTheme = result.configuration,
-                            draftTheme = result.configuration,
+                            persistedTheme = configuration,
+                            draftTheme = configuration,
                             isSaving = false,
                             isTargetMissing = false,
                         )
-                        observeTarget(result.target.themeId)
+                        observeTarget(baseline.target.themeId)
                         _events.send(
                             if (exitAfterSave) {
                                 ThemeCustomizationEvent.SavedAndExit
@@ -553,17 +578,13 @@ class ConversationDetailCustomizationViewModel(
         if (_uiState.value.isSaving) {
             return
         }
-        val targetId = editTarget?.themeId
+        val baseline = baseline ?: return
         // Cancel in-flight picks before restoring persisted state so late completions cannot
         // recreate dirty draft/image entries after discard.
         cancelAllSelections()
         discardAllImageDrafts()
-        val persisted = _uiState.value.persistedTheme
-        baseConfiguration = persisted
-        publish(draftTheme = persisted)
-        if (targetId != null) {
-            viewModelScope.launch { refreshSessionFor(targetId) }
-        }
+        // 先回到受保护的旧基线；若库已有新投影，publish 会触发一次原子交接后再展示。
+        publish(draftTheme = baseline.base)
     }
 
     override fun onCleared() {
@@ -572,8 +593,10 @@ class ConversationDetailCustomizationViewModel(
         sessionReleased = true
         targetJob?.cancel()
         targetJob = null
-        editSession?.let(themeRepository::releaseEditSessionAsync)
-        editSession = null
+        sessionSyncJob?.cancel()
+        sessionSyncJob = null
+        baseline?.let { themeRepository.releaseEditSessionAsync(it.session) }
+        baseline = null
         selectionJobs.clear()
         imageDrafts.values.forEach(themeAssetRepository::discardDraft)
         imageDrafts.clear()
@@ -673,36 +696,44 @@ class ConversationDetailCustomizationViewModel(
         isReady: Boolean = _uiState.value.isReady,
         isTargetMissing: Boolean = _uiState.value.isTargetMissing,
     ) {
-        var nextBase = baseConfiguration
-        var nextDraft = draftTheme
+        val nextBase = baseline?.base ?: initialConfiguration
+        val nextDraft = draftTheme
+        val shouldAdopt = baseline?.shouldAdopt(
+            draft = nextDraft,
+            persisted = persistedTheme,
+            isReady = isReady,
+            isSaving = isSaving,
+        ) == true
 
-        // Stale-clean rebase: draft matches the old base while persisted moved on (external
-        // update while dirty, then user undid back to base). Do not treat stale base as clean.
-        // Skip while saving so in-flight save publication is not disrupted.
-        if (isReady && !isSaving && nextDraft == nextBase && nextBase != persistedTheme) {
-            if (imageDrafts.isNotEmpty()) {
-                discardAllImageDrafts()
-            }
-            nextBase = persistedTheme
-            nextDraft = persistedTheme
-            baseConfiguration = nextBase
-        }
-
+        // 先落状态再请求交接：主线程立即调度时，交接结果不会被本次旧快照覆盖。
         _uiState.value = ConversationDetailCustomizationUiState(
             persistedTheme = persistedTheme,
             draftTheme = nextDraft,
             previewMode = previewMode,
             highTextContrastEnabled = highTextContrastEnabled,
             isSaving = isSaving,
-            hasUnsavedChanges = nextDraft != baseConfiguration,
+            hasUnsavedChanges = nextDraft != nextBase,
             isReady = isReady,
             isTargetMissing = isTargetMissing,
         )
+
+        // Stale-clean rebase: draft matches the old base while persisted moved on (external
+        // update while dirty, then user undid back to base). 不在此处改绑：由共享交接在持有
+        // 新图后再切换并展示，避免页面短暂引用不受保护的投影。保存期间同样不触发。
+        if (shouldAdopt) {
+            // 草稿已回到基线，残留草稿图不再被引用，随交接一并清理。
+            discardAllImageDrafts()
+            requestSessionSync()
+        }
     }
 
     private fun canEdit(): Boolean {
         val state = _uiState.value
-        return state.isReady && !state.isTargetMissing && !state.isSaving
+        return state.isReady &&
+            !state.isTargetMissing &&
+            !state.isSaving &&
+            !sessionReleased &&
+            baseline != null
     }
 
     private companion object {

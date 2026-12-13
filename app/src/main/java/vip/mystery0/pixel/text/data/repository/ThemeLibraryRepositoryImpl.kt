@@ -136,6 +136,7 @@ internal class ThemeLibraryRepositoryImpl(
     override suspend fun updateWithAssets(
         prepare: suspend (ThemeAssetStaging) -> Unit,
         transform: (ThemeLibrary) -> ThemeLibrary,
+        onCommitted: suspend (ThemeLibrary) -> Unit,
     ): Result<Unit> {
         val loaded = ensureLoaded()
         if (loaded.isFailure) {
@@ -164,9 +165,12 @@ internal class ThemeLibraryRepositoryImpl(
             updateMutex.withLock {
                 currentCoroutineContext().ensureActive()
                 withContext(ioDispatcher + NonCancellable) {
-                    commitLocked(transform = transform, staging = staging) {
-                        indexCommitted = true
-                    }
+                    commitLocked(
+                        transform = transform,
+                        staging = staging,
+                        onIndexCommitted = { indexCommitted = true },
+                        onCommitted = onCommitted,
+                    )
                 }
             }
         } catch (error: CancellationException) {
@@ -192,6 +196,7 @@ internal class ThemeLibraryRepositoryImpl(
         transform: (ThemeLibrary) -> ThemeLibrary,
         staging: AssetStaging?,
         onIndexCommitted: () -> Unit = {},
+        onCommitted: suspend (ThemeLibrary) -> Unit = {},
     ): Result<Unit> {
         if (_loadState.value !is ThemeLibraryLoadState.Ready) {
             staging?.rollback(updateLockHeld = true)
@@ -210,6 +215,14 @@ internal class ThemeLibraryRepositoryImpl(
             _loadState.value = ThemeLibraryLoadState.Ready(next)
             indexCommitted = true
             onIndexCommitted()
+            // 提交回调失败不应推翻已落盘索引；记录后继续完成本次提交。
+            try {
+                onCommitted(next)
+            } catch (error: Throwable) {
+                logger.warning(
+                    "theme committed callback failed type=${error::class.java.simpleName}",
+                )
+            }
             staging?.markCommitted()
             assets.confirmReferenced(next.referencedAssets())
             runCatching { garbageCollectLocked() }

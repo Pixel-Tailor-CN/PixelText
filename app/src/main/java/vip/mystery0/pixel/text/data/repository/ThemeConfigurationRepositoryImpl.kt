@@ -18,6 +18,7 @@ import vip.mystery0.pixel.text.data.theme.applyLegacyConfiguration
 import vip.mystery0.pixel.text.data.theme.mergeLegacyConfigurations
 import vip.mystery0.pixel.text.data.theme.toLegacyConfiguration
 import vip.mystery0.pixel.text.domain.theme.CURRENT_THEME_SCHEMA_VERSION
+import vip.mystery0.pixel.text.domain.theme.ThemeAssetSnapshot
 import vip.mystery0.pixel.text.domain.theme.ThemeAssetStaging
 import vip.mystery0.pixel.text.domain.theme.ThemeConfiguration
 import vip.mystery0.pixel.text.domain.theme.ThemeConfigurationEditSession
@@ -58,9 +59,8 @@ class ThemeConfigurationRepositoryImpl(
         return libraryRepository.ensureLoaded().map { }
     }
 
-    override suspend fun captureEditSession(
-        themeId: String?,
-    ): Result<ThemeConfigurationEditSession> {
+    /** 捕获目标投影与正式图快照；失败时保证快照已释放。 */
+    private suspend fun captureSession(themeId: String?): Result<CapturedEditSession> {
         val snapshot = try {
             libraryRepository.acquireAssetSnapshot()
         } catch (error: CancellationException) {
@@ -74,20 +74,35 @@ class ThemeConfigurationRepositoryImpl(
         } else {
             library.findTheme(themeId)
         }
-        if (theme == null) {
-            snapshot.release()
-            return Result.failure(IllegalStateException("theme target missing"))
-        }
-        val configuration = library.toLegacyConfiguration(theme.id)
-        if (configuration == null) {
+        val configuration = theme?.let { library.toLegacyConfiguration(it.id) }
+        if (theme == null || configuration == null) {
             snapshot.release()
             return Result.failure(IllegalStateException("theme target missing"))
         }
         return Result.success(
-            ThemeConfigurationEditSession(
+            CapturedEditSession(
                 target = ThemeConfigurationEditTarget(theme.id, theme.revision),
                 configuration = configuration,
-                assetSnapshot = snapshot,
+                snapshot = snapshot,
+            ),
+        )
+    }
+
+    override suspend fun captureEditSession(
+        themeId: String?,
+    ): Result<ThemeConfigurationEditSession> {
+        val captured = captureSession(themeId)
+        if (captured.isFailure) {
+            return Result.failure(
+                captured.exceptionOrNull() ?: IllegalStateException("theme target missing"),
+            )
+        }
+        val next = captured.getOrThrow()
+        return Result.success(
+            ThemeConfigurationEditSession(
+                target = next.target,
+                configuration = next.configuration,
+                snapshot = next.snapshot,
             ),
         )
     }
@@ -95,19 +110,44 @@ class ThemeConfigurationRepositoryImpl(
     override suspend fun refreshEditSession(
         session: ThemeConfigurationEditSession,
         themeId: String,
+        canAdopt: () -> Boolean,
+        onAdopted: (ThemeConfiguration) -> Unit,
     ): Result<ThemeConfigurationEditSession> {
-        // 先捕获新目标的快照，成功后才释放旧快照，避免交接空窗。
-        val refreshed = captureEditSession(themeId)
-        if (refreshed.isFailure) {
-            return refreshed
+        // 整个交接不可取消：新快照要么进入会话，要么在此释放，调用方返回时被取消也不滞留。
+        return withContext(NonCancellable) {
+            val captured = captureSession(themeId)
+            if (captured.isFailure) {
+                return@withContext Result.failure(
+                    captured.exceptionOrNull() ?: IllegalStateException("theme target missing"),
+                )
+            }
+            val next = captured.getOrThrow()
+            val handover = session.adoptOrRelease(
+                newTarget = next.target,
+                newConfiguration = next.configuration,
+                snapshot = next.snapshot,
+                canAdopt = canAdopt,
+            )
+            try {
+                // 先让页面展示新投影，再释放旧快照；回调不挂起，用户编辑不会插在两者之间。
+                if (handover.adopted) {
+                    onAdopted(session.configuration)
+                }
+            } finally {
+                handover.snapshotToRelease?.release()
+            }
+            if (handover.adopted) {
+                Result.success(session)
+            } else {
+                Result.failure(EditSessionHandoverDeclined())
+            }
         }
-        val next = refreshed.getOrThrow()
-        session.assetSnapshot.release()
-        return Result.success(next)
     }
 
     override suspend fun releaseEditSession(session: ThemeConfigurationEditSession) {
-        session.assetSnapshot.release()
+        withContext(NonCancellable) {
+            session.takeSnapshotForRelease()?.release()
+        }
     }
 
     override fun releaseEditSessionAsync(session: ThemeConfigurationEditSession) {
@@ -122,6 +162,7 @@ class ThemeConfigurationRepositoryImpl(
     override suspend fun saveForTarget(
         target: ThemeConfigurationEditTarget,
         base: ThemeConfiguration,
+        session: ThemeConfigurationEditSession?,
         prepare: suspend (ThemeAssetStaging) -> ThemeConfiguration,
     ): ThemeConfigurationSaveResult {
         val loaded = ensureLoaded()
@@ -166,6 +207,24 @@ class ThemeConfigurationRepositoryImpl(
                 savedTargetId = application.targetThemeId
                 savedLibrary = application.library
                 application.library
+            },
+            onCommitted = { committed ->
+                // 索引已提交且仍持有提交锁：此时接管保存目标的正式图，外部删除只能排在后面。
+                val targetId = savedTargetId
+                if (session != null && targetId != null) {
+                    val theme = committed.findTheme(targetId)
+                    val configuration = committed.toLegacyConfiguration(targetId)
+                    if (theme != null && configuration != null) {
+                        val snapshot = libraryRepository.acquireAssetSnapshot()
+                        val handover = session.adoptOrRelease(
+                            newTarget = ThemeConfigurationEditTarget(theme.id, theme.revision),
+                            newConfiguration = configuration,
+                            snapshot = snapshot,
+                            canAdopt = { true },
+                        )
+                        handover.snapshotToRelease?.release()
+                    }
+                }
             },
         )
         if (result.isSuccess) {
@@ -262,4 +321,13 @@ class ThemeConfigurationRepositoryImpl(
     private class LegacySaveAbort(
         val result: ThemeConfigurationSaveResult,
     ) : IllegalStateException("theme save aborted")
+
+    /** 交接边界内确认草稿已变脏或页面已退出；旧保护保持不变。 */
+    private class EditSessionHandoverDeclined : IllegalStateException("theme session handover declined")
+
+    private class CapturedEditSession(
+        val target: ThemeConfigurationEditTarget,
+        val configuration: ThemeConfiguration,
+        val snapshot: ThemeAssetSnapshot,
+    )
 }

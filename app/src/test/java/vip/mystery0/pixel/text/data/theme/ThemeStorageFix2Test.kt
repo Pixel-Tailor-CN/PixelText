@@ -15,6 +15,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -46,8 +47,8 @@ import vip.mystery0.pixel.text.domain.theme.ThemeColorReference
 import vip.mystery0.pixel.text.domain.theme.ThemeColorSelection
 import vip.mystery0.pixel.text.domain.theme.ThemeColorType
 import vip.mystery0.pixel.text.domain.theme.ThemeConfiguration
+import vip.mystery0.pixel.text.domain.theme.ThemeConfigurationEditBaseline
 import vip.mystery0.pixel.text.domain.theme.ThemeConfigurationEditField
-import vip.mystery0.pixel.text.domain.theme.ThemeConfigurationEditSession
 import vip.mystery0.pixel.text.domain.theme.ThemeConfigurationSaveResult
 import vip.mystery0.pixel.text.domain.theme.ThemeImageDraft
 import vip.mystery0.pixel.text.domain.theme.ThemeImageReference
@@ -290,6 +291,146 @@ class ThemeStorageFix2Test {
         assertNotNull(store.resolve(ref("bg_new")))
         facade.releaseEditSession(refreshed)
         assertNull(store.resolve(ref("bg_new")))
+    }
+
+    @Test
+    fun cancelledEditSessionHandoffKeepsNewSnapshotReclaimable() = runBlocking {
+        val theme = detailTheme(id = "theme_a", installedAt = 1000L, lightBg = "bg_11")
+        writeAsset("bg_11", 11)
+        persistInitial(libraryOf(theme, active = "theme_a"))
+        val store = newAssetStore()
+        // 回收在 IO 调度器执行，才能在释放旧快照期间从测试线程取消调用者。
+        val repository = newRepository(store, Dispatchers.Default)
+        assertTrue(repository.ensureLoaded().isSuccess)
+        val facade = newFacade(repository)
+        val session = facade.captureEditSession().getOrThrow()
+
+        val entered = CompletableDeferred<Unit>()
+        val release = CountDownLatch(1)
+        val armed = AtomicBoolean(true)
+        fs.listGate = { directory ->
+            if (directory.name == "assets" && armed.compareAndSet(true, false)) {
+                entered.complete(Unit)
+                check(release.await(5, TimeUnit.SECONDS))
+            }
+        }
+        val handoff = async(Dispatchers.Unconfined, start = CoroutineStart.UNDISPATCHED) {
+            facade.refreshEditSession(session, "theme_a").getOrThrow()
+        }
+        try {
+            withTimeout(5000) { entered.await() }
+            handoff.cancel()
+        } finally {
+            fs.listGate = null
+            release.countDown()
+        }
+        withTimeout(5000) { handoff.join() }
+
+        // 不能从已取消的 Deferred 取回新会话；释放原会话必须覆盖交接后的资源。
+        facade.releaseEditSession(session)
+        assertTrue(repository.update { it.deleteTheme("theme_a") }.isSuccess)
+        assertNull("取消交接后新快照不得滞留", store.resolve(ref("bg_11")))
+    }
+
+    @Test
+    fun dirtyDraftDoesNotRebindBaselineAndKeepsOldImageProtected() = runBlocking {
+        val theme = detailTheme(id = "theme_a", installedAt = 1000L)
+        persistInitial(libraryOf(theme, active = "theme_a"))
+        val store = newAssetStore()
+        val repository = newRepository(store, Dispatchers.Unconfined)
+        assertTrue(repository.ensureLoaded().isSuccess)
+        writeAsset("bg_11", 11)
+        switchExternalBackground(repository, "theme_a", "bg_11")
+        val facade = newFacade(repository)
+        val session = facade.captureEditSession().getOrThrow()
+        val baseline = ThemeConfigurationEditBaseline(facade, session)
+
+        writeAsset("bg_33", 33)
+        switchExternalBackground(repository, "theme_a", "bg_33")
+        val persisted = repository.library.value.toLegacyConfiguration("theme_a")!!
+        val dirtyDraft = baseline.base.recolor(BLUE)
+        assertFalse(
+            "脏草稿不得自动切到外部新图",
+            baseline.shouldAdopt(dirtyDraft, persisted, isReady = true, isSaving = false),
+        )
+        var displayed: ThemeConfiguration? = null
+        val adopted = baseline.adoptLatest(canAdopt = { false }, onAdopted = { displayed = it })
+        assertNull("交接边界内草稿已变脏时应保留旧基线", adopted)
+        assertNull("拒绝交接不得把新基线展示出去", displayed)
+        assertEquals(ref("bg_11"), baseline.base.conversationDetail.light.backgroundImage)
+
+        assertTrue(repository.update { it.deleteTheme("theme_a") }.isSuccess)
+        assertNotNull("脏草稿展示的旧图必须仍可读", store.resolve(ref("bg_11")))
+        assertNull("未被采用的交换图应随目标删除回收", store.resolve(ref("bg_33")))
+        baseline.release()
+        assertNull(store.resolve(ref("bg_11")))
+    }
+
+    @Test
+    fun manualUndoRebindsBaselineToProtectedExternalImage() = runBlocking {
+        val theme = detailTheme(id = "theme_a", installedAt = 1000L)
+        persistInitial(libraryOf(theme, active = "theme_a"))
+        val store = newAssetStore()
+        val repository = newRepository(store, Dispatchers.Unconfined)
+        assertTrue(repository.ensureLoaded().isSuccess)
+        writeAsset("bg_11", 11)
+        switchExternalBackground(repository, "theme_a", "bg_11")
+        val facade = newFacade(repository)
+        val session = facade.captureEditSession().getOrThrow()
+        val baseline = ThemeConfigurationEditBaseline(facade, session)
+
+        writeAsset("bg_33", 33)
+        switchExternalBackground(repository, "theme_a", "bg_33")
+        val persisted = repository.library.value.toLegacyConfiguration("theme_a")!!
+        // 用户把颜色等改动撤回，草稿重新等于旧基线。
+        assertTrue(
+            baseline.shouldAdopt(baseline.base, persisted, isReady = true, isSaving = false),
+        )
+        var displayed: ThemeConfiguration? = null
+        val adopted = baseline.adoptLatest(canAdopt = { true }, onAdopted = { displayed = it })
+        assertNotNull(adopted)
+        assertEquals(ref("bg_33"), adopted!!.conversationDetail.light.backgroundImage)
+        assertEquals("展示投影必须与交接结果一致", adopted, displayed)
+        assertEquals(adopted, baseline.configuration)
+        assertNull("交接后旧图应回收", store.resolve(ref("bg_11")))
+
+        assertTrue(repository.update { it.deleteTheme("theme_a") }.isSuccess)
+        assertNotNull("自动变基展示的新图必须受保护", store.resolve(ref("bg_33")))
+        baseline.release()
+        assertNull(store.resolve(ref("bg_33")))
+    }
+
+    @Test
+    fun saveHandsOffNewImageBeforeQueuedDeleteRuns() = runBlocking {
+        persistInitial(ThemeLibrary())
+        val store = newAssetStore()
+        val repository = newRepository(store, Dispatchers.Unconfined)
+        assertTrue(repository.ensureLoaded().isSuccess)
+        val facade = newFacade(repository)
+        val session = facade.captureEditSession().getOrThrow()
+        val savedTarget = "created"
+        // 另一个合法调用者一看到新安装项就删除，模拟主控观察到的提交后空窗。
+        val queuedDelete = launch(Dispatchers.Unconfined, start = CoroutineStart.UNDISPATCHED) {
+            repository.library.first { it.findTheme(savedTarget) != null }
+            repository.update { it.deleteTheme(savedTarget) }.getOrThrow()
+        }
+        val result = facade.saveForTarget(
+            target = session.target,
+            base = session.configuration,
+            session = session,
+        ) { staging ->
+            val image = staging.publish(byteArrayOf(42)).getOrThrow()
+            session.configuration.withLightBackground(image)
+        }
+        assertTrue(result is ThemeConfigurationSaveResult.Saved)
+        withTimeout(5000) { queuedDelete.join() }
+        val saved = result as ThemeConfigurationSaveResult.Saved
+        val image = saved.configuration.conversationDetail.light.backgroundImage!!
+        assertEquals(savedTarget, session.target.themeId)
+        assertNull("目标已删除，不得复活", repository.library.value.findTheme(savedTarget))
+        assertNotNull("保存会话应在删除运行前已持有新图", store.resolve(image))
+        facade.releaseEditSession(session)
+        assertNull(store.resolve(image))
     }
 
     @Test
@@ -921,6 +1062,26 @@ class ThemeStorageFix2Test {
         )
     }
 
+    private suspend fun switchExternalBackground(
+        repository: ThemeLibraryRepositoryImpl,
+        themeId: String,
+        assetId: String,
+    ) {
+        assertTrue(
+            repository.update { current ->
+                current.updateThemeOverrides(themeId) { overrides ->
+                    overrides.copy(
+                        detail = overrides.detail.copy(
+                            light = overrides.detail.light.copy(
+                                background = ThemeBackground.image(ref(assetId)),
+                            ),
+                        ),
+                    )
+                }
+            }.isSuccess,
+        )
+    }
+
     private fun oneShotIndexGate(): Gate {
         val entered = CompletableDeferred<Unit>()
         val release = CountDownLatch(1)
@@ -1065,6 +1226,7 @@ class ThemeStorageFix2Test {
         @Volatile var publishGate: ((File) -> Unit)? = null
         @Volatile var postPublishGate: ((File) -> Unit)? = null
         @Volatile var readGate: (() -> Unit)? = null
+        @Volatile var listGate: ((File) -> Unit)? = null
         @Volatile var lateCollision: Boolean = false
 
         override fun ensureDirectory(directory: File): Boolean = delegate.ensureDirectory(directory)
@@ -1088,7 +1250,10 @@ class ThemeStorageFix2Test {
             postPublishGate?.invoke(target)
         }
         override fun delete(file: File): Boolean = delegate.delete(file)
-        override fun listFiles(directory: File): List<File> = delegate.listFiles(directory)
+        override fun listFiles(directory: File): List<File> {
+            listGate?.invoke(directory)
+            return delegate.listFiles(directory)
+        }
     }
 
     private companion object {
