@@ -194,7 +194,7 @@ class ThemeLibraryTest {
     }
 
     @Test
-    fun globalBackgroundOverrideDistinguishesNoneInheritAndImage() {
+    fun globalBackgroundOverrideSupportsNoneAndImageButNotInherit() {
         val author = installedTheme(
             id = "theme_a",
             original = ThemeVisuals(
@@ -206,46 +206,44 @@ class ThemeLibraryTest {
         )
         val library = libraryWith(author)
 
-        val noneAndInherit = library.withThemeOverrides(
-            themeId = "theme_a",
-            overrides = ThemeOverrides(
+        val none = library.updateThemeOverrides("theme_a") { current ->
+            current.copy(
                 globalBackground = ThemeBackgroundOverrides(
                     light = ThemeBackground.none(),
-                    dark = ThemeBackground.inherit(),
+                    dark = ThemeBackground.none(),
                 ),
-            ),
+            )
+        }
+        val noneVisuals = none.findTheme("theme_a")!!.effectiveVisuals()
+        assertEquals(
+            ResolvedThemeBackground(null, ThemeBackgroundOrigin.NONE),
+            noneVisuals.resolveBackground(ThemeBackgroundScope.GLOBAL, ThemeMode.LIGHT),
         )
-        val noneVisuals = noneAndInherit.findTheme("theme_a")!!.effectiveVisuals()
         assertEquals(
             ThemeBackground.none(),
             noneVisuals.globalBackground.effectiveBackground(ThemeMode.LIGHT),
         )
-        assertEquals(
-            ThemeBackground.inherit(),
-            noneVisuals.globalBackground.effectiveBackground(ThemeMode.DARK),
-        )
-        assertTrue(noneAndInherit.findTheme("theme_a")!!.hasVisualOverrides)
+        assertTrue(none.findTheme("theme_a")!!.hasVisualOverrides)
         assertEquals(
             setOf(image("bg_gl_orig"), image("bg_gd_orig")),
-            noneAndInherit.referencedAssets(),
+            none.referencedAssets(),
         )
 
-        val custom = noneAndInherit.withThemeOverrides(
-            themeId = "theme_a",
-            overrides = ThemeOverrides(
-                globalBackground = ThemeBackgroundOverrides(
+        val custom = none.updateThemeOverrides("theme_a") { current ->
+            current.copy(
+                globalBackground = current.globalBackground.copy(
                     light = ThemeBackground.image(image("bg_gl_user")),
-                    dark = ThemeBackground.inherit(),
+                    dark = null,
                 ),
-            ),
-        )
+            )
+        }
         val customVisuals = custom.findTheme("theme_a")!!.effectiveVisuals()
         assertEquals(
-            ThemeBackground.image(image("bg_gl_user")),
-            customVisuals.globalBackground.effectiveBackground(ThemeMode.LIGHT),
+            ResolvedThemeBackground(image("bg_gl_user"), ThemeBackgroundOrigin.PAGE),
+            customVisuals.resolveBackground(ThemeBackgroundScope.GLOBAL, ThemeMode.LIGHT),
         )
         assertEquals(
-            ThemeBackground.inherit(),
+            ThemeBackground.image(image("bg_gd_orig")),
             customVisuals.globalBackground.effectiveBackground(ThemeMode.DARK),
         )
         assertEquals(
@@ -256,6 +254,216 @@ class ThemeLibraryTest {
             ),
             custom.referencedAssets(),
         )
+
+        val inheritNormalized = library.updateThemeOverrides("theme_a") { current ->
+            current.copy(
+                globalBackground = ThemeBackgroundOverrides(
+                    light = ThemeBackground.inherit(),
+                    dark = ThemeBackground.inherit(),
+                ),
+            )
+        }.findTheme("theme_a")!!
+        assertEquals(
+            ThemeBackground.none(),
+            inheritNormalized.overrides.globalBackground.light,
+        )
+        assertEquals(
+            ThemeBackground.none(),
+            inheritNormalized.overrides.globalBackground.dark,
+        )
+    }
+
+    @Test
+    fun listBackgroundDistinguishesInheritGlobalNoneAndOwnImage() {
+        val author = installedTheme(
+            id = "theme_a",
+            original = ThemeVisuals(
+                globalBackground = ThemeBackgrounds(
+                    light = ThemeBackground.image(image("bg_global_l")),
+                    dark = ThemeBackground.none(),
+                ),
+                list = ConversationListVisuals(
+                    backgrounds = ThemeBackgrounds(
+                        light = ThemeBackground.inherit(),
+                        dark = ThemeBackground.inherit(),
+                    ),
+                ),
+                detail = ConversationDetailVisuals(
+                    backgrounds = ThemeBackgrounds(
+                        light = ThemeBackground.inherit(),
+                        dark = ThemeBackground.inherit(),
+                    ),
+                ),
+            ),
+        )
+        val library = libraryWith(author)
+
+        val inheritedList = library.findTheme("theme_a")!!.effectiveVisuals()
+            .resolveBackground(ThemeBackgroundScope.LIST, ThemeMode.LIGHT)
+        assertEquals(
+            ResolvedThemeBackground(image("bg_global_l"), ThemeBackgroundOrigin.GLOBAL),
+            inheritedList,
+        )
+        val inheritedDetail = library.findTheme("theme_a")!!.effectiveVisuals()
+            .resolveBackground(ThemeBackgroundScope.DETAIL, ThemeMode.LIGHT)
+        assertEquals(
+            ResolvedThemeBackground(image("bg_global_l"), ThemeBackgroundOrigin.GLOBAL),
+            inheritedDetail,
+        )
+
+        val listNone = library.updateThemeOverrides("theme_a") { current ->
+            current.copy(
+                list = current.list.copy(
+                    light = current.list.light.copy(background = ThemeBackground.none()),
+                ),
+            )
+        }
+        assertEquals(
+            ResolvedThemeBackground(null, ThemeBackgroundOrigin.NONE),
+            listNone.findTheme("theme_a")!!.effectiveVisuals()
+                .resolveBackground(ThemeBackgroundScope.LIST, ThemeMode.LIGHT),
+        )
+        assertEquals(
+            ResolvedThemeBackground(image("bg_global_l"), ThemeBackgroundOrigin.GLOBAL),
+            listNone.findTheme("theme_a")!!.effectiveVisuals()
+                .resolveBackground(ThemeBackgroundScope.DETAIL, ThemeMode.LIGHT),
+        )
+        assertEquals(
+            ThemeBackground.image(image("bg_global_l")),
+            listNone.findTheme("theme_a")!!.effectiveVisuals().globalBackground
+                .effectiveBackground(ThemeMode.LIGHT),
+        )
+
+        val listOwn = listNone.updateThemeOverrides("theme_a") { current ->
+            current.copy(
+                list = current.list.copy(
+                    light = current.list.light.copy(
+                        background = ThemeBackground.image(image("bg_list_user")),
+                    ),
+                ),
+            )
+        }
+        assertEquals(
+            ResolvedThemeBackground(image("bg_list_user"), ThemeBackgroundOrigin.PAGE),
+            listOwn.findTheme("theme_a")!!.effectiveVisuals()
+                .resolveBackground(ThemeBackgroundScope.LIST, ThemeMode.LIGHT),
+        )
+        assertEquals(
+            setOf(image("bg_global_l"), image("bg_list_user")),
+            listOwn.referencedAssets(),
+        )
+
+        val restored = listOwn.restoreListAppearance("theme_a", ThemeMode.LIGHT)
+        assertEquals(
+            ResolvedThemeBackground(image("bg_global_l"), ThemeBackgroundOrigin.GLOBAL),
+            restored.findTheme("theme_a")!!.effectiveVisuals()
+                .resolveBackground(ThemeBackgroundScope.LIST, ThemeMode.LIGHT),
+        )
+        assertEquals(
+            ResolvedThemeBackground(image("bg_global_l"), ThemeBackgroundOrigin.GLOBAL),
+            restored.findTheme("theme_a")!!.effectiveVisuals()
+                .resolveBackground(ThemeBackgroundScope.DETAIL, ThemeMode.LIGHT),
+        )
+    }
+
+    @Test
+    fun listAppearanceOverridesKeepModesIndependentAndRestoreScoped() {
+        val author = installedTheme(
+            id = "theme_a",
+            revision = 1L,
+            original = ThemeVisuals(
+                list = ConversationListVisuals(
+                    light = ConversationListAppearance(
+                        rowBackgroundColor = customColor("#FF101010"),
+                        rowBackgroundOpacity = 0.86f,
+                        senderColor = customColor("#FF111111"),
+                        summaryColor = customColor("#FF222222"),
+                        timestampColor = customColor("#FF333333"),
+                        unreadIndicatorColor = customColor("#FF444444"),
+                    ),
+                    dark = ConversationListAppearance(
+                        rowBackgroundColor = customColor("#FF505050"),
+                        rowBackgroundOpacity = 0.7f,
+                    ),
+                    backgrounds = ThemeBackgrounds(
+                        light = ThemeBackground.image(image("bg_list_l")),
+                        dark = ThemeBackground.image(image("bg_list_d")),
+                    ),
+                ),
+                detail = ConversationDetailVisuals(
+                    light = ConversationDetailColors(
+                        sentBubbleColor = customColor("#FF112233"),
+                    ),
+                ),
+            ),
+        )
+        val library = libraryWith(author).updateThemeOverrides("theme_a") { current ->
+            current.copy(
+                list = current.list.copy(
+                    light = ConversationListAppearanceOverrides(
+                        rowBackgroundOpacity = 0.4f,
+                        senderColor = ThemeColorSelection.inherit(),
+                        background = ThemeBackground.none(),
+                    ),
+                    dark = ConversationListAppearanceOverrides(
+                        summaryColor = ThemeColorSelection.custom(
+                            customColor("#FF778899"),
+                        ),
+                    ),
+                ),
+            )
+        }
+        val overridden = library.findTheme("theme_a")!!.effectiveVisuals()
+        assertEquals(0.4f, overridden.list.light.rowBackgroundOpacity)
+        assertNull(overridden.list.light.senderColor)
+        assertEquals(
+            customColor("#FF101010"),
+            overridden.list.light.rowBackgroundColor,
+        )
+        assertEquals(
+            customColor("#FF778899"),
+            overridden.list.dark.summaryColor,
+        )
+        assertEquals(
+            ThemeBackground.none(),
+            overridden.list.backgrounds.effectiveBackground(ThemeMode.LIGHT),
+        )
+        assertEquals(
+            customColor("#FF112233"),
+            overridden.detail.light.sentBubbleColor,
+        )
+
+        val restoredLight = library.restoreListAppearance("theme_a", ThemeMode.LIGHT)
+        val afterLight = restoredLight.findTheme("theme_a")!!.effectiveVisuals()
+        assertEquals(
+            customColor("#FF111111"),
+            afterLight.list.light.senderColor,
+        )
+        assertEquals(
+            customColor("#FF778899"),
+            afterLight.list.dark.summaryColor,
+        )
+        assertEquals(
+            customColor("#FF112233"),
+            afterLight.detail.light.sentBubbleColor,
+        )
+        assertEquals(3L, restoredLight.findTheme("theme_a")!!.revision)
+
+        val fullyRestored = restoredLight.restoreOriginal("theme_a")
+        val afterFull = fullyRestored.findTheme("theme_a")!!.effectiveVisuals()
+        assertEquals(
+            customColor("#FF111111"),
+            afterFull.list.light.senderColor,
+        )
+        assertEquals(
+            0.7f,
+            afterFull.list.dark.rowBackgroundOpacity,
+        )
+        assertEquals(
+            ThemeBackground.image(image("bg_list_l")),
+            afterFull.list.backgrounds.effectiveBackground(ThemeMode.LIGHT),
+        )
+        assertEquals(4L, fullyRestored.findTheme("theme_a")!!.revision)
     }
 
     @Test
@@ -319,6 +527,10 @@ class ThemeLibraryTest {
             customColor("#FF112233"),
             restoredSentVisuals.detail.light.sentBubbleColor,
         )
+        assertEquals(
+            customColor("#FF445566"),
+            restoredSentVisuals.detail.light.inputBackgroundColor,
+        )
         assertTrue(restoredSent.hasVisualOverrides)
 
         val restoredAll = library.withThemeOverrides(
@@ -332,6 +544,275 @@ class ThemeLibraryTest {
             restoredAllVisuals.detail.light.sentBubbleColor,
         )
         assertFalse(restoredAll.hasVisualOverrides)
+    }
+
+    @Test
+    fun colorSourceOverridesKeepSeedsAndRestoreModesIndependently() {
+        val author = installedTheme(
+            id = "theme_a",
+            revision = 1L,
+            original = ThemeVisuals(
+                colorSource = ThemeColorSource(
+                    kind = ThemeColorSourceKind.FIXED_SEED,
+                    paletteVersion = 2,
+                    useSameSeed = false,
+                    lightSeedColor = 0xFF112233.toInt(),
+                    darkSeedColor = 0xFF445566.toInt(),
+                ),
+            ),
+        )
+        val library = libraryWith(author).updateThemeOverrides("theme_a") { current ->
+            current.copy(
+                colorSource = ThemeColorSourceOverrides(
+                    kind = ThemeColorSourceKind.SYSTEM_DYNAMIC,
+                    lightSeedColor = 0xFF778899.toInt(),
+                    darkSeedColor = 0xFFAABBCC.toInt(),
+                ),
+            )
+        }
+        val effective = library.findTheme("theme_a")!!.effectiveVisuals().colorSource
+        assertEquals(ThemeColorSourceKind.SYSTEM_DYNAMIC, effective.kind)
+        assertEquals(2, effective.paletteVersion)
+        assertFalse(effective.useSameSeed)
+        assertEquals(0xFF778899.toInt(), effective.lightSeedColor)
+        assertEquals(0xFFAABBCC.toInt(), effective.darkSeedColor)
+        assertEquals(0xFF778899.toInt(), effective.seedFor(ThemeMode.LIGHT))
+        assertEquals(0xFFAABBCC.toInt(), effective.seedFor(ThemeMode.DARK))
+
+        val restoredLight = library.restoreColorSeed("theme_a", ThemeMode.LIGHT)
+        val afterLight = restoredLight.findTheme("theme_a")!!.effectiveVisuals().colorSource
+        assertEquals(0xFF112233.toInt(), afterLight.lightSeedColor)
+        assertEquals(0xFFAABBCC.toInt(), afterLight.darkSeedColor)
+        assertEquals(ThemeColorSourceKind.SYSTEM_DYNAMIC, afterLight.kind)
+
+        val restoredSource = restoredLight.restoreColorSource("theme_a")
+        val afterSource = restoredSource.findTheme("theme_a")!!.effectiveVisuals().colorSource
+        assertEquals(ThemeColorSourceKind.FIXED_SEED, afterSource.kind)
+        assertEquals(0xFF112233.toInt(), afterSource.lightSeedColor)
+        assertEquals(0xFF445566.toInt(), afterSource.darkSeedColor)
+
+        val systemAuthor = installedTheme(
+            id = "theme_b",
+            original = ThemeVisuals(colorSource = ThemeColorSource()),
+        )
+        val fixedByUser = libraryWith(systemAuthor).updateThemeOverrides("theme_b") { current ->
+            current.copy(
+                colorSource = ThemeColorSourceOverrides(
+                    kind = ThemeColorSourceKind.FIXED_SEED,
+                    lightSeedColor = 0xFF0A0B0C.toInt(),
+                ),
+            )
+        }
+        assertEquals(
+            ThemeColorSourceKind.FIXED_SEED,
+            fixedByUser.findTheme("theme_b")!!.effectiveVisuals().colorSource.kind,
+        )
+        val restoredSystem = fixedByUser.restoreColorSource("theme_b")
+        assertEquals(
+            ThemeColorSourceKind.SYSTEM_DYNAMIC,
+            restoredSystem.findTheme("theme_b")!!.effectiveVisuals().colorSource.kind,
+        )
+    }
+
+    @Test
+    fun normalizedColorSourceKeepsSeedsWhenKindOrSharingChanges() {
+        val author = installedTheme(
+            id = "theme_a",
+            original = ThemeVisuals(
+                colorSource = ThemeColorSource(
+                    kind = ThemeColorSourceKind.SYSTEM_DYNAMIC,
+                    paletteVersion = 0,
+                    useSameSeed = false,
+                    lightSeedColor = 0xFF010203.toInt(),
+                    darkSeedColor = 0xFF040506.toInt(),
+                ),
+            ),
+        )
+        val normalizedTheme = libraryWith(author).normalized().findTheme("theme_a")!!
+        assertEquals(
+            ThemeColorSource(
+                kind = ThemeColorSourceKind.SYSTEM_DYNAMIC,
+                paletteVersion = 1,
+                useSameSeed = false,
+                lightSeedColor = 0xFF010203.toInt(),
+                darkSeedColor = 0xFF040506.toInt(),
+            ),
+            normalizedTheme.original.colorSource,
+        )
+
+        val darkOnly = installedTheme(
+            id = "theme_b",
+            original = ThemeVisuals(
+                colorSource = ThemeColorSource(
+                    kind = ThemeColorSourceKind.FIXED_SEED,
+                    paletteVersion = 3,
+                    useSameSeed = true,
+                    darkSeedColor = 0xFF070809.toInt(),
+                ),
+            ),
+        )
+        val darkOnlySource = libraryWith(author, darkOnly).normalized()
+            .findTheme("theme_b")!!.original.colorSource
+        assertEquals(ThemeColorSourceKind.FIXED_SEED, darkOnlySource.kind)
+        assertEquals(0xFF070809.toInt(), darkOnlySource.seedFor(ThemeMode.LIGHT))
+        assertEquals(0xFF070809.toInt(), darkOnlySource.seedFor(ThemeMode.DARK))
+
+        val sharedSeed = ThemeColorSource(
+            kind = ThemeColorSourceKind.FIXED_SEED,
+            useSameSeed = true,
+            lightSeedColor = 0xFF0A0B0C.toInt(),
+        )
+        assertEquals(0xFF0A0B0C.toInt(), sharedSeed.seedFor(ThemeMode.LIGHT))
+        assertEquals(0xFF0A0B0C.toInt(), sharedSeed.seedFor(ThemeMode.DARK))
+    }
+
+    @Test
+    fun colorSourceOverridesMergeLightAndDarkSeedsIndependently() {
+        val baseOverrides = ThemeOverrides(
+            colorSource = ThemeColorSourceOverrides(
+                lightSeedColor = 0xFF111111.toInt(),
+            ),
+        )
+        val base = ThemeLibrary(
+            installedThemes = listOf(
+                InstalledTheme.builtin(),
+                installedTheme(
+                    id = "theme_a",
+                    revision = 2L,
+                    overrides = baseOverrides,
+                ),
+            ),
+        )
+        val latest = base.updateThemeOverrides("theme_a") { current ->
+            current.copy(
+                colorSource = current.colorSource.copy(
+                    darkSeedColor = 0xFF222222.toInt(),
+                ),
+            )
+        }
+        val draft = baseOverrides.copy(
+            colorSource = baseOverrides.colorSource.copy(
+                lightSeedColor = 0xFF333333.toInt(),
+            ),
+        )
+        val merged = latest.mergeThemeOverrides(
+            themeId = "theme_a",
+            baseRevision = 2L,
+            baseOverrides = baseOverrides,
+            draftOverrides = draft,
+        )
+        assertTrue(merged is ThemeOverridesMergeResult.Merged)
+        val mergedColorSource =
+            (merged as ThemeOverridesMergeResult.Merged).overrides.colorSource
+        assertEquals(0xFF333333.toInt(), mergedColorSource.lightSeedColor)
+        assertEquals(0xFF222222.toInt(), mergedColorSource.darkSeedColor)
+
+        val conflictLatest = base.updateThemeOverrides("theme_a") { current ->
+            current.copy(
+                colorSource = current.colorSource.copy(
+                    lightSeedColor = 0xFF444444.toInt(),
+                ),
+            )
+        }
+        val conflict = conflictLatest.mergeThemeOverrides(
+            themeId = "theme_a",
+            baseRevision = 2L,
+            baseOverrides = baseOverrides,
+            draftOverrides = draft,
+        )
+        assertTrue(conflict is ThemeOverridesMergeResult.Conflict)
+        assertEquals(
+            setOf(ThemeOverrideField.COLOR_SOURCE_LIGHT_SEED),
+            (conflict as ThemeOverridesMergeResult.Conflict).conflictingFields,
+        )
+        assertEquals(
+            0xFF444444.toInt(),
+            conflictLatest.findTheme("theme_a")!!.overrides.colorSource.lightSeedColor,
+        )
+    }
+
+    @Test
+    fun listSharedBackgroundPreservesHiddenSlotAndClosesBackToIndependent() {
+        val author = installedTheme(
+            id = "theme_a",
+            original = ThemeVisuals(
+                list = ConversationListVisuals(
+                    backgrounds = ThemeBackgrounds(
+                        light = ThemeBackground.image(image("bg_list_l")),
+                        dark = ThemeBackground.image(image("bg_list_d")),
+                    ),
+                ),
+            ),
+        )
+        val shared = libraryWith(author).updateThemeOverrides("theme_a") { current ->
+            current.copy(
+                list = current.list.copy(
+                    backgroundSharing = sharing(useSame = true, ThemeMode.LIGHT),
+                ),
+            )
+        }
+        val effective = shared.findTheme("theme_a")!!.effectiveVisuals()
+        assertTrue(effective.list.backgrounds.useSameBackgroundImage)
+        assertEquals(
+            ThemeMode.LIGHT,
+            effective.list.backgrounds.sharedBackgroundImageMode,
+        )
+        assertEquals(
+            ThemeBackground.image(image("bg_list_l")),
+            effective.list.backgrounds.light,
+        )
+        assertEquals(
+            ThemeBackground.image(image("bg_list_d")),
+            effective.list.backgrounds.dark,
+        )
+        assertEquals(
+            ResolvedThemeBackground(image("bg_list_l"), ThemeBackgroundOrigin.PAGE),
+            effective.resolveBackground(ThemeBackgroundScope.LIST, ThemeMode.LIGHT),
+        )
+        assertEquals(
+            ResolvedThemeBackground(image("bg_list_l"), ThemeBackgroundOrigin.PAGE),
+            effective.resolveBackground(ThemeBackgroundScope.LIST, ThemeMode.DARK),
+        )
+        assertEquals(
+            setOf(image("bg_list_l"), image("bg_list_d")),
+            shared.referencedAssets(),
+        )
+
+        val independent = shared.updateThemeOverrides("theme_a") { current ->
+            current.copy(
+                list = current.list.copy(
+                    backgroundSharing = sharing(useSame = false, ThemeMode.LIGHT),
+                ),
+            )
+        }
+        val independentVisuals = independent.findTheme("theme_a")!!.effectiveVisuals()
+        assertFalse(independentVisuals.list.backgrounds.useSameBackgroundImage)
+        assertEquals(
+            ResolvedThemeBackground(image("bg_list_d"), ThemeBackgroundOrigin.PAGE),
+            independentVisuals.resolveBackground(ThemeBackgroundScope.LIST, ThemeMode.DARK),
+        )
+    }
+
+    @Test
+    fun normalizeGlobalBackgroundNeverKeepsInheritAsPersistedState() {
+        val theme = installedTheme(
+            id = "theme_a",
+            original = ThemeVisuals(
+                globalBackground = ThemeBackgrounds(
+                    light = ThemeBackground.inherit(),
+                    dark = ThemeBackground.inherit(),
+                ),
+            ),
+        )
+        val normalized = libraryWith(theme).normalized().findTheme("theme_a")!!
+        assertEquals(
+            ThemeBackground.none(),
+            normalized.original.globalBackground.light,
+        )
+        assertEquals(
+            ThemeBackground.none(),
+            normalized.original.globalBackground.dark,
+        )
     }
 
     @Test
@@ -356,6 +837,19 @@ class ThemeLibraryTest {
             ),
         )
         val sharedVisuals = sharedByUser.findTheme("theme_a")!!.effectiveVisuals()
+        assertTrue(sharedVisuals.detail.backgrounds.useSameBackgroundImage)
+        assertEquals(
+            ThemeMode.LIGHT,
+            sharedVisuals.detail.backgrounds.sharedBackgroundImageMode,
+        )
+        assertEquals(
+            ThemeBackground.image(image("bg_l")),
+            sharedVisuals.detail.backgrounds.light,
+        )
+        assertEquals(
+            ThemeBackground.image(image("bg_d")),
+            sharedVisuals.detail.backgrounds.dark,
+        )
         assertEquals(
             ThemeBackground.image(image("bg_l")),
             sharedVisuals.detail.backgrounds.effectiveBackground(ThemeMode.LIGHT),
@@ -370,10 +864,11 @@ class ThemeLibraryTest {
         )
 
         val unshared = sharedByUser.withThemeOverrides("theme_a", ThemeOverrides())
+        val unsharedVisuals = unshared.findTheme("theme_a")!!.effectiveVisuals()
+        assertFalse(unsharedVisuals.detail.backgrounds.useSameBackgroundImage)
         assertEquals(
             ThemeBackground.image(image("bg_d")),
-            unshared.findTheme("theme_a")!!.effectiveVisuals()
-                .detail.backgrounds.effectiveBackground(ThemeMode.DARK),
+            unsharedVisuals.detail.backgrounds.effectiveBackground(ThemeMode.DARK),
         )
 
         val sharedByAuthor = installedTheme(
@@ -678,6 +1173,15 @@ class ThemeLibraryTest {
         assertEquals(BUILTIN_THEME_DISPLAY_NAME, builtin.originalDisplayName)
         assertEquals(ThemeSource.BUILTIN, builtin.source)
         assertFalse(builtin.hasVisualOverrides)
+        assertEquals(
+            ThemeOverridesMergeResult.ThemeNotEditable,
+            library.mergeThemeOverrides(
+                themeId = BUILTIN_THEME_ID,
+                baseRevision = 0L,
+                baseOverrides = ThemeOverrides(),
+                draftOverrides = ThemeOverrides(),
+            ),
+        )
     }
 
     @Test
@@ -689,10 +1193,16 @@ class ThemeLibraryTest {
                 ),
             ),
         )
+        val publicInfo = ThemePublicInfo(
+            author = "作者",
+            description = "简介",
+            source = "原作来源",
+        )
         val theme = installedTheme(
             id = "theme_a",
             displayName = "本地旧名",
             originalDisplayName = "公开原名",
+            publicInfo = publicInfo,
             revision = 3L,
             overrides = overrides,
         )
@@ -702,14 +1212,85 @@ class ThemeLibraryTest {
         val renamedTheme = renamed.findTheme("theme_a")!!
         assertEquals("本地新名", renamedTheme.displayName)
         assertEquals("公开原名", renamedTheme.originalDisplayName)
+        assertEquals(publicInfo, renamedTheme.publicInfo)
         assertEquals(overrides, renamedTheme.overrides)
         assertEquals(3L, renamedTheme.revision)
 
         val restored = renamed.restoreOriginal("theme_a").findTheme("theme_a")!!
         assertEquals("本地新名", restored.displayName)
         assertEquals("公开原名", restored.originalDisplayName)
+        assertEquals(publicInfo, restored.publicInfo)
         assertFalse(restored.hasVisualOverrides)
         assertEquals(4L, restored.revision)
+    }
+
+    @Test
+    fun renameRejectsBlankInputAndTruncatesAliasWithoutTouchingRevision() {
+        val theme = installedTheme(
+            id = "theme_a",
+            displayName = "原名",
+            originalDisplayName = "公开名",
+            revision = 3L,
+        )
+        val library = libraryWith(theme)
+
+        assertEquals(library, library.renameTheme("theme_a", ""))
+        assertEquals(library, library.renameTheme("theme_a", " \u0000 "))
+        assertEquals(library, library.renameTheme("theme_a", "原名"))
+
+        val truncated = library.renameTheme("theme_a", "x".repeat(70))
+        val renamed = truncated.findTheme("theme_a")!!
+        assertEquals("x".repeat(64), renamed.displayName)
+        assertEquals("公开名", renamed.originalDisplayName)
+        assertEquals(3L, renamed.revision)
+    }
+
+    @Test
+    fun withThemeOverridesNormalizesInvalidInputWithoutFakeRevision() {
+        val theme = installedTheme(id = "theme_a", revision = 1L)
+        val library = libraryWith(theme)
+
+        val invalid = library.withThemeOverrides(
+            themeId = "theme_a",
+            overrides = ThemeOverrides(
+                detail = ConversationDetailOverrides(
+                    light = ConversationDetailAppearanceOverrides(
+                        receivedTextColor = ThemeColorSelection.custom(
+                            customColor("#GGGGGGGG"),
+                        ),
+                        background = ThemeBackground.image(image("sub/pic")),
+                    ),
+                ),
+                list = ConversationListOverrides(
+                    light = ConversationListAppearanceOverrides(
+                        rowBackgroundOpacity = Float.NaN,
+                    ),
+                ),
+            ),
+        )
+        val unchanged = invalid.findTheme("theme_a")!!
+        assertTrue(unchanged.overrides.isEmpty())
+        assertFalse(unchanged.hasVisualOverrides)
+        assertEquals(1L, unchanged.revision)
+        assertTrue(invalid.referencedAssets().isEmpty())
+
+        val draftImage = image("draft_new")
+        val draft = invalid.withThemeOverrides(
+            themeId = "theme_a",
+            overrides = ThemeOverrides(
+                detail = ConversationDetailOverrides(
+                    light = ConversationDetailAppearanceOverrides(
+                        background = ThemeBackground.image(draftImage),
+                    ),
+                ),
+            ),
+        )
+        assertEquals(
+            ThemeBackground.image(draftImage),
+            draft.findTheme("theme_a")!!.overrides.detail.light.background,
+        )
+        assertTrue(draft.referencedAssets().contains(draftImage))
+        assertEquals(2L, draft.findTheme("theme_a")!!.revision)
     }
 
     @Test
@@ -779,6 +1360,124 @@ class ThemeLibraryTest {
     }
 
     @Test
+    fun duplicateSharedThemeDropsHiddenPersonalImagesAndKeepsSharingState() {
+        val source = installedTheme(
+            id = "theme_a",
+            installedAt = 100L,
+            original = ThemeVisuals(
+                globalBackground = ThemeBackgrounds(
+                    light = ThemeBackground.image(image("bg_global_l")),
+                    dark = ThemeBackground.image(image("bg_global_d")),
+                ),
+                list = ConversationListVisuals(
+                    light = ConversationListAppearance(
+                        rowBackgroundOpacity = 0.6f,
+                    ),
+                    backgrounds = ThemeBackgrounds(
+                        light = ThemeBackground.image(image("bg_list_l")),
+                        dark = ThemeBackground.image(image("bg_list_d")),
+                    ),
+                ),
+                detail = ConversationDetailVisuals(
+                    backgrounds = ThemeBackgrounds(
+                        light = ThemeBackground.image(image("bg_detail_l")),
+                        dark = ThemeBackground.image(image("bg_detail_d")),
+                    ),
+                ),
+            ),
+            overrides = ThemeOverrides(
+                globalBackground = ThemeBackgroundOverrides(
+                    dark = ThemeBackground.image(image("bg_global_hidden_personal")),
+                    sharing = sharing(useSame = true, ThemeMode.LIGHT),
+                ),
+                list = ConversationListOverrides(
+                    dark = ConversationListAppearanceOverrides(
+                        background = ThemeBackground.image(image("bg_list_hidden_personal")),
+                    ),
+                    backgroundSharing = sharing(useSame = true, ThemeMode.LIGHT),
+                ),
+                detail = ConversationDetailOverrides(
+                    dark = ConversationDetailAppearanceOverrides(
+                        background = ThemeBackground.image(image("bg_detail_hidden_personal")),
+                    ),
+                    backgroundSharing = sharing(useSame = true, ThemeMode.LIGHT),
+                ),
+            ),
+        )
+        val library = libraryWith(source)
+
+        val duplicated = library.duplicateTheme(
+            themeId = "theme_a",
+            newThemeId = "theme_copy",
+            installedAt = 5000L,
+            displayName = "副本",
+        )
+        val copied = duplicated.findTheme("theme_copy")!!
+
+        assertTrue(copied.original.globalBackground.useSameBackgroundImage)
+        assertEquals(
+            ThemeMode.LIGHT,
+            copied.original.globalBackground.sharedBackgroundImageMode,
+        )
+        assertEquals(
+            ThemeBackground.image(image("bg_global_l")),
+            copied.original.globalBackground.light,
+        )
+        assertEquals(
+            ThemeBackground.image(image("bg_global_l")),
+            copied.original.globalBackground.dark,
+        )
+        assertTrue(copied.original.list.backgrounds.useSameBackgroundImage)
+        assertEquals(
+            ThemeBackground.image(image("bg_list_l")),
+            copied.original.list.backgrounds.light,
+        )
+        assertEquals(
+            ThemeBackground.image(image("bg_list_l")),
+            copied.original.list.backgrounds.dark,
+        )
+        assertTrue(copied.original.detail.backgrounds.useSameBackgroundImage)
+        assertEquals(
+            ThemeBackground.image(image("bg_detail_l")),
+            copied.original.detail.backgrounds.dark,
+        )
+        assertEquals(
+            setOf(image("bg_global_l"), image("bg_list_l"), image("bg_detail_l")),
+            copied.referencedAssets(),
+        )
+        assertFalse(copied.hasVisualOverrides)
+
+        val sourceAssets = library.referencedAssets()
+        assertTrue(sourceAssets.contains(image("bg_global_hidden_personal")))
+        assertTrue(sourceAssets.contains(image("bg_list_hidden_personal")))
+        assertTrue(sourceAssets.contains(image("bg_detail_hidden_personal")))
+        assertFalse(copied.referencedAssets().contains(image("bg_global_hidden_personal")))
+        assertFalse(copied.referencedAssets().contains(image("bg_list_hidden_personal")))
+        assertFalse(copied.referencedAssets().contains(image("bg_detail_hidden_personal")))
+    }
+
+    @Test
+    fun duplicateRejectsReservedOrDuplicateIdsAndCanCopyBuiltin() {
+        val source = installedTheme(id = "theme_a", installedAt = 100L)
+        val library = libraryWith(source)
+
+        assertEquals(library, library.duplicateTheme("theme_a", "builtin", 2L))
+        assertEquals(library, library.duplicateTheme("theme_a", "theme_a", 2L))
+        assertEquals(library, library.duplicateTheme("theme_a", " ", 2L))
+
+        val copiedBuiltin = library.duplicateTheme(
+            themeId = BUILTIN_THEME_ID,
+            newThemeId = "theme_from_builtin",
+            installedAt = 300L,
+            displayName = "默认副本",
+        ).findTheme("theme_from_builtin")!!
+        assertEquals(ThemeSource.COPIED, copiedBuiltin.source)
+        assertEquals("默认副本", copiedBuiltin.displayName)
+        assertEquals(ThemeVisuals(), copiedBuiltin.original)
+        assertFalse(copiedBuiltin.hasVisualOverrides)
+    }
+
+    @Test
     fun referencedAssetsCollectsOriginalOverridesAndHiddenImagesAcrossLibrary() {
         val active = installedTheme(
             id = "theme_a",
@@ -787,6 +1486,12 @@ class ThemeLibraryTest {
                 globalBackground = ThemeBackgrounds(
                     light = ThemeBackground.image(image("bg_gl_orig")),
                     dark = ThemeBackground.image(image("bg_gd_user")),
+                ),
+                list = ConversationListVisuals(
+                    backgrounds = ThemeBackgrounds(
+                        light = ThemeBackground.image(image("bg_list_orig")),
+                        dark = ThemeBackground.image(image("bg_list_hidden")),
+                    ),
                 ),
                 detail = ConversationDetailVisuals(
                     backgrounds = ThemeBackgrounds(
@@ -806,6 +1511,12 @@ class ThemeLibraryTest {
                     light = ThemeBackground.none(),
                     dark = ThemeBackground.image(image("bg_b_ld_user")),
                 ),
+                list = ConversationListVisuals(
+                    backgrounds = ThemeBackgrounds(
+                        light = ThemeBackground.none(),
+                        dark = ThemeBackground.image(image("bg_b_list_user")),
+                    ),
+                ),
             ),
         )
         val library = ThemeLibrary(
@@ -816,6 +1527,14 @@ class ThemeLibraryTest {
             overrides = ThemeOverrides(
                 globalBackground = ThemeBackgroundOverrides(
                     light = ThemeBackground.none(),
+                ),
+                list = ConversationListOverrides(
+                    light = ConversationListAppearanceOverrides(
+                        background = ThemeBackground.none(),
+                    ),
+                    dark = ConversationListAppearanceOverrides(
+                        background = ThemeBackground.image(image("bg_list_user")),
+                    ),
                 ),
                 detail = ConversationDetailOverrides(
                     dark = ConversationDetailAppearanceOverrides(
@@ -829,6 +1548,10 @@ class ThemeLibraryTest {
             setOf(
                 image("bg_gl_orig"),
                 image("bg_gd_user"),
+                image("bg_list_orig"),
+                image("bg_list_hidden"),
+                image("bg_list_user"),
+                image("bg_b_list_user"),
                 image("bg_dl_orig"),
                 image("bg_dd_orig"),
                 image("bg_dd_user"),
@@ -840,7 +1563,30 @@ class ThemeLibraryTest {
 
     @Test
     fun mergePreservesConcurrentChanges() {
-        val theme = installedTheme(id = "theme_a", revision = 2L)
+        val baseOverrides = ThemeOverrides(
+            detail = ConversationDetailOverrides(
+                light = ConversationDetailAppearanceOverrides(
+                    sentBubbleColor = ThemeColorSelection.custom(
+                        customColor("#FFAA0000"),
+                    ),
+                    receivedTextColor = ThemeColorSelection.custom(
+                        customColor("#FF0000CC"),
+                    ),
+                ),
+            ),
+            list = ConversationListOverrides(
+                light = ConversationListAppearanceOverrides(
+                    senderColor = ThemeColorSelection.custom(
+                        customColor("#FF00AA00"),
+                    ),
+                ),
+            ),
+        )
+        val theme = installedTheme(
+            id = "theme_a",
+            revision = 2L,
+            overrides = baseOverrides,
+        )
         val base = ThemeLibrary(
             readingPreferences = ReadingPreferences(
                 showSimInfo = false,
@@ -848,26 +1594,34 @@ class ThemeLibraryTest {
             ),
             installedThemes = listOf(InstalledTheme.builtin(), theme),
         )
-        val latest = base.withThemeOverrides(
-            themeId = "theme_a",
-            overrides = ThemeOverrides(
-                detail = ConversationDetailOverrides(
-                    light = ConversationDetailAppearanceOverrides(
-                        receivedTextColor = ThemeColorSelection.custom(
-                            customColor("#FF0000CC"),
+        val latest = base.updateThemeOverrides("theme_a") { current ->
+            current.copy(
+                detail = current.detail.copy(
+                    light = current.detail.light.copy(
+                        sentTextColor = ThemeColorSelection.custom(
+                            customColor("#FF0000DD"),
                         ),
                     ),
                 ),
-            ),
-        ).copy(
+                list = current.list.copy(
+                    light = current.list.light.copy(
+                        senderColor = ThemeColorSelection.custom(
+                            customColor("#FF00AA11"),
+                        ),
+                    ),
+                ),
+            )
+        }.copy(
             readingPreferences = base.readingPreferences.copy(textScale = 1.45f),
         )
-        val draft = ThemeOverrides(
-            detail = ConversationDetailOverrides(
-                light = ConversationDetailAppearanceOverrides(
+        val draft = baseOverrides.copy(
+            detail = baseOverrides.detail.copy(
+                light = baseOverrides.detail.light.copy(
                     sentBubbleColor = ThemeColorSelection.custom(
-                        customColor("#FFAA0000"),
+                        customColor("#FFAA1111"),
                     ),
+                    receivedTextColor = null,
+                    background = ThemeBackground.image(image("bg_draft_new")),
                 ),
             ),
         )
@@ -875,20 +1629,30 @@ class ThemeLibraryTest {
         val result = latest.mergeThemeOverrides(
             themeId = "theme_a",
             baseRevision = 2L,
-            baseOverrides = ThemeOverrides(),
+            baseOverrides = baseOverrides,
             draftOverrides = draft,
         )
 
         assertTrue(result is ThemeOverridesMergeResult.Merged)
         val merged = result as ThemeOverridesMergeResult.Merged
         assertEquals(
-            ThemeColorSelection.custom(customColor("#FFAA0000")),
+            ThemeColorSelection.custom(customColor("#FFAA1111")),
             merged.overrides.detail.light.sentBubbleColor,
         )
+        assertNull(merged.overrides.detail.light.receivedTextColor)
         assertEquals(
-            ThemeColorSelection.custom(customColor("#FF0000CC")),
-            merged.overrides.detail.light.receivedTextColor,
+            ThemeColorSelection.custom(customColor("#FF0000DD")),
+            merged.overrides.detail.light.sentTextColor,
         )
+        assertEquals(
+            ThemeColorSelection.custom(customColor("#FF00AA11")),
+            merged.overrides.list.light.senderColor,
+        )
+        assertEquals(
+            ThemeBackground.image(image("bg_draft_new")),
+            merged.overrides.detail.light.background,
+        )
+        assertTrue(merged.library.referencedAssets().contains(image("bg_draft_new")))
         val mergedTheme = merged.library.findTheme("theme_a")!!
         assertEquals(merged.overrides, mergedTheme.overrides)
         assertEquals(4L, mergedTheme.revision)
@@ -899,27 +1663,108 @@ class ThemeLibraryTest {
     }
 
     @Test
-    fun sameFieldConflictDoesNotOverwrite() {
-        val theme = installedTheme(id = "theme_a", revision = 2L)
-        val base = ThemeLibrary(installedThemes = listOf(InstalledTheme.builtin(), theme))
-        val latest = base.withThemeOverrides(
-            themeId = "theme_a",
-            overrides = ThemeOverrides(
-                detail = ConversationDetailOverrides(
-                    light = ConversationDetailAppearanceOverrides(
-                        sentBubbleColor = ThemeColorSelection.custom(
-                            materialColor(MaterialColorRole.PRIMARY),
-                        ),
+    fun mergeClearingExistingOverrideAgainstConcurrentSameFieldConflicts() {
+        val baseOverrides = ThemeOverrides(
+            detail = ConversationDetailOverrides(
+                light = ConversationDetailAppearanceOverrides(
+                    receivedTextColor = ThemeColorSelection.custom(
+                        customColor("#FF0000CC"),
                     ),
                 ),
             ),
         )
-        val draft = ThemeOverrides(
+        val base = ThemeLibrary(
+            installedThemes = listOf(
+                InstalledTheme.builtin(),
+                installedTheme(
+                    id = "theme_a",
+                    revision = 2L,
+                    overrides = baseOverrides,
+                ),
+            ),
+        )
+        val latest = base.updateThemeOverrides("theme_a") { current ->
+            current.copy(
+                detail = current.detail.copy(
+                    light = current.detail.light.copy(
+                        receivedTextColor = ThemeColorSelection.custom(
+                            customColor("#FF0000DD"),
+                        ),
+                    ),
+                ),
+            )
+        }
+        val draft = baseOverrides.copy(
+            detail = baseOverrides.detail.copy(
+                light = baseOverrides.detail.light.copy(
+                    receivedTextColor = null,
+                ),
+            ),
+        )
+
+        val result = latest.mergeThemeOverrides(
+            themeId = "theme_a",
+            baseRevision = 2L,
+            baseOverrides = baseOverrides,
+            draftOverrides = draft,
+        )
+
+        assertTrue(result is ThemeOverridesMergeResult.Conflict)
+        assertEquals(
+            setOf(ThemeOverrideField.DETAIL_LIGHT_RECEIVED_TEXT_COLOR),
+            (result as ThemeOverridesMergeResult.Conflict).conflictingFields,
+        )
+        assertEquals(
+            ThemeColorSelection.custom(customColor("#FF0000DD")),
+            latest.findTheme("theme_a")!!.overrides.detail.light.receivedTextColor,
+        )
+        assertEquals(3L, latest.findTheme("theme_a")!!.revision)
+    }
+
+    @Test
+    fun sameFieldConflictDoesNotOverwrite() {
+        val baseOverrides = ThemeOverrides(
             detail = ConversationDetailOverrides(
                 light = ConversationDetailAppearanceOverrides(
                     sentBubbleColor = ThemeColorSelection.custom(
-                        customColor("#FF010203"),
+                        materialColor(MaterialColorRole.PRIMARY),
                     ),
+                ),
+            ),
+            list = ConversationListOverrides(
+                light = ConversationListAppearanceOverrides(
+                    rowBackgroundOpacity = 0.5f,
+                ),
+            ),
+        )
+        val base = ThemeLibrary(
+            installedThemes = listOf(
+                InstalledTheme.builtin(),
+                installedTheme(
+                    id = "theme_a",
+                    revision = 2L,
+                    overrides = baseOverrides,
+                ),
+            ),
+        )
+        val latest = base.updateThemeOverrides("theme_a") { current ->
+            current.copy(
+                detail = current.detail.copy(
+                    light = current.detail.light.copy(
+                        sentBubbleColor = ThemeColorSelection.custom(
+                            customColor("#FF0000BB"),
+                        ),
+                        receivedTextColor = ThemeColorSelection.custom(
+                            customColor("#FF040506"),
+                        ),
+                    ),
+                ),
+            )
+        }
+        val draft = baseOverrides.copy(
+            detail = baseOverrides.detail.copy(
+                light = baseOverrides.detail.light.copy(
+                    sentBubbleColor = ThemeColorSelection.inherit(),
                     receivedTextColor = ThemeColorSelection.custom(
                         customColor("#FF040506"),
                     ),
@@ -930,7 +1775,7 @@ class ThemeLibraryTest {
         val colorConflict = latest.mergeThemeOverrides(
             themeId = "theme_a",
             baseRevision = 2L,
-            baseOverrides = ThemeOverrides(),
+            baseOverrides = baseOverrides,
             draftOverrides = draft,
         )
         assertTrue(colorConflict is ThemeOverridesMergeResult.Conflict)
@@ -940,29 +1785,32 @@ class ThemeLibraryTest {
         )
         val untouchedColor = latest.findTheme("theme_a")!!
         assertEquals(
-            ThemeColorSelection.custom(materialColor(MaterialColorRole.PRIMARY)),
+            ThemeColorSelection.custom(customColor("#FF0000BB")),
             untouchedColor.overrides.detail.light.sentBubbleColor,
         )
-        assertNull(untouchedColor.overrides.detail.light.receivedTextColor)
+        assertEquals(
+            ThemeColorSelection.custom(customColor("#FF040506")),
+            untouchedColor.overrides.detail.light.receivedTextColor,
+        )
+        assertEquals(0.5f, untouchedColor.overrides.list.light.rowBackgroundOpacity)
         assertEquals(3L, untouchedColor.revision)
 
-        val latestBackground = base.withThemeOverrides(
-            themeId = "theme_a",
-            overrides = ThemeOverrides(
-                detail = ConversationDetailOverrides(
-                    light = ConversationDetailAppearanceOverrides(
+        val latestBackground = base.updateThemeOverrides("theme_a") { current ->
+            current.copy(
+                detail = current.detail.copy(
+                    light = current.detail.light.copy(
                         background = ThemeBackground.none(),
                     ),
                 ),
-            ),
-        )
+            )
+        }
         val backgroundConflict = latestBackground.mergeThemeOverrides(
             themeId = "theme_a",
             baseRevision = 2L,
-            baseOverrides = ThemeOverrides(),
-            draftOverrides = ThemeOverrides(
-                detail = ConversationDetailOverrides(
-                    light = ConversationDetailAppearanceOverrides(
+            baseOverrides = baseOverrides,
+            draftOverrides = baseOverrides.copy(
+                detail = baseOverrides.detail.copy(
+                    light = baseOverrides.detail.light.copy(
                         background = ThemeBackground.image(image("bg_concurrent")),
                     ),
                 ),
@@ -977,26 +1825,49 @@ class ThemeLibraryTest {
             ThemeBackground.none(),
             latestBackground.findTheme("theme_a")!!.overrides.detail.light.background,
         )
+        assertEquals(
+            ThemeColorSelection.custom(materialColor(MaterialColorRole.PRIMARY)),
+            latestBackground.findTheme("theme_a")!!.overrides.detail.light.sentBubbleColor,
+        )
     }
 
     @Test
     fun sameValueChangesMergeWithoutConflict() {
-        val theme = installedTheme(id = "theme_a", revision = 2L)
-        val base = ThemeLibrary(installedThemes = listOf(InstalledTheme.builtin(), theme))
-        val sameSelection = ThemeColorSelection.custom(customColor("#FF445566"))
-        val latest = base.withThemeOverrides(
-            themeId = "theme_a",
-            overrides = ThemeOverrides(
-                detail = ConversationDetailOverrides(
-                    light = ConversationDetailAppearanceOverrides(
-                        sentBubbleColor = sameSelection,
+        val baseOverrides = ThemeOverrides(
+            detail = ConversationDetailOverrides(
+                light = ConversationDetailAppearanceOverrides(
+                    sentBubbleColor = ThemeColorSelection.custom(
+                        customColor("#FF112233"),
                     ),
                 ),
             ),
         )
-        val draft = ThemeOverrides(
-            detail = ConversationDetailOverrides(
-                light = ConversationDetailAppearanceOverrides(
+        val base = ThemeLibrary(
+            installedThemes = listOf(
+                InstalledTheme.builtin(),
+                installedTheme(
+                    id = "theme_a",
+                    revision = 2L,
+                    overrides = baseOverrides,
+                ),
+            ),
+        )
+        val sameSelection = ThemeColorSelection.custom(customColor("#FF445566"))
+        val latest = base.updateThemeOverrides("theme_a") { current ->
+            current.copy(
+                detail = current.detail.copy(
+                    light = current.detail.light.copy(
+                        sentBubbleColor = sameSelection,
+                        sentTextColor = ThemeColorSelection.custom(
+                            customColor("#FF778899"),
+                        ),
+                    ),
+                ),
+            )
+        }
+        val draft = baseOverrides.copy(
+            detail = baseOverrides.detail.copy(
+                light = baseOverrides.detail.light.copy(
                     sentBubbleColor = sameSelection,
                 ),
             ),
@@ -1005,7 +1876,7 @@ class ThemeLibraryTest {
         val result = latest.mergeThemeOverrides(
             themeId = "theme_a",
             baseRevision = 2L,
-            baseOverrides = ThemeOverrides(),
+            baseOverrides = baseOverrides,
             draftOverrides = draft,
         )
 
@@ -1013,26 +1884,57 @@ class ThemeLibraryTest {
         val merged = result as ThemeOverridesMergeResult.Merged
         assertEquals(
             sameSelection,
-            merged.library.findTheme("theme_a")!!.overrides.detail.light.sentBubbleColor,
+            merged.overrides.detail.light.sentBubbleColor,
         )
+        assertEquals(
+            ThemeColorSelection.custom(customColor("#FF778899")),
+            merged.overrides.detail.light.sentTextColor,
+        )
+        assertEquals(
+            latest.findTheme("theme_a")!!.overrides,
+            merged.library.findTheme("theme_a")!!.overrides,
+        )
+        assertEquals(3L, merged.library.findTheme("theme_a")!!.revision)
     }
 
     @Test
     fun mergeTargetDeletedOrActiveSwitchedDoesNotResurrectOrRetarget() {
-        val theme = installedTheme(id = "theme_a", revision = 2L)
+        val baseOverrides = ThemeOverrides(
+            detail = ConversationDetailOverrides(
+                light = ConversationDetailAppearanceOverrides(
+                    sentBubbleColor = ThemeColorSelection.custom(
+                        customColor("#FF112233"),
+                    ),
+                ),
+            ),
+        )
+        val theme = installedTheme(
+            id = "theme_a",
+            revision = 2L,
+            overrides = baseOverrides,
+        )
         val base = ThemeLibrary(
             activeThemeId = "theme_a",
             installedThemes = listOf(InstalledTheme.builtin(), theme),
         )
         val deleted = base.deleteTheme("theme_a")
+        val draft = baseOverrides.copy(
+            detail = baseOverrides.detail.copy(
+                light = baseOverrides.detail.light.copy(
+                    sentTextColor = ThemeColorSelection.custom(
+                        customColor("#FF445566"),
+                    ),
+                ),
+            ),
+        )
 
         assertEquals(
             ThemeOverridesMergeResult.ThemeMissing,
             deleted.mergeThemeOverrides(
                 themeId = "theme_a",
                 baseRevision = 2L,
-                baseOverrides = ThemeOverrides(),
-                draftOverrides = ThemeOverrides(),
+                baseOverrides = baseOverrides,
+                draftOverrides = draft,
             ),
         )
         assertNull(deleted.findTheme("theme_a"))
@@ -1043,33 +1945,24 @@ class ThemeLibraryTest {
         val switched = ThemeLibrary(
             activeThemeId = "theme_a",
             installedThemes = listOf(InstalledTheme.builtin(), theme, themeB),
-        ).withThemeOverrides(
-            themeId = "theme_a",
-            overrides = ThemeOverrides(
-                detail = ConversationDetailOverrides(
-                    light = ConversationDetailAppearanceOverrides(
+        ).updateThemeOverrides("theme_a") { current ->
+            current.copy(
+                detail = current.detail.copy(
+                    light = current.detail.light.copy(
                         receivedTextColor = ThemeColorSelection.custom(
                             customColor("#FF0000CC"),
                         ),
                     ),
                 ),
-            ),
-        ).withActiveTheme("theme_b")
+            )
+        }.withActiveTheme("theme_b")
         val themeBBefore = switched.findTheme("theme_b")
 
         val merged = switched.mergeThemeOverrides(
             themeId = "theme_a",
             baseRevision = 2L,
-            baseOverrides = ThemeOverrides(),
-            draftOverrides = ThemeOverrides(
-                detail = ConversationDetailOverrides(
-                    light = ConversationDetailAppearanceOverrides(
-                        sentBubbleColor = ThemeColorSelection.custom(
-                            customColor("#FFAA0000"),
-                        ),
-                    ),
-                ),
-            ),
+            baseOverrides = baseOverrides,
+            draftOverrides = draft,
         )
 
         assertTrue(merged is ThemeOverridesMergeResult.Merged)
@@ -1077,8 +1970,12 @@ class ThemeLibraryTest {
         assertEquals("theme_b", mergedLibrary.activeThemeId)
         assertEquals(themeBBefore, mergedLibrary.findTheme("theme_b"))
         assertEquals(
-            ThemeColorSelection.custom(customColor("#FFAA0000")),
+            ThemeColorSelection.custom(customColor("#FF112233")),
             mergedLibrary.findTheme("theme_a")!!.overrides.detail.light.sentBubbleColor,
+        )
+        assertEquals(
+            ThemeColorSelection.custom(customColor("#FF445566")),
+            mergedLibrary.findTheme("theme_a")!!.overrides.detail.light.sentTextColor,
         )
         assertEquals(
             ThemeColorSelection.custom(customColor("#FF0000CC")),
@@ -1088,19 +1985,42 @@ class ThemeLibraryTest {
 
     @Test
     fun sharedBackgroundToggleAndModeMergeAsOneGroup() {
-        val theme = installedTheme(id = "theme_a", revision = 2L)
-        val base = ThemeLibrary(installedThemes = listOf(InstalledTheme.builtin(), theme))
-        val latestSharing = base.withThemeOverrides(
-            themeId = "theme_a",
-            overrides = ThemeOverrides(
-                detail = ConversationDetailOverrides(
-                    backgroundSharing = sharing(useSame = true, ThemeMode.DARK),
+        val baseOverrides = ThemeOverrides(
+            detail = ConversationDetailOverrides(
+                light = ConversationDetailAppearanceOverrides(
+                    receivedTextColor = ThemeColorSelection.custom(
+                        customColor("#FF010101"),
+                    ),
+                ),
+            ),
+            list = ConversationListOverrides(
+                light = ConversationListAppearanceOverrides(
+                    senderColor = ThemeColorSelection.custom(
+                        customColor("#FF020202"),
+                    ),
                 ),
             ),
         )
-        val draftColor = ThemeOverrides(
-            detail = ConversationDetailOverrides(
-                light = ConversationDetailAppearanceOverrides(
+        val base = ThemeLibrary(
+            installedThemes = listOf(
+                InstalledTheme.builtin(),
+                installedTheme(
+                    id = "theme_a",
+                    revision = 2L,
+                    overrides = baseOverrides,
+                ),
+            ),
+        )
+        val latestSharing = base.updateThemeOverrides("theme_a") { current ->
+            current.copy(
+                detail = current.detail.copy(
+                    backgroundSharing = sharing(useSame = true, ThemeMode.DARK),
+                ),
+            )
+        }
+        val draftColor = baseOverrides.copy(
+            detail = baseOverrides.detail.copy(
+                light = baseOverrides.detail.light.copy(
                     sentBubbleColor = ThemeColorSelection.custom(
                         customColor("#FFAA0000"),
                     ),
@@ -1110,7 +2030,7 @@ class ThemeLibraryTest {
         val merged = latestSharing.mergeThemeOverrides(
             themeId = "theme_a",
             baseRevision = 2L,
-            baseOverrides = ThemeOverrides(),
+            baseOverrides = baseOverrides,
             draftOverrides = draftColor,
         )
         assertTrue(merged is ThemeOverridesMergeResult.Merged)
@@ -1123,20 +2043,35 @@ class ThemeLibraryTest {
             ThemeColorSelection.custom(customColor("#FFAA0000")),
             mergedOverrides.detail.light.sentBubbleColor,
         )
-
-        val latestColor = base.withThemeOverrides(
-            themeId = "theme_a",
-            overrides = draftColor,
+        assertEquals(
+            ThemeColorSelection.custom(customColor("#FF010101")),
+            mergedOverrides.detail.light.receivedTextColor,
         )
-        val draftSharing = ThemeOverrides(
-            detail = ConversationDetailOverrides(
+        assertEquals(
+            ThemeColorSelection.custom(customColor("#FF020202")),
+            mergedOverrides.list.light.senderColor,
+        )
+
+        val latestColor = base.updateThemeOverrides("theme_a") { current ->
+            current.copy(
+                detail = current.detail.copy(
+                    light = current.detail.light.copy(
+                        sentBubbleColor = ThemeColorSelection.custom(
+                            customColor("#FFAA0000"),
+                        ),
+                    ),
+                ),
+            )
+        }
+        val draftSharing = baseOverrides.copy(
+            detail = baseOverrides.detail.copy(
                 backgroundSharing = sharing(useSame = true, ThemeMode.DARK),
             ),
         )
         val mergedSharing = latestColor.mergeThemeOverrides(
             themeId = "theme_a",
             baseRevision = 2L,
-            baseOverrides = ThemeOverrides(),
+            baseOverrides = baseOverrides,
             draftOverrides = draftSharing,
         )
         assertTrue(mergedSharing is ThemeOverridesMergeResult.Merged)
@@ -1150,24 +2085,27 @@ class ThemeLibraryTest {
             ThemeColorSelection.custom(customColor("#FFAA0000")),
             mergedSharingOverrides.detail.light.sentBubbleColor,
         )
+        assertEquals(
+            ThemeColorSelection.custom(customColor("#FF010101")),
+            mergedSharingOverrides.detail.light.receivedTextColor,
+        )
 
-        val conflictLatest = base.withThemeOverrides(
-            themeId = "theme_a",
-            overrides = ThemeOverrides(
-                detail = ConversationDetailOverrides(
+        val conflictLatest = base.updateThemeOverrides("theme_a") { current ->
+            current.copy(
+                detail = current.detail.copy(
                     backgroundSharing = sharing(useSame = true, ThemeMode.DARK),
                 ),
-            ),
-        )
-        val conflictDraft = ThemeOverrides(
-            detail = ConversationDetailOverrides(
+            )
+        }
+        val conflictDraft = baseOverrides.copy(
+            detail = baseOverrides.detail.copy(
                 backgroundSharing = sharing(useSame = true, ThemeMode.LIGHT),
             ),
         )
         val conflict = conflictLatest.mergeThemeOverrides(
             themeId = "theme_a",
             baseRevision = 2L,
-            baseOverrides = ThemeOverrides(),
+            baseOverrides = baseOverrides,
             draftOverrides = conflictDraft,
         )
         assertTrue(conflict is ThemeOverridesMergeResult.Conflict)
@@ -1179,6 +2117,44 @@ class ThemeLibraryTest {
             sharing(useSame = true, ThemeMode.DARK),
             conflictLatest.findTheme("theme_a")!!.overrides.detail.backgroundSharing,
         )
+        assertEquals(
+            ThemeColorSelection.custom(customColor("#FF010101")),
+            conflictLatest.findTheme("theme_a")!!.overrides.detail.light.receivedTextColor,
+        )
+
+        val latestListSharing = base.updateThemeOverrides("theme_a") { current ->
+            current.copy(
+                list = current.list.copy(
+                    backgroundSharing = sharing(useSame = true, ThemeMode.DARK),
+                ),
+            )
+        }
+        val draftListColor = baseOverrides.copy(
+            list = baseOverrides.list.copy(
+                light = baseOverrides.list.light.copy(
+                    senderColor = ThemeColorSelection.custom(
+                        customColor("#FF030303"),
+                    ),
+                ),
+            ),
+        )
+        val mergedListSharing = latestListSharing.mergeThemeOverrides(
+            themeId = "theme_a",
+            baseRevision = 2L,
+            baseOverrides = baseOverrides,
+            draftOverrides = draftListColor,
+        )
+        assertTrue(mergedListSharing is ThemeOverridesMergeResult.Merged)
+        val mergedListOverrides =
+            (mergedListSharing as ThemeOverridesMergeResult.Merged).overrides
+        assertEquals(
+            sharing(useSame = true, ThemeMode.DARK),
+            mergedListOverrides.list.backgroundSharing,
+        )
+        assertEquals(
+            ThemeColorSelection.custom(customColor("#FF030303")),
+            mergedListOverrides.list.light.senderColor,
+        )
     }
 
     @Test
@@ -1187,6 +2163,7 @@ class ThemeLibraryTest {
             colorSource = ThemeColorSource(
                 kind = ThemeColorSourceKind.FIXED_SEED,
                 paletteVersion = 2,
+                useSameSeed = false,
                 lightSeedColor = 0xFF336699.toInt(),
                 darkSeedColor = 0xFF112233.toInt(),
             ),
@@ -1195,6 +2172,22 @@ class ThemeLibraryTest {
                 dark = ThemeBackground.image(image("global-dark")),
                 useSameBackgroundImage = true,
                 sharedBackgroundImageMode = ThemeMode.DARK,
+            ),
+            list = ConversationListVisuals(
+                light = ConversationListAppearance(
+                    rowBackgroundColor = customColor("#FF101010"),
+                    rowBackgroundOpacity = 0.7f,
+                    senderColor = customColor("#FF111111"),
+                ),
+                dark = ConversationListAppearance(
+                    summaryColor = customColor("#FF222222"),
+                ),
+                backgrounds = ThemeBackgrounds(
+                    light = ThemeBackground.image(image("list-light")),
+                    dark = ThemeBackground.image(image("list-dark")),
+                    useSameBackgroundImage = true,
+                    sharedBackgroundImageMode = ThemeMode.DARK,
+                ),
             ),
             detail = ConversationDetailVisuals(
                 light = ConversationDetailColors(
@@ -1214,10 +2207,31 @@ class ThemeLibraryTest {
             ),
         )
         val overrides = ThemeOverrides(
+            colorSource = ThemeColorSourceOverrides(
+                kind = ThemeColorSourceKind.SYSTEM_DYNAMIC,
+                useSameSeed = ThemeToggleOverride.ON,
+                lightSeedColor = 0xFF778899.toInt(),
+            ),
             globalBackground = ThemeBackgroundOverrides(
                 light = ThemeBackground.none(),
-                dark = ThemeBackground.inherit(),
+                dark = ThemeBackground.image(image("global-personal-dark")),
                 sharing = sharing(useSame = true, ThemeMode.LIGHT),
+            ),
+            list = ConversationListOverrides(
+                light = ConversationListAppearanceOverrides(
+                    rowBackgroundColor = ThemeColorSelection.custom(
+                        customColor("#FF334455"),
+                    ),
+                    rowBackgroundOpacity = 0.35f,
+                    senderColor = ThemeColorSelection.inherit(),
+                    background = ThemeBackground.none(),
+                ),
+                dark = ConversationListAppearanceOverrides(
+                    summaryColor = ThemeColorSelection.custom(
+                        customColor("#FF556677"),
+                    ),
+                ),
+                backgroundSharing = sharing(useSame = false, ThemeMode.LIGHT),
             ),
             detail = ConversationDetailOverrides(
                 light = ConversationDetailAppearanceOverrides(
@@ -1237,10 +2251,16 @@ class ThemeLibraryTest {
                 tintFromBackgroundImage = ThemeToggleOverride.OFF,
             ),
         )
+        val publicInfo = ThemePublicInfo(
+            author = "作者",
+            description = "简介",
+            source = "原作来源",
+        )
         val theme = InstalledTheme(
             id = "persisted",
             displayName = "我的山茶",
             originalDisplayName = "山茶",
+            publicInfo = publicInfo,
             source = ThemeSource.IMPORTED,
             installedAt = 1234L,
             revision = 7L,
@@ -1265,32 +2285,34 @@ class ThemeLibraryTest {
         val decodedTheme = decoded.findTheme("persisted")!!
         assertEquals("我的山茶", decodedTheme.displayName)
         assertEquals("山茶", decodedTheme.originalDisplayName)
+        assertEquals(publicInfo, decodedTheme.publicInfo)
         assertEquals(original, decodedTheme.original)
-        assertEquals(
-            ThemeColorSource(
-                kind = ThemeColorSourceKind.FIXED_SEED,
-                paletteVersion = 2,
-                lightSeedColor = 0xFF336699.toInt(),
-                darkSeedColor = 0xFF112233.toInt(),
-            ),
-            decodedTheme.original.colorSource,
-        )
         val decodedOverrides = decodedTheme.overrides
-        assertEquals(ThemeBackground.none(), decodedOverrides.globalBackground.light)
-        assertEquals(ThemeBackground.inherit(), decodedOverrides.globalBackground.dark)
         assertEquals(
-            sharing(useSame = true, ThemeMode.LIGHT),
-            decodedOverrides.globalBackground.sharing,
+            ThemeColorSourceOverrides(
+                kind = ThemeColorSourceKind.SYSTEM_DYNAMIC,
+                useSameSeed = ThemeToggleOverride.ON,
+                lightSeedColor = 0xFF778899.toInt(),
+            ),
+            decodedOverrides.colorSource,
+        )
+        assertEquals(
+            ThemeBackground.image(image("global-personal-dark")),
+            decodedOverrides.globalBackground.dark,
+        )
+        assertEquals(
+            ThemeBackground.none(),
+            decodedOverrides.list.light.background,
+        )
+        assertEquals(
+            0.35f,
+            decodedOverrides.list.light.rowBackgroundOpacity,
         )
         assertEquals(
             ThemeBackground.image(image("personal-light")),
             decodedOverrides.detail.light.background,
         )
         assertEquals(ThemeBackground.none(), decodedOverrides.detail.dark.background)
-        assertEquals(
-            sharing(useSame = false, ThemeMode.LIGHT),
-            decodedOverrides.detail.backgroundSharing,
-        )
         assertEquals(
             ThemeToggleOverride.OFF,
             decodedOverrides.detail.tintFromBackgroundImage,
@@ -1303,18 +2325,73 @@ class ThemeLibraryTest {
             ThemeColorSelection.custom(customColor("#FF445566")),
             decodedOverrides.detail.light.sentBubbleColor,
         )
+        assertNull(decodedOverrides.detail.light.sentTextColor)
         assertEquals(
             ThemeColorSelection.custom(materialColor(MaterialColorRole.PRIMARY)),
             decodedOverrides.detail.dark.sentTextColor,
         )
+
+        val effective = decodedTheme.effectiveVisuals()
+        assertEquals(ThemeColorSourceKind.SYSTEM_DYNAMIC, effective.colorSource.kind)
+        assertEquals(2, effective.colorSource.paletteVersion)
+        assertTrue(effective.colorSource.useSameSeed)
+        assertEquals(0xFF778899.toInt(), effective.colorSource.lightSeedColor)
+        assertEquals(0xFF112233.toInt(), effective.colorSource.darkSeedColor)
         assertEquals(
-            theme.effectiveVisuals(),
-            decodedTheme.effectiveVisuals(),
+            ResolvedThemeBackground(null, ThemeBackgroundOrigin.NONE),
+            effective.resolveBackground(ThemeBackgroundScope.GLOBAL, ThemeMode.LIGHT),
         )
+        assertEquals(
+            ResolvedThemeBackground(null, ThemeBackgroundOrigin.NONE),
+            effective.resolveBackground(ThemeBackgroundScope.GLOBAL, ThemeMode.DARK),
+        )
+        assertEquals(
+            ResolvedThemeBackground(null, ThemeBackgroundOrigin.NONE),
+            effective.resolveBackground(ThemeBackgroundScope.LIST, ThemeMode.LIGHT),
+        )
+        assertEquals(
+            ResolvedThemeBackground(image("list-dark"), ThemeBackgroundOrigin.PAGE),
+            effective.resolveBackground(ThemeBackgroundScope.LIST, ThemeMode.DARK),
+        )
+        assertEquals(
+            ResolvedThemeBackground(image("personal-light"), ThemeBackgroundOrigin.PAGE),
+            effective.resolveBackground(ThemeBackgroundScope.DETAIL, ThemeMode.LIGHT),
+        )
+        assertEquals(
+            ResolvedThemeBackground(null, ThemeBackgroundOrigin.NONE),
+            effective.resolveBackground(ThemeBackgroundScope.DETAIL, ThemeMode.DARK),
+        )
+        assertEquals(
+            ThemeBackground.none(),
+            effective.list.backgrounds.effectiveBackground(ThemeMode.LIGHT),
+        )
+        assertEquals(
+            ThemeBackground.image(image("list-dark")),
+            effective.list.backgrounds.effectiveBackground(ThemeMode.DARK),
+        )
+        assertEquals(0.35f, effective.list.light.rowBackgroundOpacity)
+        assertEquals(
+            customColor("#FF334455"),
+            effective.list.light.rowBackgroundColor,
+        )
+        assertNull(effective.list.light.senderColor)
+        assertEquals(
+            customColor("#FF556677"),
+            effective.list.dark.summaryColor,
+        )
+        assertEquals(
+            customColor("#FF445566"),
+            effective.detail.light.sentBubbleColor,
+        )
+        assertNull(effective.detail.light.receivedTextColor)
+        assertFalse(effective.detail.tintFromBackgroundImage)
         assertEquals(
             setOf(
                 image("global-light"),
                 image("global-dark"),
+                image("global-personal-dark"),
+                image("list-light"),
+                image("list-dark"),
                 image("detail-light"),
                 image("detail-dark"),
                 image("personal-light"),
@@ -1359,9 +2436,72 @@ class ThemeLibraryTest {
                   "source": "BUILTIN"
                 },
                 {
+                  "id": "theme_good",
+                  "displayName": "好主题",
+                  "originalDisplayName": "好原名",
+                  "publicInfo": {
+                    "author": "作者",
+                    "description": "简介",
+                    "source": "来源"
+                  },
+                  "source": "CREATED",
+                  "installedAt": 200,
+                  "revision": 5,
+                  "original": {
+                    "globalBackground": {
+                      "light": {
+                        "kind": "IMAGE",
+                        "image": {"assetId": "bg_good"}
+                      },
+                      "dark": {"kind": "NONE"}
+                    },
+                    "list": {
+                      "light": {
+                        "rowBackgroundColor": {
+                          "type": "CUSTOM_ARGB",
+                          "value": "#ff112233"
+                        },
+                        "rowBackgroundOpacity": 0.66
+                      },
+                      "backgrounds": {
+                        "dark": {
+                          "kind": "IMAGE",
+                          "image": {"assetId": "bg_good_list"}
+                        }
+                      }
+                    },
+                    "detail": {
+                      "light": {
+                        "sentBubbleColor": {
+                          "type": "CUSTOM_ARGB",
+                          "value": "#ff445566"
+                        }
+                      }
+                    }
+                  },
+                  "overrides": {
+                    "detail": {
+                      "dark": {
+                        "sentTextColor": {
+                          "kind": "CUSTOM",
+                          "reference": {
+                            "type": "MATERIAL_ROLE",
+                            "value": "primary"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                {
                   "id": "theme_bad",
                   "displayName": "坏\u0000主题",
                   "originalDisplayName": "原名",
+                  "publicInfo": {
+                    "author": "作者\u0000",
+                    "description": " 简介 ",
+                    "source": " 来源 "
+                  },
                   "source": "CREATED",
                   "installedAt": 100,
                   "revision": 2,
@@ -1369,11 +2509,58 @@ class ThemeLibraryTest {
                     "globalBackground": {
                       "light": {
                         "kind": "IMAGE",
+                        "image": {"assetId": "bg_bad_ok"}
+                      },
+                      "dark": {
+                        "kind": "IMAGE",
                         "image": {"assetId": "sub/pic"}
+                      }
+                    },
+                    "list": {
+                      "light": {
+                        "rowBackgroundColor": {
+                          "type": "CUSTOM_ARGB",
+                          "value": "#ff123456"
+                        },
+                        "rowBackgroundOpacity": 1.8
+                      },
+                      "backgrounds": {
+                        "light": {
+                          "kind": "IMAGE",
+                          "image": {"assetId": "bg_list_bad_ok"}
+                        },
+                        "dark": {
+                          "kind": "IMAGE",
+                          "image": {"assetId": "sub/pic"}
+                        }
+                      }
+                    },
+                    "detail": {
+                      "light": {
+                        "sentBubbleColor": {
+                          "type": "CUSTOM_ARGB",
+                          "value": "#ff654321"
+                        }
                       }
                     }
                   },
                   "overrides": {
+                    "list": {
+                      "light": {
+                        "rowBackgroundColor": {
+                          "kind": "CUSTOM",
+                          "reference": {
+                            "type": "CUSTOM_ARGB",
+                            "value": "#ff998877"
+                          }
+                        },
+                        "rowBackgroundOpacity": -0.2,
+                        "background": {
+                          "kind": "IMAGE",
+                          "image": {"assetId": "sub/pic"}
+                        }
+                      }
+                    },
                     "detail": {
                       "light": {
                         "receivedTextColor": {
@@ -1398,28 +2585,148 @@ class ThemeLibraryTest {
 
         val normalized = decoded.normalized()
         assertEquals(
-            listOf(BUILTIN_THEME_ID, "theme_bad"),
+            listOf(BUILTIN_THEME_ID, "theme_good", "theme_bad"),
             normalized.installedThemes.map { it.id },
         )
         assertEquals("theme_bad", normalized.activeThemeId)
         assertEquals(1.8f, normalized.readingPreferences.textScale)
-        val theme = normalized.findTheme("theme_bad")!!
-        assertEquals("坏主题", theme.displayName)
-        assertEquals("原名", theme.originalDisplayName)
-        assertEquals(2L, theme.revision)
+
+        val good = normalized.findTheme("theme_good")!!
+        assertEquals("好主题", good.displayName)
+        assertEquals("好原名", good.originalDisplayName)
+        assertEquals(
+            ThemePublicInfo("作者", "简介", "来源"),
+            good.publicInfo,
+        )
+        assertEquals(5L, good.revision)
+        assertEquals(
+            ThemeBackground.image(image("bg_good")),
+            good.original.globalBackground.light,
+        )
+        assertEquals(
+            customColor("#FF112233"),
+            good.original.list.light.rowBackgroundColor,
+        )
+        assertEquals(0.66f, good.original.list.light.rowBackgroundOpacity)
+        assertEquals(
+            ThemeBackground.image(image("bg_good_list")),
+            good.original.list.backgrounds.dark,
+        )
+        assertEquals(
+            customColor("#FF445566"),
+            good.original.detail.light.sentBubbleColor,
+        )
+        assertEquals(
+            ThemeColorSelection.custom(materialColor(MaterialColorRole.PRIMARY)),
+            good.overrides.detail.dark.sentTextColor,
+        )
+
+        val bad = normalized.findTheme("theme_bad")!!
+        assertEquals("坏主题", bad.displayName)
+        assertEquals("原名", bad.originalDisplayName)
+        assertEquals(
+            ThemePublicInfo("作者", "简介", "来源"),
+            bad.publicInfo,
+        )
+        assertEquals(2L, bad.revision)
+        assertEquals(
+            ThemeBackground.image(image("bg_bad_ok")),
+            bad.original.globalBackground.light,
+        )
         assertEquals(
             ThemeBackground.none(),
-            theme.original.globalBackground.light,
+            bad.original.globalBackground.dark,
         )
-        assertNull(theme.overrides.detail.light.receivedTextColor)
-        assertNull(theme.overrides.detail.light.background)
-        assertTrue(normalized.referencedAssets().isEmpty())
+        assertEquals(
+            customColor("#FF123456"),
+            bad.original.list.light.rowBackgroundColor,
+        )
+        assertEquals(1f, bad.original.list.light.rowBackgroundOpacity)
+        assertEquals(
+            ThemeBackground.image(image("bg_list_bad_ok")),
+            bad.original.list.backgrounds.light,
+        )
+        assertEquals(
+            ThemeBackground.none(),
+            bad.original.list.backgrounds.dark,
+        )
+        assertEquals(
+            customColor("#FF654321"),
+            bad.original.detail.light.sentBubbleColor,
+        )
+        assertEquals(
+            ThemeColorSelection.custom(customColor("#FF998877")),
+            bad.overrides.list.light.rowBackgroundColor,
+        )
+        assertEquals(0f, bad.overrides.list.light.rowBackgroundOpacity)
+        assertNull(bad.overrides.list.light.background)
+        assertNull(bad.overrides.detail.light.receivedTextColor)
+        assertNull(bad.overrides.detail.light.background)
+        assertEquals(
+            setOf(
+                image("bg_good"),
+                image("bg_good_list"),
+                image("bg_bad_ok"),
+                image("bg_list_bad_ok"),
+            ),
+            normalized.referencedAssets(),
+        )
+    }
+
+    @Test
+    fun normalizeAddsMissingBuiltinAndRejectsInvalidOrForgedIds() {
+        val theme = installedTheme(id = "theme_a", installedAt = 100L)
+        val withoutBuiltin = ThemeLibrary(
+            activeThemeId = "missing",
+            installedThemes = listOf(theme),
+        ).normalized()
+        assertEquals(
+            listOf(BUILTIN_THEME_ID, "theme_a"),
+            withoutBuiltin.installedThemes.map { it.id },
+        )
+        assertEquals(BUILTIN_THEME_ID, withoutBuiltin.activeThemeId)
+        assertEquals(theme, withoutBuiltin.findTheme("theme_a"))
+
+        assertThrows(IllegalArgumentException::class.java) {
+            ThemeLibrary(
+                installedThemes = listOf(
+                    InstalledTheme.builtin().copy(source = ThemeSource.CREATED),
+                ),
+            ).normalized()
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            ThemeLibrary(
+                installedThemes = listOf(theme, theme.copy(displayName = "重复")),
+            ).normalized()
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            ThemeLibrary(
+                installedThemes = listOf(
+                    InstalledTheme.builtin(),
+                    theme.copy(id = " "),
+                ),
+            ).normalized()
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            ThemeLibrary(
+                installedThemes = listOf(
+                    InstalledTheme.builtin().copy(
+                        original = ThemeVisuals(
+                            globalBackground = ThemeBackgrounds(
+                                light = ThemeBackground.image(image("forged")),
+                            ),
+                        ),
+                    ),
+                ),
+            ).normalized()
+        }
     }
 
     private fun installedTheme(
         id: String,
         displayName: String = "主题 $id",
         originalDisplayName: String = displayName,
+        publicInfo: ThemePublicInfo = ThemePublicInfo(),
         original: ThemeVisuals = ThemeVisuals(),
         overrides: ThemeOverrides = ThemeOverrides(),
         installedAt: Long = 0L,
@@ -1428,6 +2735,7 @@ class ThemeLibraryTest {
         id = id,
         displayName = displayName,
         originalDisplayName = originalDisplayName,
+        publicInfo = publicInfo,
         source = ThemeSource.CREATED,
         installedAt = installedAt,
         revision = revision,

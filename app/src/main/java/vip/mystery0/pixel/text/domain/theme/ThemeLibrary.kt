@@ -7,6 +7,9 @@ const val BUILTIN_THEME_ID = "builtin"
 const val BUILTIN_THEME_DISPLAY_NAME = "Pixel Text 默认"
 const val MIGRATED_THEME_DISPLAY_NAME = "我的原主题"
 const val MAX_THEME_DISPLAY_NAME_LENGTH = 64
+const val MAX_THEME_AUTHOR_LENGTH = 64
+const val MAX_THEME_DESCRIPTION_LENGTH = 500
+const val MAX_THEME_SOURCE_LENGTH = 256
 
 private const val UNNAMED_THEME_DISPLAY_NAME = "未命名主题"
 
@@ -14,15 +17,29 @@ private const val UNNAMED_THEME_DISPLAY_NAME = "未命名主题"
 @JsonClass(generateAdapter = false)
 enum class ThemeModePreference { FOLLOW_SYSTEM, LIGHT, DARK }
 
-/** 安装项来源，仅用于展示与迁移判断，不参与视觉解析。 */
+/** 安装项来源，仅用于本机展示与迁移判断，不参与视觉解析。 */
 @JsonClass(generateAdapter = false)
 enum class ThemeSource { BUILTIN, CREATED, IMPORTED, COPIED, MIGRATED }
+
+/** 主题公开信息，与本地显示别名严格分离；恢复原版和重命名都不改这里。 */
+@JsonClass(generateAdapter = true)
+data class ThemePublicInfo(
+    val author: String? = null,
+    val description: String? = null,
+    val source: String? = null,
+) {
+    fun normalized(): ThemePublicInfo = copy(
+        author = author.normalizedPublicText(MAX_THEME_AUTHOR_LENGTH),
+        description = description.normalizedPublicText(MAX_THEME_DESCRIPTION_LENGTH),
+        source = source.normalizedPublicText(MAX_THEME_SOURCE_LENGTH),
+    )
+}
 
 /**
  * 主题库的本地权威模型。
  *
  * [installedThemes] 中内置默认固定为第一项，其余按安装时间倒序。
- * 持久化读写前后应调用 [normalized] 校验库版本并局部清理损坏字段。
+ * 持久化读写前应调用 [normalized] 校验库版本、安装 ID 与内置完整性。
  */
 @JsonClass(generateAdapter = true)
 data class ThemeLibrary(
@@ -42,14 +59,29 @@ data class ThemeLibrary(
             ?: InstalledTheme.builtin()
 
     /**
-     * 校验库版本并做局部规范化。版本校验必须先于任何默认值填充，
-     * 不支持的新版本应交给调用方保留原库并提示，不能静默写回默认库。
+     * 校验库版本、安装 ID 唯一性与内置完整性，然后做局部规范化。
+     * 版本校验必须先于默认值填充；空白/重复 ID、伪造内置项应显式失败，
+     * 不能悄悄丢弃其他安装项或把损坏库交给写入路径。
      */
     fun normalized(): ThemeLibrary {
         require(schemaVersion == CURRENT_THEME_LIBRARY_SCHEMA_VERSION) {
             "unsupported theme library schema version=$schemaVersion"
         }
+        val ids = installedThemes.map { it.id }
+        require(ids.all { it.isNotBlank() }) {
+            "theme id must not be blank"
+        }
+        require(ids.size == ids.toSet().size) {
+            "duplicate theme id"
+        }
         val normalizedThemes = installedThemes.map { it.normalized() }
+        require(
+            normalizedThemes
+                .filter { it.id == BUILTIN_THEME_ID }
+                .all { it == InstalledTheme.builtin() },
+        ) {
+            "builtin theme must not be customized"
+        }
         val withBuiltin = if (normalizedThemes.any { it.id == BUILTIN_THEME_ID }) {
             normalizedThemes
         } else {
@@ -76,97 +108,106 @@ data class ThemeLibrary(
     }
 
     /**
-     * 重命名只改本地显示别名，不修改原始公开名称，恢复原版后别名仍保留。
+     * 重命名只改本地显示别名，不修改公开原名或公开信息，恢复原版后别名仍保留。
      * 内置默认不可重命名。
      */
     fun renameTheme(themeId: String, displayName: String): ThemeLibrary {
         if (themeId == BUILTIN_THEME_ID) {
             return this
         }
-        val alias = displayName.filterNot { it.isISOControl() }
-            .trim()
-            .take(MAX_THEME_DISPLAY_NAME_LENGTH)
+        val alias = displayName.normalizedDisplayAlias()
         if (alias.isEmpty()) {
             return this
         }
-        var changed = false
-        val next = installedThemes.map { theme ->
-            if (theme.id != themeId || theme.displayName == alias) {
+        return updateTheme(themeId) { theme ->
+            if (theme.displayName == alias) {
                 theme
             } else {
-                changed = true
                 theme.copy(displayName = alias)
             }
         }
-        return if (changed) copy(installedThemes = next) else this
     }
 
     /**
-     * 写入个人改动；内容未变化时不提升修订号。
-     * 内置默认不可直接改写，编辑默认主题应另存为新主题。
+     * 以当前个人改动为基做局部编辑，未触及的字段与其他模式保持不变。
+     * 内容未变化时不提升修订号；内置默认不可直接改写。
      */
-    fun withThemeOverrides(themeId: String, overrides: ThemeOverrides): ThemeLibrary {
+    fun updateThemeOverrides(
+        themeId: String,
+        transform: (ThemeOverrides) -> ThemeOverrides,
+    ): ThemeLibrary {
         if (themeId == BUILTIN_THEME_ID) {
             return this
         }
-        var changed = false
-        val next = installedThemes.map { theme ->
-            if (theme.id != themeId || theme.overrides == overrides) {
+        return updateTheme(themeId) { theme ->
+            val updated = transform(theme.overrides).normalized()
+            if (updated == theme.overrides) {
                 theme
             } else {
-                changed = true
                 theme.copy(
-                    overrides = overrides,
+                    overrides = updated,
                     revision = theme.revision + 1L,
                 )
             }
         }
-        return if (changed) copy(installedThemes = next) else this
     }
 
-    /** 仅清除指定模式下的详情改动，保留另一模式、共图设置和其他页面改动。 */
-    fun restoreDetailAppearance(themeId: String, mode: ThemeMode): ThemeLibrary {
-        if (themeId == BUILTIN_THEME_ID) {
-            return this
-        }
-        val theme = findTheme(themeId) ?: return this
-        val detail = theme.overrides.detail
-        val nextDetail = when (mode) {
-            ThemeMode.LIGHT -> detail.copy(
-                light = ConversationDetailAppearanceOverrides(),
-            )
-            ThemeMode.DARK -> detail.copy(
-                dark = ConversationDetailAppearanceOverrides(),
-            )
-        }
-        if (nextDetail == detail) {
-            return this
-        }
-        return withThemeOverrides(
-            themeId = themeId,
-            overrides = theme.overrides.copy(detail = nextDetail),
-        )
-    }
+    /** 全量写入个人改动；正常编辑应优先使用 [updateThemeOverrides] 保留其他模式。 */
+    fun withThemeOverrides(themeId: String, overrides: ThemeOverrides): ThemeLibrary =
+        updateThemeOverrides(themeId) { overrides }
 
-    /** 恢复整个原版：清空个人视觉改动，保留显示别名、来源和个人阅读偏好。 */
-    fun restoreOriginal(themeId: String): ThemeLibrary {
-        if (themeId == BUILTIN_THEME_ID) {
-            return this
-        }
-        var changed = false
-        val next = installedThemes.map { theme ->
-            if (theme.id != themeId || theme.overrides.isEmpty()) {
-                theme
-            } else {
-                changed = true
-                theme.copy(
-                    overrides = ThemeOverrides(),
-                    revision = theme.revision + 1L,
+    /** 仅清除指定模式下的列表改动，保留另一模式、共图设置和其他分区改动。 */
+    fun restoreListAppearance(themeId: String, mode: ThemeMode): ThemeLibrary =
+        updateThemeOverrides(themeId) { current ->
+            when (mode) {
+                ThemeMode.LIGHT -> current.copy(
+                    list = current.list.copy(light = ConversationListAppearanceOverrides()),
+                )
+                ThemeMode.DARK -> current.copy(
+                    list = current.list.copy(dark = ConversationListAppearanceOverrides()),
                 )
             }
         }
-        return if (changed) copy(installedThemes = next) else this
-    }
+
+    /** 仅清除指定模式下的详情改动，保留另一模式、共图设置和其他分区改动。 */
+    fun restoreDetailAppearance(themeId: String, mode: ThemeMode): ThemeLibrary =
+        updateThemeOverrides(themeId) { current ->
+            when (mode) {
+                ThemeMode.LIGHT -> current.copy(
+                    detail = current.detail.copy(
+                        light = ConversationDetailAppearanceOverrides(),
+                    ),
+                )
+                ThemeMode.DARK -> current.copy(
+                    detail = current.detail.copy(
+                        dark = ConversationDetailAppearanceOverrides(),
+                    ),
+                )
+            }
+        }
+
+    /** 仅清除指定模式的种子色改动，保留另一模式种子与配色来源选择。 */
+    fun restoreColorSeed(themeId: String, mode: ThemeMode): ThemeLibrary =
+        updateThemeOverrides(themeId) { current ->
+            when (mode) {
+                ThemeMode.LIGHT -> current.copy(
+                    colorSource = current.colorSource.copy(lightSeedColor = null),
+                )
+                ThemeMode.DARK -> current.copy(
+                    colorSource = current.colorSource.copy(darkSeedColor = null),
+                )
+            }
+        }
+
+    /** 清除全部全局配色来源改动，保留种子原版值。 */
+    fun restoreColorSource(themeId: String): ThemeLibrary =
+        updateThemeOverrides(themeId) { current ->
+            current.copy(colorSource = ThemeColorSourceOverrides())
+        }
+
+    /** 恢复整个原版：清空个人视觉改动，保留显示别名、公开信息和阅读偏好。 */
+    fun restoreOriginal(themeId: String): ThemeLibrary =
+        updateThemeOverrides(themeId) { ThemeOverrides() }
 
     /** 删除安装项；删除当前主题时在同一次不可变变更中回退内置默认。 */
     fun deleteTheme(themeId: String): ThemeLibrary {
@@ -182,7 +223,7 @@ data class ThemeLibrary(
 
     /**
      * 复制主题：以当前已保存的合成效果作为新条目的独立原版，初始无个人改动。
-     * 新 ID、别名与安装时间由外部传入，重复或非法 ID 不改变原库。
+     * 共图时只保留实际展示图，隐藏的个人图片不会进入副本。
      */
     fun duplicateTheme(
         themeId: String,
@@ -197,18 +238,18 @@ data class ThemeLibrary(
             return this
         }
         val source = findTheme(themeId) ?: return this
-        val name = displayName.filterNot { it.isISOControl() }
-            .trim()
-            .take(MAX_THEME_DISPLAY_NAME_LENGTH)
-            .ifBlank { source.displayName }
+        val name = displayName.normalizedDisplayAlias().ifBlank { source.displayName }
         val duplicated = InstalledTheme(
             id = newThemeId,
             displayName = name,
             originalDisplayName = name,
+            publicInfo = source.publicInfo.normalized(),
             source = ThemeSource.COPIED,
             installedAt = installedAt,
             revision = 0L,
-            original = source.effectiveVisuals(),
+            original = source.effectiveVisuals()
+                .normalized()
+                .toIndependentOriginal(),
             overrides = ThemeOverrides(),
         )
         return copy(installedThemes = orderedInstalledThemes(installedThemes + duplicated))
@@ -216,8 +257,7 @@ data class ThemeLibrary(
 
     /**
      * 逐字段三方合并编辑草稿：未改字段保留并发更新，同字段不同值报告冲突且不写入。
-     * 共图开关与来源模式作为一个整体字段参与合并。
-     * 调用方应按 [baseRevision] 与起始 [baseOverrides] 传入编辑会话快照。
+     * 共图开关与来源模式、整体配色来源修改均按字段参与合并。
      */
     fun mergeThemeOverrides(
         themeId: String,
@@ -233,7 +273,7 @@ data class ThemeLibrary(
         val base = baseOverrides.normalized()
         val draft = draftOverrides.normalized()
         if (theme.revision == baseRevision) {
-            val nextLibrary = withThemeOverrides(themeId, draft)
+            val nextLibrary = updateThemeOverrides(themeId) { draft }
             return ThemeOverridesMergeResult.Merged(
                 library = nextLibrary,
                 overrides = draft,
@@ -242,6 +282,36 @@ data class ThemeLibrary(
 
         val conflicts = linkedSetOf<ThemeOverrideField>()
         val merged = ThemeOverrides(
+            colorSource = ThemeColorSourceOverrides(
+                kind = mergeOverrideField(
+                    ThemeOverrideField.COLOR_SOURCE_KIND,
+                    base.colorSource.kind,
+                    latest.colorSource.kind,
+                    draft.colorSource.kind,
+                    conflicts,
+                ),
+                useSameSeed = mergeOverrideField(
+                    ThemeOverrideField.COLOR_SOURCE_USE_SAME_SEED,
+                    base.colorSource.useSameSeed,
+                    latest.colorSource.useSameSeed,
+                    draft.colorSource.useSameSeed,
+                    conflicts,
+                ),
+                lightSeedColor = mergeOverrideField(
+                    ThemeOverrideField.COLOR_SOURCE_LIGHT_SEED,
+                    base.colorSource.lightSeedColor,
+                    latest.colorSource.lightSeedColor,
+                    draft.colorSource.lightSeedColor,
+                    conflicts,
+                ),
+                darkSeedColor = mergeOverrideField(
+                    ThemeOverrideField.COLOR_SOURCE_DARK_SEED,
+                    base.colorSource.darkSeedColor,
+                    latest.colorSource.darkSeedColor,
+                    draft.colorSource.darkSeedColor,
+                    conflicts,
+                ),
+            ),
             globalBackground = ThemeBackgroundOverrides(
                 light = mergeOverrideField(
                     ThemeOverrideField.GLOBAL_BACKGROUND_LIGHT,
@@ -262,6 +332,29 @@ data class ThemeLibrary(
                     base.globalBackground.sharing,
                     latest.globalBackground.sharing,
                     draft.globalBackground.sharing,
+                    conflicts,
+                ),
+            ),
+            list = ConversationListOverrides(
+                light = mergeListAppearance(
+                    mode = ThemeMode.LIGHT,
+                    base = base.list.light,
+                    current = latest.list.light,
+                    draft = draft.list.light,
+                    conflicts = conflicts,
+                ),
+                dark = mergeListAppearance(
+                    mode = ThemeMode.DARK,
+                    base = base.list.dark,
+                    current = latest.list.dark,
+                    draft = draft.list.dark,
+                    conflicts = conflicts,
+                ),
+                backgroundSharing = mergeOverrideField(
+                    ThemeOverrideField.LIST_BACKGROUND_SHARING,
+                    base.list.backgroundSharing,
+                    latest.list.backgroundSharing,
+                    draft.list.backgroundSharing,
                     conflicts,
                 ),
             ),
@@ -303,7 +396,7 @@ data class ThemeLibrary(
                 conflictingFields = conflicts,
             )
         }
-        val nextLibrary = withThemeOverrides(themeId, merged)
+        val nextLibrary = updateThemeOverrides(themeId) { merged }
         return ThemeOverridesMergeResult.Merged(
             library = nextLibrary,
             overrides = merged,
@@ -311,11 +404,33 @@ data class ThemeLibrary(
     }
 
     /**
-     * 全库引用集合：包含原版、个人改动、共享模式下隐藏的图片。
-     * 图片回收与主题包导出都以此为基础，避免误删仍可恢复的文件。
+     * 全库引用集合，仅供本机持久化、备份与图片回收判断。
+     * 它包含原版、个人改动及共图隐藏槽位，绝不可直接作为主题包导出图集合；
+     * 导出必须按选中版本的实际展示图另行解析。
      */
     fun referencedAssets(): Set<ThemeImageReference> =
         installedThemes.flatMap { it.referencedAssets() }.toSet()
+
+    private fun updateTheme(
+        themeId: String,
+        transform: (InstalledTheme) -> InstalledTheme,
+    ): ThemeLibrary {
+        var changed = false
+        val next = installedThemes.map { theme ->
+            if (theme.id != themeId) {
+                theme
+            } else {
+                val updated = transform(theme)
+                if (updated == theme) {
+                    theme
+                } else {
+                    changed = true
+                    updated
+                }
+            }
+        }
+        return if (changed) copy(installedThemes = next) else this
+    }
 }
 
 private fun <T> mergeOverrideField(
@@ -334,6 +449,90 @@ private fun <T> mergeOverrideField(
             current
         }
     }
+}
+
+private fun mergeListAppearance(
+    mode: ThemeMode,
+    base: ConversationListAppearanceOverrides,
+    current: ConversationListAppearanceOverrides,
+    draft: ConversationListAppearanceOverrides,
+    conflicts: MutableSet<ThemeOverrideField>,
+): ConversationListAppearanceOverrides {
+    fun field(lightField: ThemeOverrideField, darkField: ThemeOverrideField): ThemeOverrideField =
+        if (mode == ThemeMode.LIGHT) lightField else darkField
+
+    return ConversationListAppearanceOverrides(
+        rowBackgroundColor = mergeOverrideField(
+            field(
+                ThemeOverrideField.LIST_LIGHT_ROW_BACKGROUND_COLOR,
+                ThemeOverrideField.LIST_DARK_ROW_BACKGROUND_COLOR,
+            ),
+            base.rowBackgroundColor,
+            current.rowBackgroundColor,
+            draft.rowBackgroundColor,
+            conflicts,
+        ),
+        rowBackgroundOpacity = mergeOverrideField(
+            field(
+                ThemeOverrideField.LIST_LIGHT_ROW_BACKGROUND_OPACITY,
+                ThemeOverrideField.LIST_DARK_ROW_BACKGROUND_OPACITY,
+            ),
+            base.rowBackgroundOpacity,
+            current.rowBackgroundOpacity,
+            draft.rowBackgroundOpacity,
+            conflicts,
+        ),
+        senderColor = mergeOverrideField(
+            field(
+                ThemeOverrideField.LIST_LIGHT_SENDER_COLOR,
+                ThemeOverrideField.LIST_DARK_SENDER_COLOR,
+            ),
+            base.senderColor,
+            current.senderColor,
+            draft.senderColor,
+            conflicts,
+        ),
+        summaryColor = mergeOverrideField(
+            field(
+                ThemeOverrideField.LIST_LIGHT_SUMMARY_COLOR,
+                ThemeOverrideField.LIST_DARK_SUMMARY_COLOR,
+            ),
+            base.summaryColor,
+            current.summaryColor,
+            draft.summaryColor,
+            conflicts,
+        ),
+        timestampColor = mergeOverrideField(
+            field(
+                ThemeOverrideField.LIST_LIGHT_TIMESTAMP_COLOR,
+                ThemeOverrideField.LIST_DARK_TIMESTAMP_COLOR,
+            ),
+            base.timestampColor,
+            current.timestampColor,
+            draft.timestampColor,
+            conflicts,
+        ),
+        unreadIndicatorColor = mergeOverrideField(
+            field(
+                ThemeOverrideField.LIST_LIGHT_UNREAD_INDICATOR_COLOR,
+                ThemeOverrideField.LIST_DARK_UNREAD_INDICATOR_COLOR,
+            ),
+            base.unreadIndicatorColor,
+            current.unreadIndicatorColor,
+            draft.unreadIndicatorColor,
+            conflicts,
+        ),
+        background = mergeOverrideField(
+            field(
+                ThemeOverrideField.LIST_LIGHT_BACKGROUND,
+                ThemeOverrideField.LIST_DARK_BACKGROUND,
+            ),
+            base.background,
+            current.background,
+            draft.background,
+            conflicts,
+        ),
+    )
 }
 
 private fun mergeDetailAppearance(
@@ -449,6 +648,7 @@ data class InstalledTheme(
     val id: String,
     val displayName: String,
     val originalDisplayName: String = displayName,
+    val publicInfo: ThemePublicInfo = ThemePublicInfo(),
     val source: ThemeSource = ThemeSource.CREATED,
     val installedAt: Long = 0L,
     val revision: Long = 0L,
@@ -469,192 +669,37 @@ data class InstalledTheme(
     }
 }
 
-/** 主题原版的完整视觉配置，也是主题包中公开配置的来源。 */
-@JsonClass(generateAdapter = true)
-data class ThemeVisuals(
-    val colorSource: ThemeColorSource = ThemeColorSource(),
-    val globalBackground: ThemeBackgrounds = ThemeBackgrounds.none(),
-    val detail: ConversationDetailVisuals = ConversationDetailVisuals(),
-) {
-    fun referencedAssets(): Set<ThemeImageReference> =
-        globalBackground.referencedAssets() + detail.referencedAssets()
-}
-
-/**
- * 配色来源：系统动态色或固定种子；固定种子可让日夜共用同一颜色或分别调整。
- * [paletteVersion] 固定颜色生成算法版本，换机后按同一版本还原配色。
- */
-@JsonClass(generateAdapter = true)
-data class ThemeColorSource(
-    val kind: ThemeColorSourceKind = ThemeColorSourceKind.SYSTEM_DYNAMIC,
-    val paletteVersion: Int = 1,
-    val lightSeedColor: Int? = null,
-    val darkSeedColor: Int? = null,
-)
-
-@JsonClass(generateAdapter = false)
-enum class ThemeColorSourceKind { SYSTEM_DYNAMIC, FIXED_SEED }
-
-/**
- * 页面背景的三种选择：继承上级、无图、独立图片。
- * 显式无图与显式继承都不会写成 null，便于解析和恢复时区分意图。
- */
-@JsonClass(generateAdapter = true)
-data class ThemeBackground(
-    val kind: ThemeBackgroundKind = ThemeBackgroundKind.INHERIT,
-    val image: ThemeImageReference? = null,
-) {
-    companion object {
-        fun inherit(): ThemeBackground = ThemeBackground()
-
-        fun none(): ThemeBackground = ThemeBackground(kind = ThemeBackgroundKind.NONE)
-
-        fun image(reference: ThemeImageReference): ThemeBackground = ThemeBackground(
-            kind = ThemeBackgroundKind.IMAGE,
-            image = reference,
-        )
-    }
-}
-
-@JsonClass(generateAdapter = false)
-enum class ThemeBackgroundKind { INHERIT, NONE, IMAGE }
-
-/**
- * 日夜背景。共图时两套模式都显示 [sharedBackgroundImageMode] 的配置，
- * 另一套模式的图片仍保存在模型中，供恢复、回收和导出判断使用。
- */
-@JsonClass(generateAdapter = true)
-data class ThemeBackgrounds(
-    val light: ThemeBackground = ThemeBackground(),
-    val dark: ThemeBackground = ThemeBackground(),
-    val useSameBackgroundImage: Boolean = false,
-    val sharedBackgroundImageMode: ThemeMode = ThemeMode.LIGHT,
-) {
-    fun effectiveBackground(mode: ThemeMode): ThemeBackground {
-        if (!useSameBackgroundImage) {
-            return when (mode) {
-                ThemeMode.LIGHT -> light
-                ThemeMode.DARK -> dark
-            }
-        }
-        return when (sharedBackgroundImageMode) {
-            ThemeMode.LIGHT -> light
-            ThemeMode.DARK -> dark
-        }
-    }
-
-    fun referencedAssets(): Set<ThemeImageReference> =
-        setOfNotNull(light.referencedAsset(), dark.referencedAsset())
-
-    companion object {
-        fun none(): ThemeBackgrounds = ThemeBackgrounds(
-            light = ThemeBackground.none(),
-            dark = ThemeBackground.none(),
-        )
-    }
-}
-
-@JsonClass(generateAdapter = true)
-data class ConversationDetailVisuals(
-    val light: ConversationDetailColors = ConversationDetailColors(),
-    val dark: ConversationDetailColors = ConversationDetailColors(),
-    val backgrounds: ThemeBackgrounds = ThemeBackgrounds(),
-    val tintFromBackgroundImage: Boolean = false,
-) {
-    fun referencedAssets(): Set<ThemeImageReference> = backgrounds.referencedAssets()
-}
-
-@JsonClass(generateAdapter = true)
-data class ConversationDetailColors(
-    val receivedTextColor: ThemeColorReference? = null,
-    val sentTextColor: ThemeColorReference? = null,
-    val receivedBubbleColor: ThemeColorReference? = null,
-    val sentBubbleColor: ThemeColorReference? = null,
-    val inputBackgroundColor: ThemeColorReference? = null,
-)
-
 private fun InstalledTheme.normalized(): InstalledTheme {
-    val normalizedOriginalName = originalDisplayName.normalizedDisplayName(displayName)
-    val normalizedAlias = displayName.normalizedDisplayName(normalizedOriginalName)
+    val normalizedOriginalName = originalDisplayName.normalizedThemeName(displayName)
+    val normalizedAlias = displayName.normalizedThemeName(normalizedOriginalName)
     return copy(
         displayName = normalizedAlias,
         originalDisplayName = normalizedOriginalName,
+        publicInfo = publicInfo.normalized(),
         original = original.normalized(),
         overrides = overrides.normalized(),
     )
 }
 
-private fun String.normalizedDisplayName(fallback: String): String {
+private fun String.normalizedThemeName(fallback: String): String {
     val cleaned = filterNot { it.isISOControl() }
         .trim()
         .take(MAX_THEME_DISPLAY_NAME_LENGTH)
     if (cleaned.isNotEmpty()) {
         return cleaned
     }
-    val fallbackCleaned = fallback.filterNot { it.isISOControl() }
-        .trim()
-        .take(MAX_THEME_DISPLAY_NAME_LENGTH)
+    val fallbackCleaned = fallback.normalizedDisplayAlias()
     return fallbackCleaned.ifEmpty { UNNAMED_THEME_DISPLAY_NAME }
 }
 
-private fun ThemeVisuals.normalized(): ThemeVisuals = copy(
-    colorSource = colorSource.normalized(),
-    globalBackground = globalBackground.normalized(),
-    detail = detail.normalized(),
-)
+private fun String.normalizedDisplayAlias(): String =
+    filterNot { it.isISOControl() }
+        .trim()
+        .take(MAX_THEME_DISPLAY_NAME_LENGTH)
 
-private fun ThemeColorSource.normalized(): ThemeColorSource {
-    return when (kind) {
-        ThemeColorSourceKind.SYSTEM_DYNAMIC -> ThemeColorSource()
-        ThemeColorSourceKind.FIXED_SEED -> {
-            val light = lightSeedColor
-            if (light == null) {
-                ThemeColorSource()
-            } else {
-                copy(
-                    paletteVersion = paletteVersion.coerceAtLeast(1),
-                    darkSeedColor = darkSeedColor ?: light,
-                )
-            }
-        }
-    }
-}
-
-private fun ThemeBackgrounds.normalized(): ThemeBackgrounds {
-    val same = useSameBackgroundImage
-    return copy(
-        light = light.normalizedOriginal(),
-        dark = dark.normalizedOriginal(),
-        sharedBackgroundImageMode = if (same) sharedBackgroundImageMode else ThemeMode.LIGHT,
-    )
-}
-
-// 原版中的非法图片降级为无图，避免回退到全局后意外显示其他图片。
-private fun ThemeBackground.normalizedOriginal(): ThemeBackground {
-    if (kind != ThemeBackgroundKind.IMAGE) {
-        return copy(image = null)
-    }
-    val normalized = image.normalizedOrNull() ?: return ThemeBackground.none()
-    return ThemeBackground.image(normalized)
-}
-
-private fun ConversationDetailVisuals.normalized(): ConversationDetailVisuals = copy(
-    light = light.normalized(),
-    dark = dark.normalized(),
-    backgrounds = backgrounds.normalized(),
-)
-
-private fun ConversationDetailColors.normalized(): ConversationDetailColors = copy(
-    receivedTextColor = receivedTextColor.normalizedOrNull(),
-    sentTextColor = sentTextColor.normalizedOrNull(),
-    receivedBubbleColor = receivedBubbleColor.normalizedOrNull(),
-    sentBubbleColor = sentBubbleColor.normalizedOrNull(),
-    inputBackgroundColor = inputBackgroundColor.normalizedOrNull(),
-)
-
-private fun ThemeBackground.referencedAsset(): ThemeImageReference? =
-    if (kind == ThemeBackgroundKind.IMAGE) {
-        image?.takeIf { isValidPersistedThemeAssetId(it.assetId) }
-    } else {
-        null
-    }
+private fun String?.normalizedPublicText(maxLength: Int): String? =
+    this
+        ?.filterNot { it.isISOControl() }
+        ?.trim()
+        ?.take(maxLength)
+        ?.ifEmpty { null }

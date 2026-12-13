@@ -1,19 +1,5 @@
 package vip.mystery0.pixel.text.domain.theme
 
-/** 旧版单套详情配置到主题库的迁移入口。 */
-object ThemeMigration {
-    /**
-     * 已有新库时原样返回，避免重复导入。
-     * 首次迁移写入、重读校验与失败重试由数据层负责；本入口只处理纯领域转换。
-     */
-    fun migrate(
-        legacy: ThemeConfiguration,
-        existingLibrary: ThemeLibrary?,
-        newThemeId: String,
-        installedAt: Long,
-    ): ThemeLibrary = existingLibrary ?: legacy.toInitialLibrary(newThemeId, installedAt)
-}
-
 /** 旧版默认视觉：详情无图、无自定义色。仅调整阅读偏好时不应新增主题。 */
 private val LEGACY_DEFAULT_VISUALS = ThemeVisuals(
     detail = ConversationDetailVisuals(

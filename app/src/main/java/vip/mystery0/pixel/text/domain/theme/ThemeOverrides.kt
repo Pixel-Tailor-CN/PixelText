@@ -33,6 +33,21 @@ data class ThemeBackgroundSharingOverride(
     val sharedBackgroundImageMode: ThemeMode,
 )
 
+/** 全局配色来源的个人修改；种子按模式独立保存，共用偏好单独覆盖。 */
+@JsonClass(generateAdapter = true)
+data class ThemeColorSourceOverrides(
+    val kind: ThemeColorSourceKind? = null,
+    val useSameSeed: ThemeToggleOverride = ThemeToggleOverride.UNSET,
+    val lightSeedColor: Int? = null,
+    val darkSeedColor: Int? = null,
+) {
+    fun isEmpty(): Boolean =
+        kind == null &&
+            useSameSeed == ThemeToggleOverride.UNSET &&
+            lightSeedColor == null &&
+            darkSeedColor == null
+}
+
 @JsonClass(generateAdapter = true)
 data class ThemeBackgroundOverrides(
     val light: ThemeBackground? = null,
@@ -43,7 +58,40 @@ data class ThemeBackgroundOverrides(
         light == null && dark == null && sharing == null
 }
 
-/** 会话详情单套模式的颜色与背景改动，null 表示沿用原版。 */
+/** 列表单套模式的样式改动，null 表示沿用原版。 */
+@JsonClass(generateAdapter = true)
+data class ConversationListAppearanceOverrides(
+    val rowBackgroundColor: ThemeColorSelection? = null,
+    val rowBackgroundOpacity: Float? = null,
+    val senderColor: ThemeColorSelection? = null,
+    val summaryColor: ThemeColorSelection? = null,
+    val timestampColor: ThemeColorSelection? = null,
+    val unreadIndicatorColor: ThemeColorSelection? = null,
+    val background: ThemeBackground? = null,
+) {
+    fun isEmpty(): Boolean =
+        rowBackgroundColor == null &&
+            rowBackgroundOpacity == null &&
+            senderColor == null &&
+            summaryColor == null &&
+            timestampColor == null &&
+            unreadIndicatorColor == null &&
+            background == null
+}
+
+@JsonClass(generateAdapter = true)
+data class ConversationListOverrides(
+    val light: ConversationListAppearanceOverrides = ConversationListAppearanceOverrides(),
+    val dark: ConversationListAppearanceOverrides = ConversationListAppearanceOverrides(),
+    val backgroundSharing: ThemeBackgroundSharingOverride? = null,
+) {
+    fun isEmpty(): Boolean =
+        light.isEmpty() &&
+            dark.isEmpty() &&
+            backgroundSharing == null
+}
+
+/** 详情单套模式的颜色与背景改动，null 表示沿用原版。 */
 @JsonClass(generateAdapter = true)
 data class ConversationDetailAppearanceOverrides(
     val receivedTextColor: ThemeColorSelection? = null,
@@ -79,18 +127,43 @@ data class ConversationDetailOverrides(
 /** 个人视觉改动；整体为空时视为未自定义，不显示恢复入口。 */
 @JsonClass(generateAdapter = true)
 data class ThemeOverrides(
+    val colorSource: ThemeColorSourceOverrides = ThemeColorSourceOverrides(),
     val globalBackground: ThemeBackgroundOverrides = ThemeBackgroundOverrides(),
+    val list: ConversationListOverrides = ConversationListOverrides(),
     val detail: ConversationDetailOverrides = ConversationDetailOverrides(),
 ) {
-    fun isEmpty(): Boolean = globalBackground.isEmpty() && detail.isEmpty()
+    fun isEmpty(): Boolean =
+        colorSource.isEmpty() &&
+            globalBackground.isEmpty() &&
+            list.isEmpty() &&
+            detail.isEmpty()
 }
 
 /** 三方合并可识别的字段标识，用于向编辑器报告同字段冲突。 */
 @JsonClass(generateAdapter = false)
 enum class ThemeOverrideField {
+    COLOR_SOURCE_KIND,
+    COLOR_SOURCE_USE_SAME_SEED,
+    COLOR_SOURCE_LIGHT_SEED,
+    COLOR_SOURCE_DARK_SEED,
     GLOBAL_BACKGROUND_LIGHT,
     GLOBAL_BACKGROUND_DARK,
     GLOBAL_BACKGROUND_SHARING,
+    LIST_LIGHT_ROW_BACKGROUND_COLOR,
+    LIST_LIGHT_ROW_BACKGROUND_OPACITY,
+    LIST_LIGHT_SENDER_COLOR,
+    LIST_LIGHT_SUMMARY_COLOR,
+    LIST_LIGHT_TIMESTAMP_COLOR,
+    LIST_LIGHT_UNREAD_INDICATOR_COLOR,
+    LIST_LIGHT_BACKGROUND,
+    LIST_DARK_ROW_BACKGROUND_COLOR,
+    LIST_DARK_ROW_BACKGROUND_OPACITY,
+    LIST_DARK_SENDER_COLOR,
+    LIST_DARK_SUMMARY_COLOR,
+    LIST_DARK_TIMESTAMP_COLOR,
+    LIST_DARK_UNREAD_INDICATOR_COLOR,
+    LIST_DARK_BACKGROUND,
+    LIST_BACKGROUND_SHARING,
     DETAIL_LIGHT_RECEIVED_TEXT_COLOR,
     DETAIL_LIGHT_SENT_TEXT_COLOR,
     DETAIL_LIGHT_RECEIVED_BUBBLE_COLOR,
@@ -124,159 +197,102 @@ sealed interface ThemeOverridesMergeResult {
 }
 
 /**
- * 合成原版与个人改动。详情背景仍保留“继承 / 无图 / 独立图片”三种状态，
- * 解析器据此决定是否回退全局背景；共图开关与来源模式作为一组解析。
+ * 合成原版与个人改动。背景保留有效共图开关、来源模式和两栏槽位，
+ * 实际展示图由 [ThemeVisuals.resolveBackground] 另行解析，避免合成承担导出裁剪。
  */
-fun InstalledTheme.effectiveVisuals(): ThemeVisuals {
-    val base = original
-    return ThemeVisuals(
-        colorSource = base.colorSource,
-        globalBackground = resolveBackgrounds(
-            original = base.globalBackground,
-            overrides = overrides.globalBackground,
+fun InstalledTheme.effectiveVisuals(): ThemeVisuals = ThemeVisuals(
+    colorSource = original.colorSource.resolve(overrides.colorSource),
+    globalBackground = resolveBackgrounds(
+        original = original.globalBackground,
+        light = overrides.globalBackground.light,
+        dark = overrides.globalBackground.dark,
+        sharing = overrides.globalBackground.sharing,
+    ),
+    list = ConversationListVisuals(
+        light = original.list.light.resolve(overrides.list.light),
+        dark = original.list.dark.resolve(overrides.list.dark),
+        backgrounds = resolveBackgrounds(
+            original = original.list.backgrounds,
+            light = overrides.list.light.background,
+            dark = overrides.list.dark.background,
+            sharing = overrides.list.backgroundSharing,
         ),
-        detail = resolveDetail(
-            original = base.detail,
-            overrides = overrides.detail,
+    ),
+    detail = ConversationDetailVisuals(
+        light = original.detail.light.resolve(overrides.detail.light),
+        dark = original.detail.dark.resolve(overrides.detail.dark),
+        backgrounds = resolveBackgrounds(
+            original = original.detail.backgrounds,
+            light = overrides.detail.light.background,
+            dark = overrides.detail.dark.background,
+            sharing = overrides.detail.backgroundSharing,
         ),
-    )
-}
+        tintFromBackgroundImage = when (overrides.detail.tintFromBackgroundImage) {
+            ThemeToggleOverride.UNSET -> original.detail.tintFromBackgroundImage
+            ThemeToggleOverride.ON -> true
+            ThemeToggleOverride.OFF -> false
+        },
+    ),
+)
 
-/** 全库回收所需的引用集合，包含原版及个人改动中仍可恢复的图片。 */
+/** 全库回收所需的本地引用集合，包含原版、个人改动与共图隐藏槽位。 */
 fun InstalledTheme.referencedAssets(): Set<ThemeImageReference> =
     original.referencedAssets() + overrides.referencedAssets()
 
 fun ThemeOverrides.referencedAssets(): Set<ThemeImageReference> =
-    globalBackground.referencedAssets() + detail.referencedAssets()
+    globalBackground.referencedAssets() +
+        list.referencedAssets() +
+        detail.referencedAssets()
 
 internal fun ThemeOverrides.normalized(): ThemeOverrides = copy(
-    globalBackground = globalBackground.normalized(),
+    globalBackground = globalBackground.normalizedGlobal(),
+    list = list.normalized(),
     detail = detail.normalized(),
 )
 
-private fun resolveBackgrounds(
-    original: ThemeBackgrounds,
-    overrides: ThemeBackgroundOverrides,
-): ThemeBackgrounds {
-    val light = overrides.light ?: original.light
-    val dark = overrides.dark ?: original.dark
-    val sharing = overrides.sharing ?: ThemeBackgroundSharingOverride(
-        useSameBackgroundImage = original.useSameBackgroundImage,
-        sharedBackgroundImageMode = original.sharedBackgroundImageMode,
-    )
-    if (!sharing.useSameBackgroundImage) {
-        return ThemeBackgrounds(light = light, dark = dark)
-    }
-    val shared = when (sharing.sharedBackgroundImageMode) {
-        ThemeMode.LIGHT -> light
-        ThemeMode.DARK -> dark
-    }
-    return ThemeBackgrounds(light = shared, dark = shared)
-}
-
-private fun resolveDetail(
-    original: ConversationDetailVisuals,
-    overrides: ConversationDetailOverrides,
-): ConversationDetailVisuals {
-    val lightSlot = overrides.light.background ?: original.backgrounds.light
-    val darkSlot = overrides.dark.background ?: original.backgrounds.dark
-    val sharing = overrides.backgroundSharing ?: ThemeBackgroundSharingOverride(
-        useSameBackgroundImage = original.backgrounds.useSameBackgroundImage,
-        sharedBackgroundImageMode = original.backgrounds.sharedBackgroundImageMode,
-    )
-    val light: ThemeBackground
-    val dark: ThemeBackground
-    if (sharing.useSameBackgroundImage) {
-        val shared = when (sharing.sharedBackgroundImageMode) {
-            ThemeMode.LIGHT -> lightSlot
-            ThemeMode.DARK -> darkSlot
-        }
-        light = shared
-        dark = shared
-    } else {
-        light = lightSlot
-        dark = darkSlot
-    }
-    return ConversationDetailVisuals(
-        light = original.light.resolve(overrides.light),
-        dark = original.dark.resolve(overrides.dark),
-        backgrounds = ThemeBackgrounds(light = light, dark = dark),
-        tintFromBackgroundImage = when (overrides.tintFromBackgroundImage) {
-            ThemeToggleOverride.UNSET -> original.tintFromBackgroundImage
+private fun ThemeColorSource.resolve(overrides: ThemeColorSourceOverrides): ThemeColorSource =
+    ThemeColorSource(
+        kind = overrides.kind ?: kind,
+        paletteVersion = paletteVersion,
+        useSameSeed = when (overrides.useSameSeed) {
+            ThemeToggleOverride.UNSET -> useSameSeed
             ThemeToggleOverride.ON -> true
             ThemeToggleOverride.OFF -> false
         },
+        lightSeedColor = overrides.lightSeedColor ?: lightSeedColor,
+        darkSeedColor = overrides.darkSeedColor ?: darkSeedColor,
+    )
+
+private fun resolveBackgrounds(
+    original: ThemeBackgrounds,
+    light: ThemeBackground?,
+    dark: ThemeBackground?,
+    sharing: ThemeBackgroundSharingOverride?,
+): ThemeBackgrounds {
+    val resolvedSharing = sharing ?: ThemeBackgroundSharingOverride(
+        useSameBackgroundImage = original.useSameBackgroundImage,
+        sharedBackgroundImageMode = original.sharedBackgroundImageMode,
+    )
+    return ThemeBackgrounds(
+        light = light ?: original.light,
+        dark = dark ?: original.dark,
+        useSameBackgroundImage = resolvedSharing.useSameBackgroundImage,
+        sharedBackgroundImageMode = resolvedSharing.sharedBackgroundImageMode,
     )
 }
 
-private fun ThemeBackgroundOverrides.normalized(): ThemeBackgroundOverrides {
-    val normalizedSharing = sharing?.let {
-        if (it.useSameBackgroundImage) {
-            it
-        } else {
-            it.copy(sharedBackgroundImageMode = ThemeMode.LIGHT)
-        }
-    }
-    return copy(
-        light = light.normalizedOverride(),
-        dark = dark.normalizedOverride(),
-        sharing = normalizedSharing,
-    )
-}
-
-private fun ConversationDetailOverrides.normalized(): ConversationDetailOverrides {
-    val normalizedSharing = backgroundSharing?.let {
-        if (it.useSameBackgroundImage) {
-            it
-        } else {
-            it.copy(sharedBackgroundImageMode = ThemeMode.LIGHT)
-        }
-    }
-    return copy(
-        light = light.normalized(),
-        dark = dark.normalized(),
-        backgroundSharing = normalizedSharing,
-    )
-}
-
-private fun ConversationDetailAppearanceOverrides.normalized():
-    ConversationDetailAppearanceOverrides = copy(
-    receivedTextColor = receivedTextColor.normalizedOverride(),
-    sentTextColor = sentTextColor.normalizedOverride(),
-    receivedBubbleColor = receivedBubbleColor.normalizedOverride(),
-    sentBubbleColor = sentBubbleColor.normalizedOverride(),
-    inputBackgroundColor = inputBackgroundColor.normalizedOverride(),
-    background = background.normalizedOverride(),
+private fun ConversationListAppearance.resolve(
+    overrides: ConversationListAppearanceOverrides,
+): ConversationListAppearance = ConversationListAppearance(
+    rowBackgroundColor = overrides.rowBackgroundColor.resolve(rowBackgroundColor),
+    rowBackgroundOpacity = overrides.rowBackgroundOpacity
+        ?.coerceIn(0f, 1f)
+        ?: rowBackgroundOpacity,
+    senderColor = overrides.senderColor.resolve(senderColor),
+    summaryColor = overrides.summaryColor.resolve(summaryColor),
+    timestampColor = overrides.timestampColor.resolve(timestampColor),
+    unreadIndicatorColor = overrides.unreadIndicatorColor.resolve(unreadIndicatorColor),
 )
-
-private fun ThemeColorSelection?.normalizedOverride(): ThemeColorSelection? {
-    val selection = this ?: return null
-    return when (selection.kind) {
-        ThemeColorSelectionKind.INHERIT -> ThemeColorSelection.inherit()
-        ThemeColorSelectionKind.CUSTOM -> selection.reference
-            .normalizedOrNull()
-            ?.let { ThemeColorSelection.custom(it) }
-    }
-}
-
-// 个人改动中的非法图片降级为未修改，保留原版可见图片。
-private fun ThemeBackground?.normalizedOverride(): ThemeBackground? {
-    val background = this ?: return null
-    if (background.kind != ThemeBackgroundKind.IMAGE) {
-        return background.copy(image = null)
-    }
-    val normalized = background.image.normalizedOrNull() ?: return null
-    return ThemeBackground.image(normalized)
-}
-
-private fun ThemeBackgroundOverrides.referencedAssets(): Set<ThemeImageReference> =
-    setOfNotNull(light.referencedAsset(), dark.referencedAsset())
-
-private fun ConversationDetailOverrides.referencedAssets(): Set<ThemeImageReference> =
-    setOfNotNull(
-        light.background.referencedAsset(),
-        dark.background.referencedAsset(),
-    )
 
 private fun ConversationDetailColors.resolve(
     overrides: ConversationDetailAppearanceOverrides,
@@ -297,6 +313,109 @@ private fun ThemeColorSelection?.resolve(
         ThemeColorSelectionKind.CUSTOM -> selection.reference
     }
 }
+
+private fun ThemeBackgroundOverrides.normalizedGlobal(): ThemeBackgroundOverrides = copy(
+    light = light.normalizedGlobalOverride(),
+    dark = dark.normalizedGlobalOverride(),
+    sharing = sharing.normalized(),
+)
+
+private fun ThemeBackgroundOverrides.normalized(): ThemeBackgroundOverrides = copy(
+    light = light.normalizedOverride(),
+    dark = dark.normalizedOverride(),
+    sharing = sharing.normalized(),
+)
+
+private fun ConversationListOverrides.normalized(): ConversationListOverrides = copy(
+    light = light.normalized(),
+    dark = dark.normalized(),
+    backgroundSharing = backgroundSharing.normalized(),
+)
+
+private fun ConversationListAppearanceOverrides.normalized():
+    ConversationListAppearanceOverrides = copy(
+    rowBackgroundColor = rowBackgroundColor.normalizedOverride(),
+    rowBackgroundOpacity = rowBackgroundOpacity.normalizedOpacityOverride(),
+    senderColor = senderColor.normalizedOverride(),
+    summaryColor = summaryColor.normalizedOverride(),
+    timestampColor = timestampColor.normalizedOverride(),
+    unreadIndicatorColor = unreadIndicatorColor.normalizedOverride(),
+    background = background.normalizedOverride(),
+)
+
+private fun ConversationDetailOverrides.normalized(): ConversationDetailOverrides = copy(
+    light = light.normalized(),
+    dark = dark.normalized(),
+    backgroundSharing = backgroundSharing.normalized(),
+)
+
+private fun ConversationDetailAppearanceOverrides.normalized():
+    ConversationDetailAppearanceOverrides = copy(
+    receivedTextColor = receivedTextColor.normalizedOverride(),
+    sentTextColor = sentTextColor.normalizedOverride(),
+    receivedBubbleColor = receivedBubbleColor.normalizedOverride(),
+    sentBubbleColor = sentBubbleColor.normalizedOverride(),
+    inputBackgroundColor = inputBackgroundColor.normalizedOverride(),
+    background = background.normalizedOverride(),
+)
+
+private fun ThemeBackgroundSharingOverride?.normalized(): ThemeBackgroundSharingOverride? {
+    val sharing = this ?: return null
+    return if (sharing.useSameBackgroundImage) {
+        sharing
+    } else {
+        sharing.copy(sharedBackgroundImageMode = ThemeMode.LIGHT)
+    }
+}
+
+private fun ThemeColorSelection?.normalizedOverride(): ThemeColorSelection? {
+    val selection = this ?: return null
+    return when (selection.kind) {
+        ThemeColorSelectionKind.INHERIT -> ThemeColorSelection.inherit()
+        ThemeColorSelectionKind.CUSTOM -> selection.reference
+            .normalizedOrNull()
+            ?.let { ThemeColorSelection.custom(it) }
+    }
+}
+
+private fun Float?.normalizedOpacityOverride(): Float? =
+    this
+        ?.takeIf { it.isFinite() }
+        ?.coerceIn(0f, 1f)
+
+// 个人改动中的非法图片降级为未修改，保留原版可见图片。
+private fun ThemeBackground?.normalizedOverride(): ThemeBackground? {
+    val background = this ?: return null
+    if (background.kind != ThemeBackgroundKind.IMAGE) {
+        return background.copy(image = null)
+    }
+    val normalized = background.image.normalizedOrNull() ?: return null
+    return ThemeBackground.image(normalized)
+}
+
+// 顶层全局背景的 INHERIT 没有上级，显式继承统一落为显式无图。
+private fun ThemeBackground?.normalizedGlobalOverride(): ThemeBackground? {
+    val background = this ?: return null
+    if (background.kind == ThemeBackgroundKind.INHERIT) {
+        return ThemeBackground.none()
+    }
+    return background.normalizedOverride()
+}
+
+private fun ThemeBackgroundOverrides.referencedAssets(): Set<ThemeImageReference> =
+    setOfNotNull(light.referencedAsset(), dark.referencedAsset())
+
+private fun ConversationListOverrides.referencedAssets(): Set<ThemeImageReference> =
+    setOfNotNull(
+        light.background.referencedAsset(),
+        dark.background.referencedAsset(),
+    )
+
+private fun ConversationDetailOverrides.referencedAssets(): Set<ThemeImageReference> =
+    setOfNotNull(
+        light.background.referencedAsset(),
+        dark.background.referencedAsset(),
+    )
 
 private fun ThemeBackground?.referencedAsset(): ThemeImageReference? =
     this?.takeIf { it.kind == ThemeBackgroundKind.IMAGE }

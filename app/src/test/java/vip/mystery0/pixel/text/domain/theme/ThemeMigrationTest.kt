@@ -96,6 +96,7 @@ class ThemeMigrationTest {
         assertEquals(1000L, theme.installedAt)
         assertEquals(0L, theme.revision)
         assertFalse(theme.hasVisualOverrides)
+        assertEquals(ThemePublicInfo(), theme.publicInfo)
 
         val visuals = theme.original
         assertEquals(
@@ -115,6 +116,14 @@ class ThemeMigrationTest {
             visuals.colorSource,
         )
         assertEquals(ThemeBackgrounds.none(), visuals.globalBackground)
+        assertEquals(
+            ThemeBackground.inherit(),
+            visuals.list.backgrounds.light,
+        )
+        assertEquals(
+            DEFAULT_CONVERSATION_LIST_ROW_BACKGROUND_OPACITY,
+            visuals.list.light.rowBackgroundOpacity,
+        )
         assertEquals(
             ThemeBackground.image(ThemeImageReference("bg_v1_l")),
             visuals.detail.backgrounds.light,
@@ -154,16 +163,6 @@ class ThemeMigrationTest {
             reread.installedThemes.map { it.id },
         )
         assertEquals("migrated_1", reread.activeThemeId)
-
-        val secondRun = ThemeMigration.migrate(
-            legacy = legacy,
-            existingLibrary = reread,
-            newThemeId = "another-id",
-            installedAt = 99L,
-        )
-        assertEquals(reread, secondRun)
-        assertEquals(2, secondRun.installedThemes.size)
-        assertNull(secondRun.findTheme("another-id"))
     }
 
     @Test
@@ -275,6 +274,36 @@ class ThemeMigrationTest {
         ).toInitialLibrary(id = "nan", installedAt = 4L)
         assertEquals(DEFAULT_CONVERSATION_DETAIL_TEXT_SCALE, nonFinite.readingPreferences.textScale)
         assertEquals(listOf(BUILTIN_THEME_ID), nonFinite.installedThemes.map { it.id })
+
+        val infinite = ThemeConfiguration(
+            conversationDetail = ConversationDetailThemeModule(
+                textScale = Float.POSITIVE_INFINITY,
+                inputPlaceholder = "   ",
+            ),
+        ).toInitialLibrary(id = "infinite", installedAt = 5L)
+        assertEquals(DEFAULT_CONVERSATION_DETAIL_TEXT_SCALE, infinite.readingPreferences.textScale)
+        assertEquals("", infinite.readingPreferences.inputPlaceholder)
+    }
+
+    @Test
+    fun legacyInitialLibraryRejectsBlankOrReservedId() {
+        val legacy = parseLegacy(
+            """
+            {
+              "schemaVersion": 1,
+              "conversationDetail": {
+                "textScale": 1.2
+              }
+            }
+            """.trimIndent(),
+        )
+
+        assertThrows(IllegalArgumentException::class.java) {
+            legacy.toInitialLibrary(id = " ", installedAt = 1L)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            legacy.toInitialLibrary(id = BUILTIN_THEME_ID, installedAt = 1L)
+        }
     }
 
     @Test
