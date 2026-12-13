@@ -1,15 +1,11 @@
 package vip.mystery0.pixel.text.ui.screen
 
-import android.app.Activity
-import android.content.Context
-import android.content.ContextWrapper
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -56,8 +52,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -68,10 +65,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.core.view.WindowCompat
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 import vip.mystery0.pixel.text.R
@@ -87,12 +84,19 @@ import vip.mystery0.pixel.text.domain.theme.ThemeColorType
 import vip.mystery0.pixel.text.domain.theme.ThemeMode
 import vip.mystery0.pixel.text.domain.theme.appearance
 import vip.mystery0.pixel.text.domain.theme.backgroundMode
+import vip.mystery0.pixel.text.domain.theme.effectiveVisuals
 import vip.mystery0.pixel.text.ui.component.theme.ConversationDetailPreview
 import vip.mystery0.pixel.text.ui.component.theme.ConversationDetailPreviewMessageSpecs
 import vip.mystery0.pixel.text.ui.component.theme.ConversationDetailPreviewTheme
 import vip.mystery0.pixel.text.ui.component.theme.ThemeColorPickerSheet
 import vip.mystery0.pixel.text.ui.screen.mock.MockMessageFactory
+import vip.mystery0.pixel.text.ui.theme.LocalThemeLibrary
+import vip.mystery0.pixel.text.ui.theme.rememberConversationBackgroundColorScheme
+import vip.mystery0.pixel.text.ui.theme.rememberResolvedThemeBackground
+import vip.mystery0.pixel.text.ui.theme.rememberThemeAssetScope
+import vip.mystery0.pixel.text.ui.theme.resolveConversationDetailDefaultColors
 import vip.mystery0.pixel.text.ui.theme.resolveConversationDetailStyle
+import vip.mystery0.pixel.text.ui.theme.resolveGlobalColorScheme
 import vip.mystery0.pixel.text.ui.theme.resolveOr
 import vip.mystery0.pixel.text.util.AppStrings
 import vip.mystery0.pixel.text.viewmodel.ConversationDetailCustomizationViewModel
@@ -112,7 +116,6 @@ fun ConversationDetailCustomizationScreen(
     onNavigateBack: () -> Unit,
     viewModel: ConversationDetailCustomizationViewModel = koinViewModel(),
     settingsRepository: AppSettingsRepository = koinInject(),
-    @Suppress("UNUSED_PARAMETER")
     themeAssetRepository: ThemeAssetRepository = koinInject(),
     messageFactory: MockMessageFactory = koinInject(),
 ) {
@@ -127,8 +130,12 @@ fun ConversationDetailCustomizationScreen(
     val previewMessages = remember(messageFactory) {
         messageFactory.createSpecs(ConversationDetailPreviewMessageSpecs)
     }
-    // Resolve on each recomposition so draft-map updates are visible immediately.
-    val backgroundFile = viewModel.resolvePreviewBackground(state.previewMode)
+    val previewBackgroundTarget = if (state.highTextContrastEnabled) {
+        null
+    } else {
+        viewModel.previewBackgroundTarget(state.previewMode)
+    }
+    val themeAssetScope = rememberThemeAssetScope(themeAssetRepository)
 
     val photoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
@@ -166,31 +173,54 @@ fun ConversationDetailCustomizationScreen(
 
     BackHandler(enabled = state.isSaving || state.hasUnsavedChanges, onBack = ::requestNavigateBack)
 
-    val view = LocalView.current
-    val systemDarkTheme = isSystemInDarkTheme()
-    DisposableEffect(view, state.previewMode, systemDarkTheme) {
-        val window = view.context.findActivity()?.window
-        window?.let {
-            WindowCompat.getInsetsController(it, view).isAppearanceLightStatusBars =
-                state.previewMode == ThemeMode.LIGHT
-        }
-        onDispose {
-            window?.let {
-                WindowCompat.getInsetsController(it, view).isAppearanceLightStatusBars =
-                    !systemDarkTheme
-            }
+    val previewContext = LocalContext.current
+    val previewConfiguration = LocalConfiguration.current
+    val activeVisuals = LocalThemeLibrary.current.activeTheme().effectiveVisuals()
+    val previewSystemScheme = remember(previewContext, previewConfiguration, state.previewMode) {
+        when (state.previewMode) {
+            ThemeMode.LIGHT -> dynamicLightColorScheme(previewContext)
+            ThemeMode.DARK -> dynamicDarkColorScheme(previewContext)
         }
     }
+    val activeGlobalPreviewScheme = remember(
+        activeVisuals,
+        state.previewMode,
+        previewSystemScheme,
+        state.highTextContrastEnabled,
+    ) {
+        resolveGlobalColorScheme(
+            visuals = activeVisuals,
+            mode = state.previewMode,
+            systemColorScheme = previewSystemScheme,
+            highTextContrastEnabled = state.highTextContrastEnabled,
+        )
+    }
 
-    ConversationDetailPreviewTheme(
+    val resolvedPreviewBackground = rememberResolvedThemeBackground(
+        reference = previewBackgroundTarget?.reference,
+        repoScope = themeAssetScope,
+        revisionKey = previewBackgroundTarget,
+        resolveFile = { ref ->
+            val draft = previewBackgroundTarget?.draft
+            if (draft != null) {
+                themeAssetRepository.resolve(draft)
+            } else {
+                themeAssetRepository.resolve(ref)
+            }
+        },
+    )
+    val backgroundColorSchemeResult = rememberConversationBackgroundColorScheme(
+        background = resolvedPreviewBackground,
         mode = state.previewMode,
-        backgroundFile = backgroundFile,
-        generateColorsFromBackgroundImage =
-            state.draftTheme.conversationDetail.generateColorsFromBackgroundImage &&
-                !state.highTextContrastEnabled,
-        applyGeneratedColorScheme = false,
-    ) { backgroundPreviewScheme, backgroundColorsApplied, backgroundColorsLoading ->
-        Scaffold(
+        enabled = state.draftTheme.conversationDetail.generateColorsFromBackgroundImage &&
+            !state.highTextContrastEnabled,
+        fallback = activeGlobalPreviewScheme,
+    )
+    val backgroundPreviewScheme = backgroundColorSchemeResult.colorScheme
+    val backgroundColorsApplied = backgroundColorSchemeResult.usesBackgroundImageColors
+    val backgroundColorsLoading = backgroundColorSchemeResult.isLoading
+
+    Scaffold(
             topBar = {
             TopAppBar(
                 navigationIcon = {
@@ -254,6 +284,7 @@ fun ConversationDetailCustomizationScreen(
                 ConversationDetailPreviewTheme(
                     mode = state.previewMode,
                     fallbackColorScheme = backgroundPreviewScheme,
+                    applyGeneratedColorScheme = false,
                 ) { previewScheme, _, _ ->
                     val previewStyle = resolveConversationDetailStyle(
                         configuration = state.draftTheme,
@@ -265,11 +296,12 @@ fun ConversationDetailCustomizationScreen(
                         messages = previewMessages,
                         style = previewStyle,
                         timeDisplayFormat = appSettings.messageTimeDisplayFormat,
-                        backgroundFile = if (previewStyle.customizationSuppressed) {
+                        background = if (previewStyle.customizationSuppressed || !resolvedPreviewBackground.isAvailable) {
                             null
                         } else {
-                            backgroundFile
+                            resolvedPreviewBackground
                         },
+                        backgroundFile = null,
                         modifier = Modifier.height(320.dp),
                     )
                 }
@@ -292,50 +324,50 @@ fun ConversationDetailCustomizationScreen(
             }
 
             item(key = "bubble_section") {
-                ConversationDetailPreviewTheme(
-                    mode = state.previewMode,
-                    fallbackColorScheme = backgroundPreviewScheme,
-                ) { previewScheme, _, _ ->
-                    val appearance = state.draftTheme.conversationDetail.appearance(state.previewMode)
-                    val colorControlsEnabled =
-                        !state.highTextContrastEnabled && interactionsEnabled
-                    SettingsSectionCard(title = stringResource(R.string.settings_customization_bubbles_section)) {
-                        ColorSettingRow(
-                            title = stringResource(R.string.settings_customization_received_text),
-                            reference = appearance.receivedTextColor,
-                            colorScheme = previewScheme,
-                            fallback = previewScheme.onSurface,
-                            enabled = colorControlsEnabled,
-                            onClick = { colorTarget = ThemeColorTarget.RECEIVED_TEXT },
-                        )
-                        HorizontalDivider()
-                        ColorSettingRow(
-                            title = stringResource(R.string.settings_customization_received_bubble),
-                            reference = appearance.receivedBubbleColor,
-                            colorScheme = previewScheme,
-                            fallback = previewScheme.surfaceVariant,
-                            enabled = colorControlsEnabled,
-                            onClick = { colorTarget = ThemeColorTarget.RECEIVED_BUBBLE },
-                        )
-                        HorizontalDivider()
-                        ColorSettingRow(
-                            title = stringResource(R.string.settings_customization_sent_text),
-                            reference = appearance.sentTextColor,
-                            colorScheme = previewScheme,
-                            fallback = previewScheme.onSurface,
-                            enabled = colorControlsEnabled,
-                            onClick = { colorTarget = ThemeColorTarget.SENT_TEXT },
-                        )
-                        HorizontalDivider()
-                        ColorSettingRow(
-                            title = stringResource(R.string.settings_customization_sent_bubble),
-                            reference = appearance.sentBubbleColor,
-                            colorScheme = previewScheme,
-                            fallback = previewScheme.surfaceVariant,
-                            enabled = colorControlsEnabled,
-                            onClick = { colorTarget = ThemeColorTarget.SENT_BUBBLE },
-                        )
-                    }
+                val previewScheme = backgroundPreviewScheme
+                val appearance = state.draftTheme.conversationDetail.appearance(state.previewMode)
+                val defaultColors = resolveConversationDetailDefaultColors(
+                    colorScheme = previewScheme,
+                    highTextContrastEnabled = state.highTextContrastEnabled,
+                )
+                val colorControlsEnabled =
+                    !state.highTextContrastEnabled && interactionsEnabled
+                SettingsSectionCard(title = stringResource(R.string.settings_customization_bubbles_section)) {
+                    ColorSettingRow(
+                        title = stringResource(R.string.settings_customization_received_text),
+                        reference = appearance.receivedTextColor,
+                        colorScheme = previewScheme,
+                        fallback = defaultColors.textColor,
+                        enabled = colorControlsEnabled,
+                        onClick = { colorTarget = ThemeColorTarget.RECEIVED_TEXT },
+                    )
+                    HorizontalDivider()
+                    ColorSettingRow(
+                        title = stringResource(R.string.settings_customization_received_bubble),
+                        reference = appearance.receivedBubbleColor,
+                        colorScheme = previewScheme,
+                        fallback = defaultColors.bubbleColor,
+                        enabled = colorControlsEnabled,
+                        onClick = { colorTarget = ThemeColorTarget.RECEIVED_BUBBLE },
+                    )
+                    HorizontalDivider()
+                    ColorSettingRow(
+                        title = stringResource(R.string.settings_customization_sent_text),
+                        reference = appearance.sentTextColor,
+                        colorScheme = previewScheme,
+                        fallback = defaultColors.textColor,
+                        enabled = colorControlsEnabled,
+                        onClick = { colorTarget = ThemeColorTarget.SENT_TEXT },
+                    )
+                    HorizontalDivider()
+                    ColorSettingRow(
+                        title = stringResource(R.string.settings_customization_sent_bubble),
+                        reference = appearance.sentBubbleColor,
+                        colorScheme = previewScheme,
+                        fallback = defaultColors.bubbleColor,
+                        enabled = colorControlsEnabled,
+                        onClick = { colorTarget = ThemeColorTarget.SENT_BUBBLE },
+                    )
                 }
             }
 
@@ -344,9 +376,11 @@ fun ConversationDetailCustomizationScreen(
                 val backgroundMode = module.backgroundMode(state.previewMode)
                 val appearance = module.appearance(backgroundMode)
                 val hasBackground = appearance.backgroundImage != null
-                // Prefer resolved file when available; otherwise ask for re-selection in-place.
-                val backgroundMissing = hasBackground &&
-                    viewModel.isBackgroundMissing(state.previewMode)
+                // 由后台加载与解码统一结果判定是否丢失或损坏；加载中与高对比度禁图时不误报丢失。
+                val backgroundMissing = !state.highTextContrastEnabled &&
+                    hasBackground &&
+                    !resolvedPreviewBackground.isLoading &&
+                    !resolvedPreviewBackground.isAvailable
                 val backgroundCustomizationEnabled =
                     !state.highTextContrastEnabled && interactionsEnabled
                 val currentModeOwnsBackground = !module.useSameBackgroundImage ||
@@ -480,44 +514,44 @@ fun ConversationDetailCustomizationScreen(
             }
 
             item(key = "input_section") {
-                ConversationDetailPreviewTheme(
-                    mode = state.previewMode,
-                    fallbackColorScheme = backgroundPreviewScheme,
-                ) { previewScheme, _, _ ->
-                    val appearance =
-                        state.draftTheme.conversationDetail.appearance(state.previewMode)
-                    val colorControlsEnabled =
-                        !state.highTextContrastEnabled && interactionsEnabled
-                    SettingsSectionCard(title = stringResource(R.string.settings_customization_input_section)) {
-                        ColorSettingRow(
-                            title = stringResource(R.string.settings_customization_input_bg),
-                            reference = appearance.inputBackgroundColor,
-                            colorScheme = previewScheme,
-                            fallback = previewScheme.surfaceVariant.copy(alpha = 0.5f),
-                            enabled = colorControlsEnabled,
-                            onClick = { colorTarget = ThemeColorTarget.INPUT_BACKGROUND },
+                val previewScheme = backgroundPreviewScheme
+                val appearance =
+                    state.draftTheme.conversationDetail.appearance(state.previewMode)
+                val defaultColors = resolveConversationDetailDefaultColors(
+                    colorScheme = previewScheme,
+                    highTextContrastEnabled = state.highTextContrastEnabled,
+                )
+                val colorControlsEnabled =
+                    !state.highTextContrastEnabled && interactionsEnabled
+                SettingsSectionCard(title = stringResource(R.string.settings_customization_input_section)) {
+                    ColorSettingRow(
+                        title = stringResource(R.string.settings_customization_input_bg),
+                        reference = appearance.inputBackgroundColor,
+                        colorScheme = previewScheme,
+                        fallback = defaultColors.inputBackgroundColor,
+                        enabled = colorControlsEnabled,
+                        onClick = { colorTarget = ThemeColorTarget.INPUT_BACKGROUND },
+                    )
+                    HorizontalDivider()
+                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                        OutlinedTextField(
+                            value = state.draftTheme.conversationDetail.inputPlaceholder,
+                            onValueChange = { value ->
+                                if (value.length <= MAX_CONVERSATION_INPUT_PLACEHOLDER_LENGTH) {
+                                    viewModel.setInputPlaceholder(value)
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = interactionsEnabled,
+                            label = { Text(stringResource(R.string.settings_customization_input_placeholder_label)) },
+                            placeholder = { Text(stringResource(R.string.settings_input_placeholder_default_hint)) },
+                            singleLine = true,
+                            supportingText = {
+                                Text(
+                                    "${state.draftTheme.conversationDetail.inputPlaceholder.length}/$MAX_CONVERSATION_INPUT_PLACEHOLDER_LENGTH",
+                                )
+                            },
                         )
-                        HorizontalDivider()
-                        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                            OutlinedTextField(
-                                value = state.draftTheme.conversationDetail.inputPlaceholder,
-                                onValueChange = { value ->
-                                    if (value.length <= MAX_CONVERSATION_INPUT_PLACEHOLDER_LENGTH) {
-                                        viewModel.setInputPlaceholder(value)
-                                    }
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                                enabled = interactionsEnabled,
-                                label = { Text(stringResource(R.string.settings_customization_input_placeholder_label)) },
-                                placeholder = { Text(stringResource(R.string.settings_input_placeholder_default_hint)) },
-                                singleLine = true,
-                                supportingText = {
-                                    Text(
-                                        "${state.draftTheme.conversationDetail.inputPlaceholder.length}/$MAX_CONVERSATION_INPUT_PLACEHOLDER_LENGTH",
-                                    )
-                                },
-                            )
-                        }
                     }
                 }
             }
@@ -663,42 +697,38 @@ fun ConversationDetailCustomizationScreen(
 
     val activeColorTarget = colorTarget
     if (activeColorTarget != null) {
-        ConversationDetailPreviewTheme(
-                    mode = state.previewMode,
-                    fallbackColorScheme = backgroundPreviewScheme,
-                ) { previewScheme, _, _ ->
-            val appearance = state.draftTheme.conversationDetail.appearance(state.previewMode)
-            val pickerConfig = colorPickerConfig(
-                target = activeColorTarget,
-                appearance = appearance,
-                colorScheme = previewScheme,
-            )
-            ThemeColorPickerSheet(
-                title = pickerConfig.title,
-                current = pickerConfig.current,
-                colorScheme = previewScheme,
-                comparisonBackground = pickerConfig.comparisonBackground,
-                officialDefault = pickerConfig.officialDefault,
-                onDismiss = { colorTarget = null },
-                onConfirm = { reference ->
-                    when (activeColorTarget) {
-                        ThemeColorTarget.RECEIVED_TEXT ->
-                            viewModel.setReceivedTextColor(reference)
-                        ThemeColorTarget.RECEIVED_BUBBLE ->
-                            viewModel.setReceivedBubbleColor(reference)
-                        ThemeColorTarget.SENT_TEXT ->
-                            viewModel.setSentTextColor(reference)
-                        ThemeColorTarget.SENT_BUBBLE ->
-                            viewModel.setSentBubbleColor(reference)
-                        ThemeColorTarget.INPUT_BACKGROUND ->
-                            viewModel.setInputBackgroundColor(reference)
-                    }
-                    colorTarget = null
-                },
-                selectedActsAsBackground = pickerConfig.selectedActsAsBackground,
-            )
-        }
-    }
+        val previewScheme = backgroundPreviewScheme
+        val appearance = state.draftTheme.conversationDetail.appearance(state.previewMode)
+        val pickerConfig = colorPickerConfig(
+            target = activeColorTarget,
+            appearance = appearance,
+            colorScheme = previewScheme,
+            highTextContrastEnabled = state.highTextContrastEnabled,
+        )
+        ThemeColorPickerSheet(
+            title = pickerConfig.title,
+            current = pickerConfig.current,
+            colorScheme = previewScheme,
+            comparisonBackground = pickerConfig.comparisonBackground,
+            officialDefault = pickerConfig.officialDefault,
+            onDismiss = { colorTarget = null },
+            onConfirm = { reference ->
+                when (activeColorTarget) {
+                    ThemeColorTarget.RECEIVED_TEXT ->
+                        viewModel.setReceivedTextColor(reference)
+                    ThemeColorTarget.RECEIVED_BUBBLE ->
+                        viewModel.setReceivedBubbleColor(reference)
+                    ThemeColorTarget.SENT_TEXT ->
+                        viewModel.setSentTextColor(reference)
+                    ThemeColorTarget.SENT_BUBBLE ->
+                        viewModel.setSentBubbleColor(reference)
+                    ThemeColorTarget.INPUT_BACKGROUND ->
+                        viewModel.setInputBackgroundColor(reference)
+                }
+                colorTarget = null
+            },
+            selectedActsAsBackground = pickerConfig.selectedActsAsBackground,
+        )
     }
 }
 
@@ -814,10 +844,15 @@ private fun colorPickerConfig(
     target: ThemeColorTarget,
     appearance: ConversationDetailAppearance,
     colorScheme: ColorScheme,
+    highTextContrastEnabled: Boolean,
 ): ColorPickerConfig {
-    val defaultText = colorScheme.onSurface
-    val defaultBubble = colorScheme.surfaceVariant
-    val defaultInput = colorScheme.surfaceVariant.copy(alpha = 0.5f)
+    val defaults = resolveConversationDetailDefaultColors(
+        colorScheme = colorScheme,
+        highTextContrastEnabled = highTextContrastEnabled,
+    )
+    val defaultText = defaults.textColor
+    val defaultBubble = defaults.bubbleColor
+    val defaultInput = defaults.inputBackgroundColor
     val receivedText = appearance.receivedTextColor.resolveOr(colorScheme, defaultText)
     val receivedBubble = appearance.receivedBubbleColor.resolveOr(colorScheme, defaultBubble)
     val sentText = appearance.sentTextColor.resolveOr(colorScheme, defaultText)
@@ -856,14 +891,6 @@ private fun colorPickerConfig(
             officialDefault = defaultInput,
             selectedActsAsBackground = true,
         )
-    }
-}
-
-private tailrec fun Context.findActivity(): Activity? {
-    return when (this) {
-        is Activity -> this
-        is ContextWrapper -> baseContext.findActivity()
-        else -> null
     }
 }
 

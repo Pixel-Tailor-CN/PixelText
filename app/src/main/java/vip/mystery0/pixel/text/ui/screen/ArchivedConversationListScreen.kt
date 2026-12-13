@@ -53,6 +53,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import org.koin.androidx.compose.koinViewModel
 import vip.mystery0.pixel.text.R
+import vip.mystery0.pixel.text.ui.theme.ThemeBackgroundImage
+import vip.mystery0.pixel.text.ui.theme.ThemedBackdropOverlay
+import vip.mystery0.pixel.text.ui.theme.rememberResolvedListRenderState
 import vip.mystery0.pixel.text.viewmodel.ArchivedConversationListUiState
 import vip.mystery0.pixel.text.viewmodel.ArchivedConversationListViewModel
 import kotlinx.coroutines.delay
@@ -72,6 +75,7 @@ fun ArchivedConversationListScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
     var deleteCandidateThreadIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    val (listStyle, loadedBackground) = rememberResolvedListRenderState()
 
     LaunchedEffect(Unit) {
         viewModel.loadArchivedConversations()
@@ -131,7 +135,11 @@ fun ArchivedConversationListScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
+                    containerColor = if (selectionMode) {
+                        MaterialTheme.colorScheme.surfaceContainerHigh
+                    } else {
+                        MaterialTheme.colorScheme.background
+                    },
                 )
             )
         },
@@ -145,21 +153,21 @@ fun ArchivedConversationListScreen(
                 .consumeWindowInsets(paddingValues)
         ) {
             Box(modifier = Modifier.weight(1f)) {
+                if (listStyle.hasBackgroundImage) {
+                    ThemeBackgroundImage(
+                        background = loadedBackground,
+                        modifier = Modifier.matchParentSize(),
+                    )
+                }
                 when (val state = uiState) {
                     is ArchivedConversationListUiState.Loading -> {
-                        Box(
-                            modifier = Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.Center
-                        ) {
+                        ThemedBackdropOverlay(hasBackgroundImage = listStyle.hasBackgroundImage) {
                             LoadingIndicator()
                         }
                     }
 
                     is ArchivedConversationListUiState.Error -> {
-                        Box(
-                            modifier = Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.Center
-                        ) {
+                        ThemedBackdropOverlay(hasBackgroundImage = listStyle.hasBackgroundImage) {
                             Text(
                                 stringResource(R.string.conv_load_failed, state.message),
                                 color = MaterialTheme.colorScheme.error
@@ -172,10 +180,12 @@ fun ArchivedConversationListScreen(
                         var isRefreshing by remember { mutableStateOf(false) }
 
                         if (state.conversations.isEmpty()) {
-                            ConversationEmptyState(
-                                imageRes = R.drawable.illustration_archived_conversation_empty,
-                                text = stringResource(R.string.conv_empty_archived)
-                            )
+                            ThemedBackdropOverlay(hasBackgroundImage = listStyle.hasBackgroundImage) {
+                                ConversationEmptyState(
+                                    imageRes = R.drawable.illustration_archived_conversation_empty,
+                                    text = stringResource(R.string.conv_empty_archived)
+                                )
+                            }
                             return@Box
                         }
 
@@ -219,6 +229,7 @@ fun ArchivedConversationListScreen(
                                     ConversationItem(
                                         conversation = conversation,
                                         selected = selected,
+                                        listStyle = listStyle,
                                         modifier = Modifier.animateItem(),
                                         onClick = {
                                             if (selectionMode) {

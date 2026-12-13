@@ -51,6 +51,9 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
 import org.koin.androidx.compose.koinViewModel
 import vip.mystery0.pixel.text.R
+import vip.mystery0.pixel.text.ui.theme.ThemeBackgroundImage
+import vip.mystery0.pixel.text.ui.theme.ThemedBackdropOverlay
+import vip.mystery0.pixel.text.ui.theme.rememberResolvedListRenderState
 import vip.mystery0.pixel.text.viewmodel.HistorySpamScanPhase
 import vip.mystery0.pixel.text.viewmodel.HistorySpamScanProgress
 import vip.mystery0.pixel.text.viewmodel.HistorySpamStatsUiState
@@ -69,6 +72,7 @@ fun SpamConversationListScreen(
     val isScanProgressHidden by viewModel.isScanProgressHidden.collectAsState()
     var showHistoryDialog by remember { mutableStateOf(false) }
     val lifecycleOwner = LocalLifecycleOwner.current
+    val (listStyle, loadedBackground) = rememberResolvedListRenderState()
 
     DisposableEffect(lifecycleOwner, viewModel) {
         val observer = LifecycleEventObserver { _, event ->
@@ -139,21 +143,21 @@ fun SpamConversationListScreen(
             }
 
             Box(modifier = Modifier.weight(1f)) {
+                if (listStyle.hasBackgroundImage) {
+                    ThemeBackgroundImage(
+                        background = loadedBackground,
+                        modifier = Modifier.matchParentSize(),
+                    )
+                }
                 when (val state = uiState) {
                     is SpamConversationListUiState.Loading -> {
-                        Box(
-                            modifier = Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.Center
-                        ) {
+                        ThemedBackdropOverlay(hasBackgroundImage = listStyle.hasBackgroundImage) {
                             LoadingIndicator()
                         }
                     }
 
                     is SpamConversationListUiState.Error -> {
-                        Box(
-                            modifier = Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.Center
-                        ) {
+                        ThemedBackdropOverlay(hasBackgroundImage = listStyle.hasBackgroundImage) {
                             Text(
                                 stringResource(R.string.conv_load_failed, state.message),
                                 color = MaterialTheme.colorScheme.error
@@ -178,10 +182,12 @@ fun SpamConversationListScreen(
                         }
 
                         if (state.conversations.isEmpty()) {
-                            ConversationEmptyState(
-                                imageRes = R.drawable.illustration_spam_conversation_empty,
-                                text = stringResource(R.string.conv_empty_spam)
-                            )
+                            ThemedBackdropOverlay(hasBackgroundImage = listStyle.hasBackgroundImage) {
+                                ConversationEmptyState(
+                                    imageRes = R.drawable.illustration_spam_conversation_empty,
+                                    text = stringResource(R.string.conv_empty_spam)
+                                )
+                            }
                             return@Box
                         }
 
@@ -223,6 +229,7 @@ fun SpamConversationListScreen(
                                 ) { conversation ->
                                     ConversationItem(
                                         conversation = conversation.copy(unreadCount = 0),
+                                        listStyle = listStyle,
                                         modifier = Modifier.animateItem(),
                                         onClick = {
                                             onNavigateToDetail(

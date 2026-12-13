@@ -20,7 +20,7 @@ import androidx.compose.runtime.setValue
 import vip.mystery0.pixel.text.ui.AppNavigation
 import vip.mystery0.pixel.text.ui.ConversationDeepLink
 import vip.mystery0.pixel.text.ui.SettingsDeepLink
-import vip.mystery0.pixel.text.ui.theme.PixelTextTheme
+import vip.mystery0.pixel.text.ui.theme.PixelTextAppTheme
 import vip.mystery0.pixel.text.util.AppLocaleManager
 
 class MainActivity : ComponentActivity() {
@@ -55,7 +55,7 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
-            PixelTextTheme {
+            PixelTextAppTheme {
                 AppNavigation(
                     pendingDeepLink = pendingDeepLink,
                     onDeepLinkConsumed = { pendingDeepLink = null },
