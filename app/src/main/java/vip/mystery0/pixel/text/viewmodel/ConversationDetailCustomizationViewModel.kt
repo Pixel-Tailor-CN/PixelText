@@ -22,6 +22,7 @@ import vip.mystery0.pixel.text.domain.theme.ThemeAssetRepository
 import vip.mystery0.pixel.text.domain.theme.ThemeAssetStaging
 import vip.mystery0.pixel.text.domain.theme.ThemeColorReference
 import vip.mystery0.pixel.text.domain.theme.ThemeConfiguration
+import vip.mystery0.pixel.text.domain.theme.ThemeConfigurationEditSession
 import vip.mystery0.pixel.text.domain.theme.ThemeConfigurationEditTarget
 import vip.mystery0.pixel.text.domain.theme.ThemeConfigurationRepository
 import vip.mystery0.pixel.text.domain.theme.ThemeConfigurationSaveResult
@@ -66,6 +67,7 @@ class ConversationDetailCustomizationViewModel(
     private val initialConfiguration = themeRepository.configuration.value
     // 绑定编辑目标与真实基线；Loading 占位值不能成为起点。
     private var editTarget: ThemeConfigurationEditTarget? = null
+    private var editSession: ThemeConfigurationEditSession? = null
     private var baseConfiguration: ThemeConfiguration = initialConfiguration
     private val _uiState = MutableStateFlow(
         ConversationDetailCustomizationUiState(
@@ -92,16 +94,17 @@ class ConversationDetailCustomizationViewModel(
                 publish(highTextContrastEnabled = highTextContrastMonitor.enabled.value)
                 return@launch
             }
-            val editSession = session.getOrThrow()
-            editTarget = editSession.target
-            baseConfiguration = editSession.configuration
+            val sessionData = session.getOrThrow()
+            editTarget = sessionData.target
+            editSession = sessionData
+            baseConfiguration = sessionData.configuration
             publish(
-                persistedTheme = editSession.configuration,
-                draftTheme = editSession.configuration,
+                persistedTheme = sessionData.configuration,
+                draftTheme = sessionData.configuration,
                 highTextContrastEnabled = highTextContrastMonitor.enabled.value,
                 isReady = true,
             )
-            observeTarget(editSession.target.themeId)
+            observeTarget(sessionData.target.themeId)
         }
         viewModelScope.launch {
             highTextContrastMonitor.enabled.collect { enabled ->
@@ -531,6 +534,8 @@ class ConversationDetailCustomizationViewModel(
         // synchronously without launching new scoped work.
         targetJob?.cancel()
         targetJob = null
+        editSession?.let(themeRepository::releaseEditSessionAsync)
+        editSession = null
         selectionJobs.clear()
         imageDrafts.values.forEach(themeAssetRepository::discardDraft)
         imageDrafts.clear()

@@ -25,6 +25,9 @@ internal interface ThemeFileSystem {
 
     fun moveAtomically(source: File, target: File)
 
+    /** 发布不可变正式图：目标已存在时失败，绝不覆盖竞争者。 */
+    fun publishNoReplace(source: File, target: File)
+
     fun delete(file: File): Boolean
 
     fun listFiles(directory: File): List<File>
@@ -74,6 +77,13 @@ internal class JvmThemeFileSystem(
     override fun moveAtomically(source: File, target: File) {
         target.parentFile?.let(::ensureDirectory)
         moveOperation(source, target)
+    }
+
+    override fun publishNoReplace(source: File, target: File) {
+        target.parentFile?.let(::ensureDirectory)
+        // 硬链接在目标已存在时原子失败，成功后目标即拥有完整内容，再删除临时硬链接。
+        Files.createLink(target.toPath(), source.toPath())
+        Files.deleteIfExists(source.toPath())
     }
 
     override fun delete(file: File): Boolean = !file.exists() || file.delete()

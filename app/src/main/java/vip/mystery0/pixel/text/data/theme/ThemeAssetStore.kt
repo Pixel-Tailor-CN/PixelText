@@ -76,7 +76,7 @@ internal class ThemeAssetStore(
         val temp = File(assetsDir, "$assetId.tmp-${UUID.randomUUID()}.webp")
         return try {
             fs.copyFile(source, temp)
-            fs.moveAtomically(temp, target)
+            fs.publishNoReplace(temp, target)
             val reference = ThemeImageReference(assetId = assetId)
             pendingPublished += reference
             Result.success(reference)
@@ -95,7 +95,7 @@ internal class ThemeAssetStore(
         val temp = File(assetsDir, "$assetId.tmp-${UUID.randomUUID()}.webp")
         return try {
             fs.writeBytes(temp, bytes)
-            fs.moveAtomically(temp, target)
+            fs.publishNoReplace(temp, target)
             val reference = ThemeImageReference(assetId = assetId)
             pendingPublished += reference
             Result.success(reference)
@@ -111,6 +111,11 @@ internal class ThemeAssetStore(
     fun confirmReferenced(references: Set<ThemeImageReference>) {
         pendingPublished -= references
     }
+
+    /** 是否为本次进程内尚未由索引确认的发布图。 */
+    @Synchronized
+    fun isPendingPublished(reference: ThemeImageReference): Boolean =
+        reference in pendingPublished
 
     @Synchronized
     fun releasePending(references: Set<ThemeImageReference>) {

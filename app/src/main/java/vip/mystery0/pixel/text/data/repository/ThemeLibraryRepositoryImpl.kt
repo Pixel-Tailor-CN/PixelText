@@ -158,16 +158,36 @@ internal class ThemeLibraryRepositoryImpl(
             return Result.failure(error)
         }
 
-        return withContext(ioDispatcher + NonCancellable) {
+        // 等待提交锁期间必须可取消；一旦取得锁并进入原子替换则不可取消。
+        var indexCommitted = false
+        val result = try {
             updateMutex.withLock {
-                commitLocked(transform = transform, staging = staging)
+                currentCoroutineContext().ensureActive()
+                withContext(ioDispatcher + NonCancellable) {
+                    commitLocked(transform = transform, staging = staging) {
+                        indexCommitted = true
+                    }
+                }
             }
+        } catch (error: CancellationException) {
+            if (!indexCommitted) {
+                withContext(ioDispatcher + NonCancellable) { staging.rollback() }
+            }
+            throw error
+        } catch (error: Throwable) {
+            if (!indexCommitted) {
+                withContext(ioDispatcher + NonCancellable) { staging.rollback() }
+            }
+            logger.warning("theme library prepare failed type=${error::class.java.simpleName}")
+            return Result.failure(error)
         }
+        return result
     }
 
     private suspend fun commitLocked(
         transform: (ThemeLibrary) -> ThemeLibrary,
         staging: AssetStaging?,
+        onIndexCommitted: () -> Unit = {},
     ): Result<Unit> {
         if (_loadState.value !is ThemeLibraryLoadState.Ready) {
             staging?.rollback()
@@ -185,6 +205,7 @@ internal class ThemeLibraryRepositoryImpl(
             _library.value = next
             _loadState.value = ThemeLibraryLoadState.Ready(next)
             indexCommitted = true
+            onIndexCommitted()
             staging?.markCommitted()
             assets.confirmReferenced(next.referencedAssets())
             runCatching { garbageCollectLocked() }
@@ -243,9 +264,10 @@ internal class ThemeLibraryRepositoryImpl(
                         snapshots.values.forEach { addAll(it) }
                         addAll(activeStaged)
                     }
-                    (references - protected).forEach { reference ->
-                        assets.deleteAsset(reference)
-                    }
+                    references
+                        .filter { assets.isPendingPublished(it) }
+                        .filterNot { it in protected }
+                        .forEach { reference -> assets.deleteAsset(reference) }
                 }
             }
         }
@@ -292,10 +314,14 @@ internal class ThemeLibraryRepositoryImpl(
         ): Result<ThemeImageReference> {
             return snapshotMutex.withLock {
                 currentCoroutineContext().ensureActive()
-                val result = withContext(ioDispatcher) { publish() }
-                result.getOrNull()?.let { reference ->
-                    publishedRefs += reference
-                    activeStaged += reference
+                val result = withContext(ioDispatcher + NonCancellable) {
+                    publish().also { publishedResult ->
+                        publishedResult.getOrNull()?.let { reference ->
+                            // 登记必须与真实发布处于同一不可取消段，跨调度器返回取消也不能丢引用。
+                            publishedRefs += reference
+                            activeStaged += reference
+                        }
+                    }
                 }
                 currentCoroutineContext().ensureActive()
                 result

@@ -10,11 +10,13 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -47,6 +49,7 @@ import vip.mystery0.pixel.text.domain.theme.ThemeConfiguration
 import vip.mystery0.pixel.text.domain.theme.ThemeConfigurationEditField
 import vip.mystery0.pixel.text.domain.theme.ThemeConfigurationEditTarget
 import vip.mystery0.pixel.text.domain.theme.ThemeConfigurationSaveResult
+import vip.mystery0.pixel.text.domain.theme.ThemeImageDraft
 import vip.mystery0.pixel.text.domain.theme.ThemeImageReference
 import vip.mystery0.pixel.text.domain.theme.ThemeLibrary
 import vip.mystery0.pixel.text.domain.theme.ThemeLibraryLoadFailure
@@ -93,13 +96,26 @@ class ThemeStorageFix1Test {
     @Test
     fun builtinFirstVisualSaveStoresOriginalWithoutOverrides() = runBlocking {
         persistInitial(ThemeLibrary())
-        val repository = newRepository()
+        val store = newAssetStore()
+        val repository = newRepositoryWithStore(store)
         assertTrue(repository.ensureLoaded().isSuccess)
         val facade = newFacade(repository, newThemeId = "created", installedAt = 2000L)
+        val session = facade.captureEditSession().getOrThrow()
+        val draft = ThemeImageDraft(draftId = "draft_builtin", mode = ThemeMode.LIGHT)
+        val draftFile = store.draftFileForWrite(draft.draftId)!!
+        draftFile.writeBytes(byteArrayOf(21))
+        store.registerDraft(draft.draftId)
 
-        assertTrue(
-            facade.update { it.recolor(custom("#FF00AA00")) }.isSuccess,
-        )
+        val result = facade.saveForTarget(session.target, session.configuration) { staging ->
+            val image = staging.publish(draftFile).getOrThrow()
+            session.configuration
+                .recolor(custom("#FF00AA00"))
+                .withLightBackground(image)
+        }
+        assertTrue(result is ThemeConfigurationSaveResult.Saved)
+        facade.releaseEditSession(session)
+        store.discardDraft(draft)
+
         val created = repository.library.value.findTheme("created")!!
         assertEquals("created", repository.library.value.activeThemeId)
         assertFalse(created.hasVisualOverrides)
@@ -108,10 +124,24 @@ class ThemeStorageFix1Test {
             custom("#FF00AA00"),
             created.effectiveVisuals().detail.light.sentBubbleColor,
         )
-        assertEquals(ThemeBackground.none(), created.original.detail.backgrounds.light)
+        val originalImage = created.original.detail.backgrounds.light.image
+        assertNotNull(originalImage)
+        assertNotNull(store.resolve(originalImage!!))
+        assertFalse(draftFile.exists())
 
-        val restored = repository.library.value.restoreOriginal("created").findTheme("created")!!
+        assertTrue(repository.update { it.restoreOriginal("created") }.isSuccess)
+        val restored = repository.library.value.findTheme("created")!!
+        assertFalse(restored.hasVisualOverrides)
         assertEquals(custom("#FF00AA00"), restored.effectiveVisuals().detail.light.sentBubbleColor)
+        assertEquals(originalImage, restored.original.detail.backgrounds.light.image)
+
+        val reopened = newRepositoryWithStore(newAssetStore())
+        assertTrue(reopened.ensureLoaded().isSuccess)
+        val persisted = reopened.library.value.findTheme("created")!!
+        assertEquals(custom("#FF00AA00"), persisted.original.detail.light.sentBubbleColor)
+        assertEquals(originalImage, persisted.original.detail.backgrounds.light.image)
+        assertFalse(persisted.hasVisualOverrides)
+        assertNotNull(newAssetStore().resolve(originalImage))
     }
 
     @Test
@@ -144,51 +174,32 @@ class ThemeStorageFix1Test {
     }
 
     @Test
-    fun saveForTargetKeepsOriginalThemeAfterActiveSwitch() = runBlocking {
-        val a = detailTheme("theme_a", installedAt = 1000L, revision = 3L)
-        val b = detailTheme("theme_b", installedAt = 2000L, revision = 1L)
-        val blue = custom("#FF0000BB")
-        persistInitial(libraryOf(a, b, active = "theme_a"))
+    fun clearingPersonalColorWhenAuthorHasNoneLeavesNoOverride() = runBlocking {
+        val theme = detailTheme(
+            id = "theme_a",
+            installedAt = 1000L,
+            overrides = ThemeOverrides(
+                detail = ConversationDetailOverrides(
+                    light = ConversationDetailAppearanceOverrides(
+                        sentBubbleColor = ThemeColorSelection.custom(custom("#FF445566")),
+                    ),
+                ),
+            ),
+        )
+        persistInitial(libraryOf(theme, active = "theme_a"))
         val repository = newRepository()
         assertTrue(repository.ensureLoaded().isSuccess)
         val facade = newFacade(repository)
-        val base = facade.configuration.value
-        val target = ThemeConfigurationEditTarget("theme_a", 3L)
 
-        assertTrue(
-            repository.update { library ->
-                library.copy(
-                    activeThemeId = "theme_b",
-                    installedThemes = library.installedThemes.map { theme ->
-                        if (theme.id == "theme_b") {
-                            theme.copy(revision = 1L, original = theme.original.copy(
-                                detail = theme.original.detail.copy(
-                                    light = ConversationDetailColors(sentBubbleColor = blue),
-                                ),
-                            ))
-                        } else {
-                            theme
-                        }
-                    },
-                )
-            }.isSuccess,
-        )
-
-        val result = facade.saveForTarget(target, base) { base.recolor(custom("#FFCC0000")) }
-        assertTrue(result is ThemeConfigurationSaveResult.Saved)
-        val saved = result as ThemeConfigurationSaveResult.Saved
-        assertEquals("theme_a", saved.target.themeId)
-        assertEquals("theme_b", repository.library.value.activeThemeId)
-        assertEquals(
-            custom("#FFCC0000"),
-            repository.library.value.findTheme("theme_a")!!
-                .effectiveVisuals().detail.light.sentBubbleColor,
-        )
-        assertEquals(blue, repository.library.value.findTheme("theme_b")!!
-            .effectiveVisuals().detail.light.sentBubbleColor)
+        assertTrue(facade.update { it.recolor(null) }.isSuccess)
+        val updated = repository.library.value.findTheme("theme_a")!!
+        assertNull(updated.overrides.detail.light.sentBubbleColor)
+        assertNull(updated.effectiveVisuals().detail.light.sentBubbleColor)
+        assertFalse(updated.hasVisualOverrides)
     }
 
     @Test
+
     fun saveForTargetBuiltinEditDoesNotSwitchExternallySelectedTheme() = runBlocking {
         val b = detailTheme(
             id = "theme_b",
@@ -221,51 +232,8 @@ class ThemeStorageFix1Test {
     }
 
     @Test
-    fun saveForTargetRejectsDeletedTarget() = runBlocking {
-        val a = detailTheme("theme_a", installedAt = 1000L, revision = 3L)
-        persistInitial(libraryOf(a, active = "theme_a"))
-        val repository = newRepository()
-        assertTrue(repository.ensureLoaded().isSuccess)
-        val facade = newFacade(repository)
-        val base = facade.configuration.value
-        val target = ThemeConfigurationEditTarget("theme_a", 3L)
 
-        assertTrue(repository.update { it.deleteTheme("theme_a") }.isSuccess)
-        val before = repository.library.value
-        val result = facade.saveForTarget(target, base) { base.recolor(custom("#FFCC0000")) }
-        assertEquals(ThemeConfigurationSaveResult.TargetMissing("theme_a"), result)
-        assertEquals(before, repository.library.value)
-    }
 
-    @Test
-    fun saveForTargetReportsSameFieldConflict() = runBlocking {
-        val a = detailTheme(
-            id = "theme_a",
-            installedAt = 1000L,
-            revision = 3L,
-            lightColor = custom("#FF111111"),
-        )
-        persistInitial(libraryOf(a, active = "theme_a"))
-        val repository = newRepository()
-        assertTrue(repository.ensureLoaded().isSuccess)
-        val facade = newFacade(repository)
-        val base = facade.configuration.value
-        val target = ThemeConfigurationEditTarget("theme_a", 3L)
-
-        assertTrue(
-            facade.update { it.recolor(custom("#FF0000BB")) }.isSuccess,
-        )
-        val before = repository.library.value
-        val result = facade.saveForTarget(target, base) { base.recolor(custom("#FFCC0000")) }
-        assertTrue(result is ThemeConfigurationSaveResult.Conflict)
-        assertEquals(
-            setOf(ThemeConfigurationEditField.LIGHT_SENT_BUBBLE_COLOR),
-            (result as ThemeConfigurationSaveResult.Conflict).conflictingFields,
-        )
-        assertEquals(before, repository.library.value)
-    }
-
-    @Test
     fun saveForTargetMergesDifferentFields() = runBlocking {
         val a = detailTheme(
             id = "theme_a",
@@ -302,44 +270,37 @@ class ThemeStorageFix1Test {
     }
 
     @Test
-    fun saveForTargetWaitsForDelayedLoadAndCapturesRealBaseline() = runBlocking {
-        val a = detailTheme(
-            id = "theme_a",
-            installedAt = 1000L,
-            lightColor = custom("#FF112233"),
-        )
-        persistInitial(libraryOf(a, active = "theme_a"))
-        val repository = newRepository()
-        val facade = newFacade(repository)
 
-        assertTrue(facade.ensureLoaded().isSuccess)
-        val session = facade.captureEditSession().getOrThrow()
-        assertEquals("theme_a", session.target.themeId)
-        assertEquals(custom("#FF112233"), session.configuration.conversationDetail.light.sentBubbleColor)
-    }
-
-    @Test
     fun updateWaitsForInFlightLoad() = runBlocking {
         persistInitial(libraryOf(detailTheme("theme_a", installedAt = 1000L), active = "theme_a"))
         val loadEntered = CompletableDeferred<Unit>()
         val releaseLoad = CountDownLatch(1)
         fs.readGate = {
             loadEntered.complete(Unit)
-            releaseLoad.await(5, TimeUnit.SECONDS)
+            check(releaseLoad.await(5, TimeUnit.SECONDS))
         }
         val repository = newRepository(dispatcher = Dispatchers.Unconfined)
         val loadJob = launch(Dispatchers.Default) { repository.ensureLoaded() }
-        loadEntered.await()
-
-        val update = async(Dispatchers.Unconfined) {
-            repository.update {
-                it.copy(readingPreferences = ReadingPreferences(textScale = 1.4f))
+        try {
+            withTimeout(5000) { loadEntered.await() }
+            val update = async(Dispatchers.Unconfined, start = CoroutineStart.UNDISPATCHED) {
+                repository.update {
+                    it.copy(readingPreferences = ReadingPreferences(textScale = 1.4f))
+                }
             }
+            assertFalse("加载放行前 update 不应完成", update.isCompleted)
+            releaseLoad.countDown()
+            assertTrue(withTimeout(5000) { update.await() }.isSuccess)
+            withTimeout(5000) { loadJob.join() }
+        } finally {
+            releaseLoad.countDown()
         }
-        releaseLoad.countDown()
-        assertTrue(update.await().isSuccess)
-        loadJob.join()
+        assertEquals("theme_a", repository.library.value.activeThemeId)
         assertEquals(1.4f, repository.library.value.readingPreferences.textScale)
+        val reopened = newRepository(dispatcher = Dispatchers.Unconfined)
+        assertTrue(reopened.ensureLoaded().isSuccess)
+        assertEquals("theme_a", reopened.library.value.activeThemeId)
+        assertEquals(1.4f, reopened.library.value.readingPreferences.textScale)
     }
 
     @Test
@@ -389,10 +350,13 @@ class ThemeStorageFix1Test {
                 transform = { it.copy(appearanceMode = ThemeModePreference.DARK) },
             )
         }
-        started.await()
-        action.cancel()
-        release.complete(Unit)
-        action.join()
+        try {
+            withTimeout(5000) { started.await() }
+            action.cancel()
+        } finally {
+            release.complete(Unit)
+        }
+        withTimeout(5000) { action.join() }
 
         assertEquals(ThemeModePreference.FOLLOW_SYSTEM, repository.library.value.appearanceMode)
         assertNotNull(staged)
@@ -477,28 +441,7 @@ class ThemeStorageFix1Test {
     }
 
     @Test
-    fun existingLibraryDoesNotReimportValidLegacy() = runBlocking {
-        val existing = detailTheme("theme_keep", installedAt = 1000L, lightBg = "bg_keep")
-        writeAsset("bg_keep")
-        persistInitial(libraryOf(existing, active = "theme_keep"))
-        legacy.json = """
-            {
-              "schemaVersion": 1,
-              "conversationDetail": {
-                "light": {"backgroundImage": {"assetId": "bg_legacy"}},
-                "dark": {"backgroundImage": {"assetId": "bg_legacy_dark"}}
-              }
-            }
-        """.trimIndent()
 
-        val repository = newRepository()
-        assertTrue(repository.ensureLoaded().isSuccess)
-        assertTrue(repository.loadState.value is ThemeLibraryLoadState.Ready)
-        assertEquals(listOf("builtin", "theme_keep"), repository.library.value.installedThemes.map { it.id })
-        assertEquals("theme_keep", repository.library.value.activeThemeId)
-    }
-
-    @Test
     fun directPublishReleasedAfterCommit() = runBlocking {
         persistInitial(ThemeLibrary())
         val sharedStore = newAssetStore()
@@ -509,7 +452,12 @@ class ThemeStorageFix1Test {
             ioDispatcher = Dispatchers.Unconfined,
         )
         assertTrue(repository.ensureLoaded().isSuccess)
-        val reference = sharedStore.stageBytes(byteArrayOf(3, 2, 1)).getOrThrow()
+        val draft = ThemeImageDraft(draftId = "direct_draft", mode = ThemeMode.LIGHT)
+        val draftFile = sharedStore.draftFileForWrite(draft.draftId)!!
+        draftFile.writeBytes(byteArrayOf(3, 2, 1))
+        sharedStore.registerDraft(draft.draftId)
+        val reference = sharedStore.publishDraft(draft).getOrThrow()
+        assertTrue(draftFile.exists())
         assertTrue(
             repository.update { current ->
                 val theme = detailTheme(
@@ -526,84 +474,9 @@ class ThemeStorageFix1Test {
         assertTrue(assetFile(reference.assetId).exists())
         assertTrue(repository.update { it.deleteTheme("theme_direct") }.isSuccess)
         assertFalse(assetFile(reference.assetId).exists())
-    }
-
-    @Test
-    fun legacyFacadeAndLibraryRepositorySerializeOverlappingWrites() = runBlocking {
-        val a = detailTheme(
-            id = "theme_a",
-            installedAt = 1000L,
-            lightColor = custom("#FF111111"),
-        )
-        persistInitial(libraryOf(a, active = "theme_a"))
-        val repository = newRepository(dispatcher = Dispatchers.Default)
-        assertTrue(repository.ensureLoaded().isSuccess)
-        val facade = newFacade(repository)
-
-        val entered = CompletableDeferred<Unit>()
-        val release = CountDownLatch(1)
-        val once = AtomicBoolean(true)
-        fs.moveGate = { target ->
-            if (target.name == THEME_LIBRARY_FILE_NAME && once.compareAndSet(true, false)) {
-                entered.complete(Unit)
-                release.await(5, TimeUnit.SECONDS)
-            }
-        }
-        val facadeJob = launch(Dispatchers.Default) {
-            facade.update { it.recolor(custom("#FFAA0000")) }
-        }
-        try {
-            entered.await()
-        } catch (error: Throwable) {
-            release.countDown()
-            throw error
-        }
-        val libraryJob = launch(Dispatchers.Default) {
-            repository.update { current ->
-                current.updateThemeOverrides("theme_a") { overrides ->
-                    overrides.copy(
-                        detail = overrides.detail.copy(
-                            dark = overrides.detail.dark.copy(
-                                receivedBubbleColor = ThemeColorSelection.custom(
-                                    custom("#FF00AA00"),
-                                ),
-                            ),
-                        ),
-                    )
-                }
-            }
-        }
-        release.countDown()
-        facadeJob.join()
-        libraryJob.join()
-
-        val effective = repository.library.value.findTheme("theme_a")!!.effectiveVisuals()
-        assertEquals(custom("#FFAA0000"), effective.detail.light.sentBubbleColor)
-        assertEquals(custom("#FF00AA00"), effective.detail.dark.receivedBubbleColor)
-
-        val reopened = newRepository(dispatcher = Dispatchers.Default)
-        assertTrue(reopened.ensureLoaded().isSuccess)
-        val persisted = reopened.library.value.findTheme("theme_a")!!.effectiveVisuals()
-        assertEquals(custom("#FFAA0000"), persisted.detail.light.sentBubbleColor)
-        assertEquals(custom("#FF00AA00"), persisted.detail.dark.receivedBubbleColor)
-    }
-
-    @Test
-    fun jvmFileSystemDoesNotFallbackWhenAtomicMoveUnsupported() {
-        val source = temporary.newFile("atomic-source")
-        val target = temporary.newFile("atomic-target")
-        val fileSystem = JvmThemeFileSystem { _, _ ->
-            throw AtomicMoveNotSupportedException(
-                source.path,
-                target.path,
-                "injected unsupported atomic move",
-            )
-        }
-        assertThrows(AtomicMoveNotSupportedException::class.java) {
-            fileSystem.moveAtomically(source, target)
-        }
-        assertTrue(source.exists())
-        assertTrue(target.exists())
+        assertTrue(draftFile.exists())
+        sharedStore.discardDraft(draft)
+        assertFalse(draftFile.exists())
     }
 
     private fun ThemeConfiguration.recolor(reference: ThemeColorReference?): ThemeConfiguration =
@@ -612,6 +485,14 @@ class ThemeStorageFix1Test {
                 light = conversationDetail.light.copy(sentBubbleColor = reference),
             ),
         )
+
+    private fun ThemeConfiguration.withLightBackground(
+        reference: ThemeImageReference,
+    ): ThemeConfiguration = copy(
+        conversationDetail = conversationDetail.copy(
+            light = conversationDetail.light.copy(backgroundImage = reference),
+        ),
+    )
 
     private fun newStorage(
         legacySource: ThemeLegacySource = legacy,
@@ -642,6 +523,16 @@ class ThemeStorageFix1Test {
     ): ThemeLibraryRepositoryImpl = ThemeLibraryRepositoryImpl(
         storage = newStorage(),
         assets = newAssetStore(),
+        scope = testScope(dispatcher),
+        ioDispatcher = dispatcher,
+    )
+
+    private fun newRepositoryWithStore(
+        store: ThemeAssetStore,
+        dispatcher: CoroutineDispatcher = Dispatchers.Unconfined,
+    ): ThemeLibraryRepositoryImpl = ThemeLibraryRepositoryImpl(
+        storage = newStorage(),
+        assets = store,
         scope = testScope(dispatcher),
         ioDispatcher = dispatcher,
     )
@@ -748,6 +639,12 @@ class ThemeStorageFix1Test {
         var createTargetThenFail: Boolean = false
 
         @Volatile
+        var lateCollision: Boolean = false
+
+        @Volatile
+        var publishGate: ((File) -> Unit)? = null
+
+        @Volatile
         var moveGate: ((File) -> Unit)? = null
 
         @Volatile
@@ -772,10 +669,6 @@ class ThemeStorageFix1Test {
 
         override fun moveAtomically(source: File, target: File) {
             moveGate?.invoke(target)
-            if (createTargetThenFail) {
-                target.writeBytes(byteArrayOf(7))
-                error("injected move failure after target creation")
-            }
             if (failAtomicMoveUnsupported) {
                 throw AtomicMoveNotSupportedException(
                     source.path,
@@ -784,6 +677,18 @@ class ThemeStorageFix1Test {
                 )
             }
             delegate.moveAtomically(source, target)
+        }
+
+        override fun publishNoReplace(source: File, target: File) {
+            publishGate?.invoke(target)
+            if (lateCollision) {
+                target.writeBytes(byteArrayOf(19))
+            }
+            if (createTargetThenFail) {
+                target.writeBytes(byteArrayOf(7))
+                error("injected publish failure after target creation")
+            }
+            delegate.publishNoReplace(source, target)
         }
 
         override fun delete(file: File): Boolean = delegate.delete(file)

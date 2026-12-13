@@ -1,6 +1,7 @@
 package vip.mystery0.pixel.text.data.repository
 
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
@@ -58,22 +59,35 @@ class ThemeConfigurationRepositoryImpl(
     }
 
     override suspend fun captureEditSession(): Result<ThemeConfigurationEditSession> {
-        val loaded = ensureLoaded()
-        if (loaded.isFailure) {
-            return Result.failure(
-                loaded.exceptionOrNull() ?: IllegalStateException("theme library load failed"),
-            )
+        val snapshot = try {
+            libraryRepository.acquireAssetSnapshot()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            return Result.failure(error)
         }
-        val library = libraryRepository.library.value
+        val library = snapshot.library
         val theme = library.activeTheme()
         val configuration = library.toLegacyConfiguration(theme.id)
-            ?: return Result.failure(IllegalStateException("active theme missing"))
+        if (configuration == null) {
+            snapshot.release()
+            return Result.failure(IllegalStateException("active theme missing"))
+        }
         return Result.success(
             ThemeConfigurationEditSession(
                 target = ThemeConfigurationEditTarget(theme.id, theme.revision),
                 configuration = configuration,
+                assetSnapshot = snapshot,
             ),
         )
+    }
+
+    override suspend fun releaseEditSession(session: ThemeConfigurationEditSession) {
+        session.assetSnapshot.release()
+    }
+
+    override fun releaseEditSessionAsync(session: ThemeConfigurationEditSession) {
+        scope.launch { releaseEditSession(session) }
     }
 
     override fun observeTheme(themeId: String): Flow<ThemeConfiguration?> =
@@ -181,35 +195,24 @@ class ThemeConfigurationRepositoryImpl(
     ): Result<Unit> {
         return withContext(NonCancellable) {
             mutex.withLock {
-                val loaded = libraryRepository.ensureLoaded()
-                if (loaded.isFailure) {
-                    return@withLock Result.failure(
-                        loaded.exceptionOrNull()
-                            ?: IllegalStateException("theme library load failed"),
-                    )
-                }
-                val library = libraryRepository.library.value
-                val theme = library.activeTheme()
-                val base = library.toLegacyConfiguration(theme.id)
-                    ?: return@withLock Result.failure(
-                        IllegalStateException("active theme missing"),
-                    )
-                val result = runCatching {
+                // 读取、用户变换和应用必须在同一仓库提交边界内针对最新库执行一次，
+                // 不能先用锁外旧投影生成整份 target 再写回。
+                val result = libraryRepository.update { current ->
+                    val theme = current.activeTheme()
+                    val base = current.toLegacyConfiguration(theme.id)
+                        ?: error("active theme missing")
                     val target = transform(base)
                     require(!target.containsDraftPlaceholder()) {
                         "theme configuration contains draft placeholder"
                     }
-                    libraryRepository.update { current ->
-                        applyLegacyConfiguration(
-                            library = current,
-                            themeId = theme.id,
-                            base = current.toLegacyConfiguration(theme.id)
-                                ?: error("active theme missing"),
-                            target = target,
-                            newThemeId = newThemeId(),
-                            installedAt = installedAt(),
-                        )?.library ?: error("active theme missing")
-                    }.getOrThrow()
+                    applyLegacyConfiguration(
+                        library = current,
+                        themeId = theme.id,
+                        base = base,
+                        target = target,
+                        newThemeId = newThemeId(),
+                        installedAt = installedAt(),
+                    )?.library ?: error("active theme missing")
                 }
                 if (result.isSuccess) {
                     _configuration.value =

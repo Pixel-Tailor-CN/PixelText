@@ -34,6 +34,8 @@ data class ThemeConfigurationEditTarget(
 data class ThemeConfigurationEditSession(
     val target: ThemeConfigurationEditTarget,
     val configuration: ThemeConfiguration,
+    /** 编辑期间锁定目标主题仍引用的正式图，最后持有者释放后才可回收。 */
+    val assetSnapshot: ThemeAssetSnapshot,
 )
 
 sealed interface ThemeConfigurationSaveResult {
@@ -62,6 +64,12 @@ interface ThemeConfigurationRepository {
 
     /** 观察指定安装项的投影；目标被删除时发射 null。 */
     fun observeTheme(themeId: String): Flow<ThemeConfiguration?>
+
+    /** 释放编辑会话持有的正式图保护并等待回收完成。 */
+    suspend fun releaseEditSession(session: ThemeConfigurationEditSession)
+
+    /** 在仓库应用作用域释放编辑会话，供 ViewModel 清除时调用。 */
+    fun releaseEditSessionAsync(session: ThemeConfigurationEditSession)
 
     /**
      * 按打开时的安装项与基线保存旧详情草稿。
