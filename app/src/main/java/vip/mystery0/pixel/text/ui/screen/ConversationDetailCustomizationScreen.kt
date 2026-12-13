@@ -117,6 +117,7 @@ fun ConversationDetailCustomizationScreen(
     messageFactory: MockMessageFactory = koinInject(),
 ) {
     val state by viewModel.uiState.collectAsState()
+    val interactionsEnabled = state.isReady && !state.isTargetMissing && !state.isSaving
     val appSettings by settingsRepository.settings.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     var showExitDialog by remember { mutableStateOf(false) }
@@ -212,7 +213,7 @@ fun ConversationDetailCustomizationScreen(
                 actions = {
                     TextButton(
                         onClick = { viewModel.save(exitAfterSave = false) },
-                        enabled = state.hasUnsavedChanges && !state.isSaving,
+                        enabled = state.hasUnsavedChanges && interactionsEnabled,
                     ) {
                         Text(
                             stringResource(
@@ -297,7 +298,7 @@ fun ConversationDetailCustomizationScreen(
                 ) { previewScheme, _, _ ->
                     val appearance = state.draftTheme.conversationDetail.appearance(state.previewMode)
                     val colorControlsEnabled =
-                        !state.highTextContrastEnabled && !state.isSaving
+                        !state.highTextContrastEnabled && interactionsEnabled
                     SettingsSectionCard(title = stringResource(R.string.settings_customization_bubbles_section)) {
                         ColorSettingRow(
                             title = stringResource(R.string.settings_customization_received_text),
@@ -347,7 +348,7 @@ fun ConversationDetailCustomizationScreen(
                 val backgroundMissing = hasBackground &&
                     viewModel.isBackgroundMissing(state.previewMode)
                 val backgroundCustomizationEnabled =
-                    !state.highTextContrastEnabled && !state.isSaving
+                    !state.highTextContrastEnabled && interactionsEnabled
                 val currentModeOwnsBackground = !module.useSameBackgroundImage ||
                     state.previewMode == module.sharedBackgroundImageMode
                 val backgroundControlsEnabled =
@@ -486,7 +487,7 @@ fun ConversationDetailCustomizationScreen(
                     val appearance =
                         state.draftTheme.conversationDetail.appearance(state.previewMode)
                     val colorControlsEnabled =
-                        !state.highTextContrastEnabled && !state.isSaving
+                        !state.highTextContrastEnabled && interactionsEnabled
                     SettingsSectionCard(title = stringResource(R.string.settings_customization_input_section)) {
                         ColorSettingRow(
                             title = stringResource(R.string.settings_customization_input_bg),
@@ -506,7 +507,7 @@ fun ConversationDetailCustomizationScreen(
                                     }
                                 },
                                 modifier = Modifier.fillMaxWidth(),
-                                enabled = !state.isSaving,
+                                enabled = interactionsEnabled,
                                 label = { Text(stringResource(R.string.settings_customization_input_placeholder_label)) },
                                 placeholder = { Text(stringResource(R.string.settings_input_placeholder_default_hint)) },
                                 singleLine = true,
@@ -528,7 +529,7 @@ fun ConversationDetailCustomizationScreen(
                             Switch(
                                 checked = state.draftTheme.conversationDetail.showSimInfo,
                                 onCheckedChange = viewModel::setShowSimInfo,
-                                enabled = !state.isSaving,
+                                enabled = interactionsEnabled,
                             )
                         },
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
@@ -556,7 +557,7 @@ fun ConversationDetailCustomizationScreen(
                         Slider(
                             state = sliderState,
                             onValueChange = viewModel::setTextScale,
-                            enabled = !state.isSaving,
+                            enabled = interactionsEnabled,
                         )
                     }
                 }
@@ -565,7 +566,7 @@ fun ConversationDetailCustomizationScreen(
             item(key = "reset_section") {
                 SettingsSectionCard(title = stringResource(R.string.settings_customization_reset_section)) {
                     ListItem(
-                        modifier = Modifier.clickable(enabled = !state.isSaving) {
+                        modifier = Modifier.clickable(enabled = interactionsEnabled) {
                             viewModel.resetCurrentMode()
                         },
                         supportingContent = {
@@ -579,16 +580,16 @@ fun ConversationDetailCustomizationScreen(
                                 ),
                             )
                         },
-                        colors = listItemColors(enabled = !state.isSaving),
+                        colors = listItemColors(enabled = interactionsEnabled),
                         content = { Text(stringResource(R.string.settings_customization_reset_current)) },
                     )
                     HorizontalDivider()
                     ListItem(
-                        modifier = Modifier.clickable(enabled = !state.isSaving) {
+                        modifier = Modifier.clickable(enabled = interactionsEnabled) {
                             showResetAllDialog = true
                         },
                         supportingContent = { Text(stringResource(R.string.settings_customization_reset_all_summary)) },
-                        colors = listItemColors(enabled = !state.isSaving),
+                        colors = listItemColors(enabled = interactionsEnabled),
                         content = { Text(stringResource(R.string.settings_customization_reset_all)) },
                     )
                 }
@@ -611,6 +612,7 @@ fun ConversationDetailCustomizationScreen(
                         showExitDialog = false
                         viewModel.save(exitAfterSave = true)
                     },
+                    enabled = interactionsEnabled,
                 ) {
                     Text(stringResource(R.string.settings_customization_save_exit))
                 }

@@ -13,12 +13,27 @@ import vip.mystery0.pixel.text.domain.theme.isValidPersistedThemeAssetId
 internal class ThemeAssetStore(
     val assetsDir: File,
     val draftsDir: File,
-    private val fs: ThemeFileSystem = JvmThemeFileSystem,
+    private val fs: ThemeFileSystem = DefaultThemeFileSystem,
     private val newAssetId: () -> String = { "theme_${UUID.randomUUID()}" },
     private val nowMillis: () -> Long = { System.currentTimeMillis() },
 ) {
     /** 已发布但尚未被某个索引版本确认的正式图，回收时视为仍在发布流程中。 */
     private val pendingPublished = linkedSetOf<ThemeImageReference>()
+
+    /** 本进程内仍被编辑会话持有的草稿，过期清理不得删除。 */
+    private val activeDrafts = linkedSetOf<String>()
+
+    @Synchronized
+    fun registerDraft(draftId: String) {
+        if (isValidPersistedThemeAssetId(draftId)) {
+            activeDrafts += draftId
+        }
+    }
+
+    @Synchronized
+    fun unregisterDraft(draftId: String) {
+        activeDrafts -= draftId
+    }
 
     fun resolve(reference: ThemeImageReference): File? {
         val assetId = reference.assetId
@@ -66,8 +81,8 @@ internal class ThemeAssetStore(
             pendingPublished += reference
             Result.success(reference)
         } catch (error: Throwable) {
+            // 只删除本事务的临时文件；失败或碰撞时绝不删除可能属于他人的目标文件。
             fs.delete(temp)
-            fs.delete(target)
             Result.failure(error)
         }
     }
@@ -85,8 +100,8 @@ internal class ThemeAssetStore(
             pendingPublished += reference
             Result.success(reference)
         } catch (error: Throwable) {
+            // 只删除本事务的临时文件；失败或碰撞时绝不删除可能属于他人的目标文件。
             fs.delete(temp)
-            fs.delete(target)
             Result.failure(error)
         }
     }
@@ -110,14 +125,20 @@ internal class ThemeAssetStore(
     }
 
     fun discardDraft(draft: ThemeImageDraft): Boolean {
+        unregisterDraft(draft.draftId)
         val file = resolve(draft) ?: return true
         return fs.delete(file)
     }
 
+    @Synchronized
     fun cleanStaleDrafts(maxAgeMillis: Long) {
         val cutoff = nowMillis() - maxAgeMillis
         fs.listFiles(draftsDir).forEach { file ->
-            if (!file.isFile || !file.name.startsWith(DRAFT_PREFIX)) {
+            if (!file.isFile) {
+                return@forEach
+            }
+            val draftId = file.name.draftFileIdOrNull() ?: return@forEach
+            if (draftId in activeDrafts) {
                 return@forEach
             }
             val lastModified = file.lastModified()
@@ -143,7 +164,7 @@ internal class ThemeAssetStore(
                 return@forEach
             }
             val name = file.name
-            if (name.contains(TEMP_MARKER)) {
+            if (name.isOwnedTemporaryAsset()) {
                 if (fs.delete(file)) {
                     deleted++
                 }
@@ -213,11 +234,24 @@ internal class ThemeAssetStore(
 
     private fun assetFileName(assetId: String): String = "$assetId$ASSET_SUFFIX"
 
+    private fun String.draftFileIdOrNull(): String? {
+        if (!startsWith(DRAFT_PREFIX) || !endsWith(ASSET_SUFFIX)) {
+            return null
+        }
+        val draftId = removePrefix(DRAFT_PREFIX).removeSuffix(ASSET_SUFFIX)
+        return draftId.takeIf(::isValidPersistedThemeAssetId)
+    }
+
+    /** 仅匹配本仓库生成的 `<assetId>.tmp-<uuid>.webp`，外部相似文件保持不动。 */
+    private fun String.isOwnedTemporaryAsset(): Boolean =
+        OWNED_TEMP_PATTERN.matches(this)
+
     internal companion object {
         const val DRAFT_PREFIX = "draft_"
         const val ASSET_SUFFIX = ".webp"
-        const val TEMP_MARKER = ".tmp-"
         const val STALE_DRAFT_AGE_MILLIS = 24L * 60 * 60 * 1000
         private const val MAX_ID_ATTEMPTS = 5
+        private val OWNED_TEMP_PATTERN =
+            Regex("[A-Za-z0-9_-]+\\.tmp-[0-9a-fA-F-]{36}\\.webp")
     }
 }

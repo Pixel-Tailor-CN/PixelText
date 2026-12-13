@@ -83,4 +83,10 @@ interface ThemeLibraryRepository {
     suspend fun acquireAssetSnapshot(): ThemeAssetSnapshot
 
     suspend fun <T> withAssetSnapshot(block: suspend (ThemeAssetSnapshot) -> T): T
+
+    /**
+     * 释放本次事务发布但未进入主题库的正式图。
+     * 仅删除未被库引用、快照锁定或仍在其他提交中准备的图片。
+     */
+    suspend fun discardUnpublishedAssets(references: Set<ThemeImageReference>): Result<Unit>
 }

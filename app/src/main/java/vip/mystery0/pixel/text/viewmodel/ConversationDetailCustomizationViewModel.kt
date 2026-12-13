@@ -10,7 +10,6 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -20,9 +19,12 @@ import vip.mystery0.pixel.text.domain.theme.DEFAULT_CONVERSATION_DETAIL_TEXT_SCA
 import vip.mystery0.pixel.text.domain.theme.MAX_CONVERSATION_DETAIL_TEXT_SCALE
 import vip.mystery0.pixel.text.domain.theme.MIN_CONVERSATION_DETAIL_TEXT_SCALE
 import vip.mystery0.pixel.text.domain.theme.ThemeAssetRepository
+import vip.mystery0.pixel.text.domain.theme.ThemeAssetStaging
 import vip.mystery0.pixel.text.domain.theme.ThemeColorReference
 import vip.mystery0.pixel.text.domain.theme.ThemeConfiguration
+import vip.mystery0.pixel.text.domain.theme.ThemeConfigurationEditTarget
 import vip.mystery0.pixel.text.domain.theme.ThemeConfigurationRepository
+import vip.mystery0.pixel.text.domain.theme.ThemeConfigurationSaveResult
 import vip.mystery0.pixel.text.domain.theme.ThemeImageDraft
 import vip.mystery0.pixel.text.domain.theme.ThemeImageReference
 import vip.mystery0.pixel.text.domain.theme.ThemeMode
@@ -40,6 +42,10 @@ data class ConversationDetailCustomizationUiState(
     val highTextContrastEnabled: Boolean = false,
     val isSaving: Boolean = false,
     val hasUnsavedChanges: Boolean = false,
+    /** 真实库加载并绑定编辑目标后才允许修改和保存。 */
+    val isReady: Boolean = false,
+    /** 绑定的安装项已被删除；保留草稿，但不得再写回。 */
+    val isTargetMissing: Boolean = false,
 )
 
 sealed interface ThemeCustomizationEvent {
@@ -55,9 +61,11 @@ class ConversationDetailCustomizationViewModel(
 ) : ViewModel() {
     private val imageDrafts = mutableMapOf<ThemeMode, ThemeImageDraft>()
     private val selectionJobs = mutableMapOf<ThemeMode, Job>()
+    private var targetJob: Job? = null
 
     private val initialConfiguration = themeRepository.configuration.value
-    // Snapshot the draft originated from; used for three-way merge on save.
+    // 绑定编辑目标与真实基线；Loading 占位值不能成为起点。
+    private var editTarget: ThemeConfigurationEditTarget? = null
     private var baseConfiguration: ThemeConfiguration = initialConfiguration
     private val _uiState = MutableStateFlow(
         ConversationDetailCustomizationUiState(
@@ -65,6 +73,7 @@ class ConversationDetailCustomizationViewModel(
             draftTheme = initialConfiguration,
             highTextContrastEnabled = highTextContrastMonitor.enabled.value,
             hasUnsavedChanges = false,
+            isReady = false,
         ),
     )
     val uiState: StateFlow<ConversationDetailCustomizationUiState> = _uiState.asStateFlow()
@@ -77,17 +86,42 @@ class ConversationDetailCustomizationViewModel(
             themeAssetRepository.cleanStaleDrafts()
         }
         viewModelScope.launch {
-            combine(
-                themeRepository.configuration,
-                highTextContrastMonitor.enabled,
-            ) { configuration, highTextContrastEnabled ->
-                configuration to highTextContrastEnabled
-            }.collect { (configuration, highTextContrastEnabled) ->
-                // Rebase / dirty handling is centralized in publish (including stale-clean).
-                publish(
-                    persistedTheme = configuration,
-                    highTextContrastEnabled = highTextContrastEnabled,
-                )
+            val loaded = themeRepository.ensureLoaded()
+            val session = themeRepository.captureEditSession()
+            if (loaded.isFailure || session.isFailure) {
+                publish(highTextContrastEnabled = highTextContrastMonitor.enabled.value)
+                return@launch
+            }
+            val editSession = session.getOrThrow()
+            editTarget = editSession.target
+            baseConfiguration = editSession.configuration
+            publish(
+                persistedTheme = editSession.configuration,
+                draftTheme = editSession.configuration,
+                highTextContrastEnabled = highTextContrastMonitor.enabled.value,
+                isReady = true,
+            )
+            observeTarget(editSession.target.themeId)
+        }
+        viewModelScope.launch {
+            highTextContrastMonitor.enabled.collect { enabled ->
+                publish(highTextContrastEnabled = enabled)
+            }
+        }
+    }
+
+    private fun observeTarget(themeId: String) {
+        targetJob?.cancel()
+        targetJob = viewModelScope.launch {
+            themeRepository.observeTheme(themeId).collect { configuration ->
+                if (editTarget?.themeId != themeId) {
+                    return@collect
+                }
+                if (configuration == null) {
+                    publish(isTargetMissing = true)
+                } else {
+                    publish(persistedTheme = configuration, isTargetMissing = false)
+                }
             }
         }
     }
@@ -100,6 +134,9 @@ class ConversationDetailCustomizationViewModel(
     }
 
     fun setUseSameBackgroundImage(useSame: Boolean) {
+        if (!canEdit()) {
+            return
+        }
         val current = _uiState.value
         val module = current.draftTheme.conversationDetail
         if (module.useSameBackgroundImage == useSame) {
@@ -120,6 +157,9 @@ class ConversationDetailCustomizationViewModel(
     }
 
     fun setGenerateColorsFromBackgroundImage(generate: Boolean) {
+        if (!canEdit()) {
+            return
+        }
         val current = _uiState.value
         val module = current.draftTheme.conversationDetail
         if (module.generateColorsFromBackgroundImage == generate) {
@@ -155,6 +195,9 @@ class ConversationDetailCustomizationViewModel(
     }
 
     fun setShowSimInfo(show: Boolean) {
+        if (!canEdit()) {
+            return
+        }
         val current = _uiState.value
         if (current.draftTheme.conversationDetail.showSimInfo == show) {
             return
@@ -169,6 +212,9 @@ class ConversationDetailCustomizationViewModel(
     }
 
     fun setInputPlaceholder(value: String) {
+        if (!canEdit()) {
+            return
+        }
         val current = _uiState.value
         if (current.draftTheme.conversationDetail.inputPlaceholder == value) {
             return
@@ -183,6 +229,9 @@ class ConversationDetailCustomizationViewModel(
     }
 
     fun setTextScale(value: Float) {
+        if (!canEdit()) {
+            return
+        }
         val scale = value
             .takeIf { it.isFinite() }
             ?.coerceIn(
@@ -204,6 +253,9 @@ class ConversationDetailCustomizationViewModel(
     }
 
     fun removeBackground(mode: ThemeMode) {
+        if (!canEdit()) {
+            return
+        }
         val currentModule = _uiState.value.draftTheme.conversationDetail
         if (currentModule.useSameBackgroundImage &&
             mode != currentModule.sharedBackgroundImageMode
@@ -233,6 +285,9 @@ class ConversationDetailCustomizationViewModel(
     }
 
     fun resetCurrentMode() {
+        if (!canEdit()) {
+            return
+        }
         val current = _uiState.value
         val mode = current.previewMode
         val module = current.draftTheme.conversationDetail
@@ -259,13 +314,16 @@ class ConversationDetailCustomizationViewModel(
     }
 
     fun resetAll() {
+        if (!canEdit()) {
+            return
+        }
         cancelAllSelections()
         discardAllImageDrafts()
         publish(draftTheme = ThemeConfiguration())
     }
 
     fun selectBackground(sourceUri: String) {
-        if (_uiState.value.isSaving) {
+        if (!canEdit()) {
             return
         }
         // Capture target mode before launch so previewMode switches cannot retarget the request.
@@ -353,9 +411,10 @@ class ConversationDetailCustomizationViewModel(
 
     fun save(exitAfterSave: Boolean = false) {
         val current = _uiState.value
-        if (current.isSaving) {
+        if (!canEdit()) {
             return
         }
+        val target = editTarget ?: return
         // Drop in-flight picks so they cannot mutate draft after the save snapshot/event.
         cancelAllSelections()
         if (!current.hasUnsavedChanges) {
@@ -371,68 +430,78 @@ class ConversationDetailCustomizationViewModel(
         val baseSnapshot = baseConfiguration
         publish(isSaving = true)
         viewModelScope.launch {
-            val newlyCommitted = mutableListOf<ThemeImageReference>()
-            var jsonSaved = false
             try {
-                // Commit draft image files first so the mutex-protected merge only writes formal refs.
-                val draftWithFormalBackgrounds = commitDraftBackgrounds(
-                    draft = draftSnapshot,
-                    newlyCommitted = newlyCommitted,
-                )
-                // Capture merged result inside the repository mutex transform.
-                var mergedAfter: ThemeConfiguration? = null
-                val saveResult = themeRepository.update { latest ->
-                    val merged = mergeThemeConfigurations(
-                        base = baseSnapshot,
-                        draft = draftWithFormalBackgrounds,
-                        latest = latest,
-                    ).normalized()
-                    mergedAfter = merged
-                    merged
-                }
-                if (saveResult.isFailure) {
-                    newlyCommitted.forEach(themeAssetRepository::deleteAsset)
-                    Log.w(
-                        TAG,
-                        "theme config save failed error=${saveResult.exceptionOrNull()?.message}",
-                    )
-                    _events.send(
-                        ThemeCustomizationEvent.Message(AppStrings.get(R.string.sys_theme_save_failed)),
-                    )
-                    return@launch
-                }
-                jsonSaved = true
-
-                val finalConfiguration = mergedAfter
-                    ?: error("theme save missing merged-after capture")
-
-                val draftsToDiscard = imageDrafts.values.toList()
-                imageDrafts.clear()
-                draftsToDiscard.forEach(themeAssetRepository::discardDraft)
-
-                baseConfiguration = finalConfiguration
-                publish(
-                    persistedTheme = finalConfiguration,
-                    draftTheme = finalConfiguration,
-                    isSaving = false,
-                )
-                _events.send(
-                    if (exitAfterSave) {
-                        ThemeCustomizationEvent.SavedAndExit
-                    } else {
-                        ThemeCustomizationEvent.Saved
+                val result = themeRepository.saveForTarget(
+                    target = target,
+                    base = baseSnapshot,
+                    prepare = { staging ->
+                        commitDraftBackgrounds(draftSnapshot, staging)
                     },
                 )
-            } catch (error: CancellationException) {
-                if (!jsonSaved) {
-                    newlyCommitted.forEach(themeAssetRepository::deleteAsset)
+                when (result) {
+                    is ThemeConfigurationSaveResult.Saved -> {
+                        baseConfiguration = result.configuration
+                        editTarget = result.target
+                        val draftsToDiscard = imageDrafts.values.toList()
+                        imageDrafts.clear()
+                        draftsToDiscard.forEach(themeAssetRepository::discardDraft)
+                        publish(
+                            persistedTheme = result.configuration,
+                            draftTheme = result.configuration,
+                            isSaving = false,
+                            isTargetMissing = false,
+                        )
+                        observeTarget(result.target.themeId)
+                        _events.send(
+                            if (exitAfterSave) {
+                                ThemeCustomizationEvent.SavedAndExit
+                            } else {
+                                ThemeCustomizationEvent.Saved
+                            },
+                        )
+                    }
+                    is ThemeConfigurationSaveResult.Conflict -> {
+                        publish(isSaving = false)
+                        Log.w(
+                            TAG,
+                            "theme config save conflict fields=${result.conflictingFields.size}",
+                        )
+                        _events.send(
+                            ThemeCustomizationEvent.Message(
+                                AppStrings.get(R.string.sys_theme_save_failed),
+                            ),
+                        )
+                    }
+                    is ThemeConfigurationSaveResult.TargetMissing -> {
+                        // 目标已删除：保留草稿，不复活、不改活动项。
+                        publish(isSaving = false, isTargetMissing = true)
+                        _events.send(
+                            ThemeCustomizationEvent.Message(
+                                AppStrings.get(R.string.sys_theme_save_failed),
+                            ),
+                        )
+                    }
+                    is ThemeConfigurationSaveResult.Failed -> {
+                        publish(isSaving = false)
+                        Log.w(
+                            TAG,
+                            "theme config save failed type=${result.error::class.java.simpleName}",
+                        )
+                        _events.send(
+                            ThemeCustomizationEvent.Message(
+                                AppStrings.get(R.string.sys_theme_save_failed),
+                            ),
+                        )
+                    }
                 }
+            } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                if (!jsonSaved) {
-                    newlyCommitted.forEach(themeAssetRepository::deleteAsset)
-                }
-                Log.w(TAG, "theme config save failed error=${error.message}")
+                publish(isSaving = false)
+                Log.w(
+                    TAG,
+                    "theme config save failed type=${error::class.java.simpleName}",
+                )
                 _events.send(
                     ThemeCustomizationEvent.Message(AppStrings.get(R.string.sys_theme_save_failed)),
                 )
@@ -460,6 +529,8 @@ class ConversationDetailCustomizationViewModel(
     override fun onCleared() {
         // viewModelScope is already cancelling; clear job tracking and discard private drafts
         // synchronously without launching new scoped work.
+        targetJob?.cancel()
+        targetJob = null
         selectionJobs.clear()
         imageDrafts.values.forEach(themeAssetRepository::discardDraft)
         imageDrafts.clear()
@@ -480,6 +551,9 @@ class ConversationDetailCustomizationViewModel(
     private fun updateCurrentAppearance(
         transform: (ConversationDetailAppearance) -> ConversationDetailAppearance,
     ) {
+        if (!canEdit()) {
+            return
+        }
         val current = _uiState.value
         val mode = current.previewMode
         val module = current.draftTheme.conversationDetail
@@ -494,117 +568,20 @@ class ConversationDetailCustomizationViewModel(
         )
     }
 
-    /**
-     * Three-way merge: apply only fields the user changed (draft vs base) onto the latest
-     * persisted configuration so concurrent repository updates (e.g. pinch text-scale) are kept.
-     */
-    private fun mergeThemeConfigurations(
-        base: ThemeConfiguration,
-        draft: ThemeConfiguration,
-        latest: ThemeConfiguration,
-    ): ThemeConfiguration {
-        val baseModule = base.conversationDetail
-        val draftModule = draft.conversationDetail
-        val latestModule = latest.conversationDetail
-        val useSameBackgroundChanged =
-            draftModule.useSameBackgroundImage != baseModule.useSameBackgroundImage
-        return latest.copy(
-            conversationDetail = latestModule.copy(
-                light = mergeAppearance(baseModule.light, draftModule.light, latestModule.light),
-                dark = mergeAppearance(baseModule.dark, draftModule.dark, latestModule.dark),
-                useSameBackgroundImage = if (useSameBackgroundChanged) {
-                    draftModule.useSameBackgroundImage
-                } else {
-                    latestModule.useSameBackgroundImage
-                },
-                sharedBackgroundImageMode = if (
-                    useSameBackgroundChanged ||
-                    draftModule.sharedBackgroundImageMode != baseModule.sharedBackgroundImageMode
-                ) {
-                    draftModule.sharedBackgroundImageMode
-                } else {
-                    latestModule.sharedBackgroundImageMode
-                },
-                generateColorsFromBackgroundImage = if (
-                    draftModule.generateColorsFromBackgroundImage !=
-                    baseModule.generateColorsFromBackgroundImage
-                ) {
-                    draftModule.generateColorsFromBackgroundImage
-                } else {
-                    latestModule.generateColorsFromBackgroundImage
-                },
-                showSimInfo = if (draftModule.showSimInfo != baseModule.showSimInfo) {
-                    draftModule.showSimInfo
-                } else {
-                    latestModule.showSimInfo
-                },
-                inputPlaceholder = if (draftModule.inputPlaceholder != baseModule.inputPlaceholder) {
-                    draftModule.inputPlaceholder
-                } else {
-                    latestModule.inputPlaceholder
-                },
-                textScale = if (draftModule.textScale != baseModule.textScale) {
-                    draftModule.textScale
-                } else {
-                    latestModule.textScale
-                },
-            ),
-        )
-    }
-
-    private fun mergeAppearance(
-        base: ConversationDetailAppearance,
-        draft: ConversationDetailAppearance,
-        latest: ConversationDetailAppearance,
-    ): ConversationDetailAppearance {
-        return latest.copy(
-            receivedTextColor = if (draft.receivedTextColor != base.receivedTextColor) {
-                draft.receivedTextColor
-            } else {
-                latest.receivedTextColor
-            },
-            sentTextColor = if (draft.sentTextColor != base.sentTextColor) {
-                draft.sentTextColor
-            } else {
-                latest.sentTextColor
-            },
-            receivedBubbleColor = if (draft.receivedBubbleColor != base.receivedBubbleColor) {
-                draft.receivedBubbleColor
-            } else {
-                latest.receivedBubbleColor
-            },
-            sentBubbleColor = if (draft.sentBubbleColor != base.sentBubbleColor) {
-                draft.sentBubbleColor
-            } else {
-                latest.sentBubbleColor
-            },
-            inputBackgroundColor = if (draft.inputBackgroundColor != base.inputBackgroundColor) {
-                draft.inputBackgroundColor
-            } else {
-                latest.inputBackgroundColor
-            },
-            backgroundImage = if (draft.backgroundImage != base.backgroundImage) {
-                draft.backgroundImage
-            } else {
-                latest.backgroundImage
-            },
-        )
-    }
-
     private suspend fun commitDraftBackgrounds(
         draft: ThemeConfiguration,
-        newlyCommitted: MutableList<ThemeImageReference>,
+        staging: ThemeAssetStaging,
     ): ThemeConfiguration {
         val module = draft.conversationDetail
         val light = commitAppearanceBackground(
             appearance = module.light,
             mode = ThemeMode.LIGHT,
-            newlyCommitted = newlyCommitted,
+            staging = staging,
         )
         val dark = commitAppearanceBackground(
             appearance = module.dark,
             mode = ThemeMode.DARK,
-            newlyCommitted = newlyCommitted,
+            staging = staging,
         )
         return draft.copy(
             conversationDetail = module.copy(
@@ -617,7 +594,7 @@ class ConversationDetailCustomizationViewModel(
     private suspend fun commitAppearanceBackground(
         appearance: ConversationDetailAppearance,
         mode: ThemeMode,
-        newlyCommitted: MutableList<ThemeImageReference>,
+        staging: ThemeAssetStaging,
     ): ConversationDetailAppearance {
         val reference = appearance.backgroundImage ?: return appearance
         val draftId = parseDraftId(reference) ?: return appearance
@@ -628,10 +605,11 @@ class ConversationDetailCustomizationViewModel(
                 "theme image draft mismatch mode=$mode expected=$draftId actual=${imageDraft.draftId}",
             )
         }
-        val formal = themeAssetRepository.commitDraft(imageDraft).getOrElse { error ->
+        val draftFile = themeAssetRepository.resolve(imageDraft)
+            ?: error("missing theme image draft file mode=$mode")
+        val formal = staging.publish(draftFile).getOrElse { error ->
             throw error
         }
-        newlyCommitted += formal
         return appearance.copy(backgroundImage = formal)
     }
 
@@ -649,6 +627,8 @@ class ConversationDetailCustomizationViewModel(
         previewMode: ThemeMode = _uiState.value.previewMode,
         highTextContrastEnabled: Boolean = _uiState.value.highTextContrastEnabled,
         isSaving: Boolean = _uiState.value.isSaving,
+        isReady: Boolean = _uiState.value.isReady,
+        isTargetMissing: Boolean = _uiState.value.isTargetMissing,
     ) {
         var nextBase = baseConfiguration
         var nextDraft = draftTheme
@@ -656,7 +636,7 @@ class ConversationDetailCustomizationViewModel(
         // Stale-clean rebase: draft matches the old base while persisted moved on (external
         // update while dirty, then user undid back to base). Do not treat stale base as clean.
         // Skip while saving so in-flight save publication is not disrupted.
-        if (!isSaving && nextDraft == nextBase && nextBase != persistedTheme) {
+        if (isReady && !isSaving && nextDraft == nextBase && nextBase != persistedTheme) {
             if (imageDrafts.isNotEmpty()) {
                 discardAllImageDrafts()
             }
@@ -672,7 +652,14 @@ class ConversationDetailCustomizationViewModel(
             highTextContrastEnabled = highTextContrastEnabled,
             isSaving = isSaving,
             hasUnsavedChanges = nextDraft != baseConfiguration,
+            isReady = isReady,
+            isTargetMissing = isTargetMissing,
         )
+    }
+
+    private fun canEdit(): Boolean {
+        val state = _uiState.value
+        return state.isReady && !state.isTargetMissing && !state.isSaving
     }
 
     private companion object {

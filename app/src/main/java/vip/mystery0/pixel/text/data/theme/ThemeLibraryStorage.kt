@@ -50,7 +50,7 @@ internal class ThemeLibraryStorage(
     rootDir: File,
     private val moshi: Moshi,
     private val legacySource: ThemeLegacySource?,
-    private val fs: ThemeFileSystem = JvmThemeFileSystem,
+    private val fs: ThemeFileSystem = DefaultThemeFileSystem,
     private val newThemeId: () -> String = { "theme_migrated" },
     private val installedAt: () -> Long = { System.currentTimeMillis() },
 ) {
@@ -226,7 +226,8 @@ internal class ThemeLibraryStorage(
         val legacyScale = try {
             legacySource?.readLegacyTextScale()
         } catch (_: Throwable) {
-            null
+            // 读取更早字号失败不能静默落默认值；保留旧键供显式重试。
+            return ThemeStorageLoadResult.Failure(ThemeLibraryLoadFailure.IO)
         }
         val library = ThemeLibrary(
             readingPreferences = ReadingPreferences(

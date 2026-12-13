@@ -15,7 +15,6 @@ interface ThemeAssetRepository {
 
     suspend fun commitDraft(draft: ThemeImageDraft): Result<ThemeImageReference>
     fun discardDraft(draft: ThemeImageDraft)
-    fun deleteAsset(reference: ThemeImageReference)
     fun resolve(reference: ThemeImageReference): File?
     fun resolve(draft: ThemeImageDraft): File?
     suspend fun cleanStaleDrafts()

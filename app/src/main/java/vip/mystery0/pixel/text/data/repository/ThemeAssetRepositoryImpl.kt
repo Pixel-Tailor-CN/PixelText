@@ -35,6 +35,7 @@ internal class ThemeAssetRepositoryImpl(
         sourceUri: String,
     ): Result<ThemeImageDraft> {
         var publishedFile: File? = null
+        var publishedDraftId: String? = null
         return try {
             withContext(Dispatchers.IO) {
                 try {
@@ -45,11 +46,19 @@ internal class ThemeAssetRepositoryImpl(
                     val draftFile = store.draftFileForWrite(draftId)
                         ?: error("invalid draft path")
                     decodeAndCompressToWebp(sourceUri, draftFile)
+                    store.registerDraft(draftId)
+                    publishedDraftId = draftId
                     publishedFile = draftFile
                     Result.success(ThemeImageDraft(draftId = draftId, mode = mode))
                 } catch (error: CancellationException) {
+                    publishedDraftId?.let(store::unregisterDraft)
+                    publishedDraftId = null
+                    publishedFile?.delete()
+                    publishedFile = null
                     throw error
                 } catch (error: Throwable) {
+                    publishedDraftId?.let(store::unregisterDraft)
+                    publishedDraftId = null
                     publishedFile?.delete()
                     publishedFile = null
                     Log.w(
@@ -60,6 +69,7 @@ internal class ThemeAssetRepositoryImpl(
                 }
             }
         } catch (error: CancellationException) {
+            publishedDraftId?.let(store::unregisterDraft)
             cleanupPublishedFile(publishedFile)
             throw error
         }
@@ -68,23 +78,29 @@ internal class ThemeAssetRepositoryImpl(
     override suspend fun commitDraft(
         draft: ThemeImageDraft,
     ): Result<ThemeImageReference> {
-        return withContext(Dispatchers.IO) {
-            store.publishDraft(draft)
-                .onFailure {
-                    Log.w(TAG, "theme image commit failed draft_id=${draft.draftId}")
+        var published: ThemeImageReference? = null
+        return try {
+            withContext(Dispatchers.IO) {
+                store.publishDraft(draft)
+                    .onSuccess { published = it }
+                    .onFailure {
+                        Log.w(TAG, "theme image commit failed draft_id=${draft.draftId}")
+                    }
+            }
+        } catch (error: CancellationException) {
+            // 跨 IO 返回时取消：本次正式图尚未进入索引，回收本次发布。
+            published?.let { reference ->
+                withContext(NonCancellable + Dispatchers.IO) {
+                    store.deleteAsset(reference)
                 }
+            }
+            throw error
         }
     }
 
     override fun discardDraft(draft: ThemeImageDraft) {
         if (!store.discardDraft(draft)) {
             Log.w(TAG, "theme draft delete failed draft_id=${draft.draftId}")
-        }
-    }
-
-    override fun deleteAsset(reference: ThemeImageReference) {
-        if (!store.deleteAsset(reference)) {
-            Log.w(TAG, "theme asset delete failed asset_id=${reference.assetId}")
         }
     }
 

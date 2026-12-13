@@ -4,7 +4,9 @@ import vip.mystery0.pixel.text.domain.theme.BUILTIN_THEME_ID
 import vip.mystery0.pixel.text.domain.theme.ConversationDetailAppearance
 import vip.mystery0.pixel.text.domain.theme.ConversationDetailAppearanceOverrides
 import vip.mystery0.pixel.text.domain.theme.ConversationDetailColors
+import vip.mystery0.pixel.text.domain.theme.ConversationDetailOverrides
 import vip.mystery0.pixel.text.domain.theme.ConversationDetailThemeModule
+import vip.mystery0.pixel.text.domain.theme.ConversationDetailVisuals
 import vip.mystery0.pixel.text.domain.theme.InstalledTheme
 import vip.mystery0.pixel.text.domain.theme.ReadingPreferences
 import vip.mystery0.pixel.text.domain.theme.ThemeBackground
@@ -14,9 +16,11 @@ import vip.mystery0.pixel.text.domain.theme.ThemeBackgrounds
 import vip.mystery0.pixel.text.domain.theme.ThemeColorReference
 import vip.mystery0.pixel.text.domain.theme.ThemeColorSelection
 import vip.mystery0.pixel.text.domain.theme.ThemeConfiguration
+import vip.mystery0.pixel.text.domain.theme.ThemeConfigurationEditField
 import vip.mystery0.pixel.text.domain.theme.ThemeImageReference
 import vip.mystery0.pixel.text.domain.theme.ThemeLibrary
 import vip.mystery0.pixel.text.domain.theme.ThemeMode
+import vip.mystery0.pixel.text.domain.theme.ThemeOverrides
 import vip.mystery0.pixel.text.domain.theme.ThemePublicInfo
 import vip.mystery0.pixel.text.domain.theme.ThemeSource
 import vip.mystery0.pixel.text.domain.theme.ThemeToggleOverride
@@ -28,11 +32,16 @@ import vip.mystery0.pixel.text.domain.theme.orderedInstalledThemes
 internal const val LEGACY_CREATED_THEME_DISPLAY_NAME = "我的主题"
 
 /**
- * 旧详情自定义页仍以单套 [ThemeConfiguration] 读写。这里把它投影到新库活动主题，
+ * 旧详情自定义页仍以单套 [ThemeConfiguration] 读写。这里把它投影到新库指定主题，
  * 并在写回时只应用阅读偏好与详情字段差异，避免覆盖列表、全局、另一模式与隐藏原图。
  */
-internal fun ThemeLibrary.toLegacyConfiguration(): ThemeConfiguration {
-    val visuals = activeTheme().effectiveVisuals()
+internal fun ThemeLibrary.toLegacyConfiguration(): ThemeConfiguration =
+    toLegacyConfiguration(activeTheme().id)
+        ?: error("active theme missing from theme library")
+
+internal fun ThemeLibrary.toLegacyConfiguration(themeId: String): ThemeConfiguration? {
+    val theme = findTheme(themeId) ?: return null
+    val visuals = theme.effectiveVisuals()
     return ThemeConfiguration(
         conversationDetail = ConversationDetailThemeModule(
             light = visuals.detail.light.toLegacyAppearance(
@@ -51,82 +60,157 @@ internal fun ThemeLibrary.toLegacyConfiguration(): ThemeConfiguration {
     ).normalized()
 }
 
+/** 旧详情编辑器三方合并结果；冲突字段不写入。 */
+internal data class LegacyConfigurationMergeResult(
+    val configuration: ThemeConfiguration,
+    val conflicts: Set<ThemeConfigurationEditField>,
+)
+
+internal fun mergeLegacyConfigurations(
+    base: ThemeConfiguration,
+    latest: ThemeConfiguration,
+    draft: ThemeConfiguration,
+): LegacyConfigurationMergeResult {
+    val baseDetail = base.normalized().conversationDetail
+    val latestDetail = latest.normalized().conversationDetail
+    val draftDetail = draft.normalized().conversationDetail
+    val conflicts = linkedSetOf<ThemeConfigurationEditField>()
+
+    fun <T> field(
+        field: ThemeConfigurationEditField,
+        baseValue: T,
+        latestValue: T,
+        draftValue: T,
+    ): T = mergeField(field, baseValue, latestValue, draftValue, conflicts)
+
+    fun appearance(
+        lightMode: Boolean,
+        baseValue: ConversationDetailAppearance,
+        latestValue: ConversationDetailAppearance,
+        draftValue: ConversationDetailAppearance,
+    ): ConversationDetailAppearance = ConversationDetailAppearance(
+        receivedTextColor = field(
+            if (lightMode) ThemeConfigurationEditField.LIGHT_RECEIVED_TEXT_COLOR
+            else ThemeConfigurationEditField.DARK_RECEIVED_TEXT_COLOR,
+            baseValue.receivedTextColor,
+            latestValue.receivedTextColor,
+            draftValue.receivedTextColor,
+        ),
+        sentTextColor = field(
+            if (lightMode) ThemeConfigurationEditField.LIGHT_SENT_TEXT_COLOR
+            else ThemeConfigurationEditField.DARK_SENT_TEXT_COLOR,
+            baseValue.sentTextColor,
+            latestValue.sentTextColor,
+            draftValue.sentTextColor,
+        ),
+        receivedBubbleColor = field(
+            if (lightMode) ThemeConfigurationEditField.LIGHT_RECEIVED_BUBBLE_COLOR
+            else ThemeConfigurationEditField.DARK_RECEIVED_BUBBLE_COLOR,
+            baseValue.receivedBubbleColor,
+            latestValue.receivedBubbleColor,
+            draftValue.receivedBubbleColor,
+        ),
+        sentBubbleColor = field(
+            if (lightMode) ThemeConfigurationEditField.LIGHT_SENT_BUBBLE_COLOR
+            else ThemeConfigurationEditField.DARK_SENT_BUBBLE_COLOR,
+            baseValue.sentBubbleColor,
+            latestValue.sentBubbleColor,
+            draftValue.sentBubbleColor,
+        ),
+        inputBackgroundColor = field(
+            if (lightMode) ThemeConfigurationEditField.LIGHT_INPUT_BACKGROUND_COLOR
+            else ThemeConfigurationEditField.DARK_INPUT_BACKGROUND_COLOR,
+            baseValue.inputBackgroundColor,
+            latestValue.inputBackgroundColor,
+            draftValue.inputBackgroundColor,
+        ),
+        backgroundImage = field(
+            if (lightMode) ThemeConfigurationEditField.LIGHT_BACKGROUND
+            else ThemeConfigurationEditField.DARK_BACKGROUND,
+            baseValue.backgroundImage,
+            latestValue.backgroundImage,
+            draftValue.backgroundImage,
+        ),
+    )
+
+    val sharing = field(
+        ThemeConfigurationEditField.BACKGROUND_SHARING,
+        normalizedPair(baseDetail),
+        normalizedPair(latestDetail),
+        normalizedPair(draftDetail),
+    )
+    val merged = ConversationDetailThemeModule(
+        light = appearance(true, baseDetail.light, latestDetail.light, draftDetail.light),
+        dark = appearance(false, baseDetail.dark, latestDetail.dark, draftDetail.dark),
+        useSameBackgroundImage = sharing.first,
+        sharedBackgroundImageMode = sharing.second,
+        generateColorsFromBackgroundImage = field(
+            ThemeConfigurationEditField.TINT_FROM_BACKGROUND_IMAGE,
+            baseDetail.generateColorsFromBackgroundImage,
+            latestDetail.generateColorsFromBackgroundImage,
+            draftDetail.generateColorsFromBackgroundImage,
+        ),
+        showSimInfo = field(
+            ThemeConfigurationEditField.SHOW_SIM_INFO,
+            baseDetail.showSimInfo,
+            latestDetail.showSimInfo,
+            draftDetail.showSimInfo,
+        ),
+        inputPlaceholder = field(
+            ThemeConfigurationEditField.INPUT_PLACEHOLDER,
+            baseDetail.inputPlaceholder,
+            latestDetail.inputPlaceholder,
+            draftDetail.inputPlaceholder,
+        ),
+        textScale = field(
+            ThemeConfigurationEditField.TEXT_SCALE,
+            baseDetail.textScale,
+            latestDetail.textScale,
+            draftDetail.textScale,
+        ),
+    )
+    return LegacyConfigurationMergeResult(
+        configuration = ThemeConfiguration(conversationDetail = merged).normalized(),
+        conflicts = conflicts,
+    )
+}
+
+internal data class LegacyConfigurationApplication(
+    val library: ThemeLibrary,
+    val targetThemeId: String,
+)
+
+/**
+ * 把合并后的旧配置写回指定安装项；缺失目标不复活，内置首次视觉改动生成独立原版。
+ */
 internal fun applyLegacyConfiguration(
     library: ThemeLibrary,
+    themeId: String,
     base: ThemeConfiguration,
     target: ThemeConfiguration,
     newThemeId: String,
     installedAt: Long,
-): ThemeLibrary {
+): LegacyConfigurationApplication? {
+    val theme = library.findTheme(themeId) ?: return null
     val normalizedBase = base.normalized()
     val normalizedTarget = target.normalized()
-    if (normalizedBase == normalizedTarget) {
-        return library
-    }
 
     val targetReading = ReadingPreferences(
         showSimInfo = normalizedTarget.conversationDetail.showSimInfo,
         inputPlaceholder = normalizedTarget.conversationDetail.inputPlaceholder,
         textScale = normalizedTarget.conversationDetail.textScale,
     ).normalized()
-    val readingChanged = targetReading != library.readingPreferences
-    val withReading = if (readingChanged) {
+    val withReading = if (targetReading != library.readingPreferences) {
         library.copy(readingPreferences = targetReading)
     } else {
         library
     }
 
-    val theme = withReading.activeTheme()
-    val originalDetail = theme.original.detail
-    val currentDetail = theme.overrides.detail
-    val baseDetail = normalizedBase.conversationDetail
-    val targetDetail = normalizedTarget.conversationDetail
-
-    val light = mergeDetailAppearance(
-        current = currentDetail.light,
-        base = baseDetail.light,
-        baseBackground = baseDetail.light.backgroundImage,
-        target = targetDetail.light,
-        targetBackground = targetDetail.light.backgroundImage,
-        original = originalDetail.light,
-        originalBackground = originalDetail.backgrounds.light,
-    )
-    val dark = mergeDetailAppearance(
-        current = currentDetail.dark,
-        base = baseDetail.dark,
-        baseBackground = baseDetail.dark.backgroundImage,
-        target = targetDetail.dark,
-        targetBackground = targetDetail.dark.backgroundImage,
-        original = originalDetail.dark,
-        originalBackground = originalDetail.backgrounds.dark,
-    )
-    val sharing = mergeSharing(
-        current = currentDetail.backgroundSharing,
-        base = normalizedBase.conversationDetail.useSameBackgroundImage to
-            normalizedSharedMode(normalizedBase.conversationDetail),
-        target = targetDetail,
-        original = originalBackgroundPair(originalDetail.backgrounds),
-    )
-    val tint = mergeTint(
-        current = currentDetail.tintFromBackgroundImage,
-        base = baseDetail.generateColorsFromBackgroundImage,
-        target = targetDetail.generateColorsFromBackgroundImage,
-        original = originalDetail.tintFromBackgroundImage,
-    )
-    val updatedDetail = currentDetail.copy(
-        light = light,
-        dark = dark,
-        backgroundSharing = sharing,
-        tintFromBackgroundImage = tint,
-    )
-    val updatedOverrides = theme.overrides.copy(detail = updatedDetail)
-
-    if (updatedOverrides == theme.overrides) {
-        return withReading
-    }
     if (theme.id == BUILTIN_THEME_ID) {
-        if (updatedOverrides.isEmpty()) {
-            return withReading
+        val baseDetail = normalizedBase.conversationDetail.toDetailVisuals()
+        val targetDetail = normalizedTarget.conversationDetail.toDetailVisuals()
+        if (baseDetail == targetDetail) {
+            return LegacyConfigurationApplication(withReading, theme.id)
         }
         require(
             newThemeId.isNotBlank() &&
@@ -143,17 +227,36 @@ internal fun applyLegacyConfiguration(
             source = ThemeSource.CREATED,
             installedAt = installedAt,
             revision = 0L,
-            original = ThemeVisuals(),
-            overrides = updatedOverrides,
+            original = theme.original.copy(detail = targetDetail),
+            overrides = ThemeOverrides(),
         )
-        return withReading.copy(
-            activeThemeId = newThemeId,
-            installedThemes = orderedInstalledThemes(
-                withReading.installedThemes + created,
+        // 只有内置仍是当前活动项时才把首次保存结果应用为活动主题；
+        // 外部已切到其他主题时只新增安装项，不覆盖用户的选择。
+        val activateCreated = library.activeThemeId == BUILTIN_THEME_ID
+        return LegacyConfigurationApplication(
+            library = withReading.copy(
+                activeThemeId = if (activateCreated) newThemeId else withReading.activeThemeId,
+                installedThemes = orderedInstalledThemes(
+                    withReading.installedThemes + created,
+                ),
             ),
+            targetThemeId = newThemeId,
         )
     }
-    return withReading.updateThemeOverrides(theme.id) { updatedOverrides }
+
+    val updatedDetail = mergeDetailOverrides(
+        current = theme.overrides.detail,
+        base = normalizedBase.conversationDetail,
+        target = normalizedTarget.conversationDetail,
+        original = theme.original.detail,
+    )
+    val updatedOverrides = theme.overrides.copy(detail = updatedDetail)
+    val next = if (updatedOverrides == theme.overrides) {
+        withReading
+    } else {
+        withReading.updateThemeOverrides(theme.id) { updatedOverrides }
+    }
+    return LegacyConfigurationApplication(next, theme.id)
 }
 
 private fun ConversationDetailColors.toLegacyAppearance(
@@ -168,52 +271,160 @@ private fun ConversationDetailColors.toLegacyAppearance(
         .takeIf { background.kind == ThemeBackgroundKind.IMAGE },
 )
 
-private fun mergeDetailAppearance(
-    current: ConversationDetailAppearanceOverrides,
-    base: ConversationDetailAppearance,
-    baseBackground: ThemeImageReference?,
-    target: ConversationDetailAppearance,
-    targetBackground: ThemeImageReference?,
-    original: ConversationDetailColors,
-    originalBackground: ThemeBackground,
-): ConversationDetailAppearanceOverrides = ConversationDetailAppearanceOverrides(
-    receivedTextColor = mergeColor(
-        current.receivedTextColor,
-        base.receivedTextColor,
-        target.receivedTextColor,
-        original.receivedTextColor,
-    ),
-    sentTextColor = mergeColor(
-        current.sentTextColor,
-        base.sentTextColor,
-        target.sentTextColor,
-        original.sentTextColor,
-    ),
-    receivedBubbleColor = mergeColor(
-        current.receivedBubbleColor,
-        base.receivedBubbleColor,
-        target.receivedBubbleColor,
-        original.receivedBubbleColor,
-    ),
-    sentBubbleColor = mergeColor(
-        current.sentBubbleColor,
-        base.sentBubbleColor,
-        target.sentBubbleColor,
-        original.sentBubbleColor,
-    ),
-    inputBackgroundColor = mergeColor(
-        current.inputBackgroundColor,
-        base.inputBackgroundColor,
-        target.inputBackgroundColor,
-        original.inputBackgroundColor,
-    ),
-    background = mergeBackground(
-        current = current.background,
-        baseImage = baseBackground,
-        targetImage = targetBackground,
-        original = originalBackground,
-    ),
-)
+private fun ConversationDetailThemeModule.toDetailVisuals(): ConversationDetailVisuals =
+    ConversationDetailVisuals(
+        light = light.toDetailColors(),
+        dark = dark.toDetailColors(),
+        backgrounds = ThemeBackgrounds(
+            light = light.backgroundImage.toVisualBackground(),
+            dark = dark.backgroundImage.toVisualBackground(),
+            useSameBackgroundImage = useSameBackgroundImage,
+            sharedBackgroundImageMode = if (useSameBackgroundImage) {
+                sharedBackgroundImageMode
+            } else {
+                ThemeMode.LIGHT
+            },
+        ),
+        tintFromBackgroundImage = generateColorsFromBackgroundImage,
+    )
+
+private fun ConversationDetailAppearance.toDetailColors(): ConversationDetailColors =
+    ConversationDetailColors(
+        receivedTextColor = receivedTextColor,
+        sentTextColor = sentTextColor,
+        receivedBubbleColor = receivedBubbleColor,
+        sentBubbleColor = sentBubbleColor,
+        inputBackgroundColor = inputBackgroundColor,
+    )
+
+private fun ThemeImageReference?.toVisualBackground(): ThemeBackground =
+    if (this == null) {
+        ThemeBackground.none()
+    } else {
+        ThemeBackground.image(this)
+    }
+
+private fun mergeDetailOverrides(
+    current: ConversationDetailOverrides,
+    base: ConversationDetailThemeModule,
+    target: ConversationDetailThemeModule,
+    original: ConversationDetailVisuals,
+): ConversationDetailOverrides {
+    fun appearance(
+        baseValue: ConversationDetailAppearance,
+        targetValue: ConversationDetailAppearance,
+        originalColors: ConversationDetailColors,
+        originalBackground: ThemeBackground,
+    ): ConversationDetailAppearanceOverrides = ConversationDetailAppearanceOverrides(
+        receivedTextColor = mergeColor(
+            current.light.receivedTextColor,
+            baseValue.receivedTextColor,
+            targetValue.receivedTextColor,
+            originalColors.receivedTextColor,
+        ),
+        sentTextColor = mergeColor(
+            current.light.sentTextColor,
+            baseValue.sentTextColor,
+            targetValue.sentTextColor,
+            originalColors.sentTextColor,
+        ),
+        receivedBubbleColor = mergeColor(
+            current.light.receivedBubbleColor,
+            baseValue.receivedBubbleColor,
+            targetValue.receivedBubbleColor,
+            originalColors.receivedBubbleColor,
+        ),
+        sentBubbleColor = mergeColor(
+            current.light.sentBubbleColor,
+            baseValue.sentBubbleColor,
+            targetValue.sentBubbleColor,
+            originalColors.sentBubbleColor,
+        ),
+        inputBackgroundColor = mergeColor(
+            current.light.inputBackgroundColor,
+            baseValue.inputBackgroundColor,
+            targetValue.inputBackgroundColor,
+            originalColors.inputBackgroundColor,
+        ),
+        background = mergeBackground(
+            current.light.background,
+            baseValue.backgroundImage,
+            targetValue.backgroundImage,
+            originalBackground,
+        ),
+    )
+
+    fun darkAppearance(
+        baseValue: ConversationDetailAppearance,
+        targetValue: ConversationDetailAppearance,
+        originalColors: ConversationDetailColors,
+        originalBackground: ThemeBackground,
+    ): ConversationDetailAppearanceOverrides = ConversationDetailAppearanceOverrides(
+        receivedTextColor = mergeColor(
+            current.dark.receivedTextColor,
+            baseValue.receivedTextColor,
+            targetValue.receivedTextColor,
+            originalColors.receivedTextColor,
+        ),
+        sentTextColor = mergeColor(
+            current.dark.sentTextColor,
+            baseValue.sentTextColor,
+            targetValue.sentTextColor,
+            originalColors.sentTextColor,
+        ),
+        receivedBubbleColor = mergeColor(
+            current.dark.receivedBubbleColor,
+            baseValue.receivedBubbleColor,
+            targetValue.receivedBubbleColor,
+            originalColors.receivedBubbleColor,
+        ),
+        sentBubbleColor = mergeColor(
+            current.dark.sentBubbleColor,
+            baseValue.sentBubbleColor,
+            targetValue.sentBubbleColor,
+            originalColors.sentBubbleColor,
+        ),
+        inputBackgroundColor = mergeColor(
+            current.dark.inputBackgroundColor,
+            baseValue.inputBackgroundColor,
+            targetValue.inputBackgroundColor,
+            originalColors.inputBackgroundColor,
+        ),
+        background = mergeBackground(
+            current.dark.background,
+            baseValue.backgroundImage,
+            targetValue.backgroundImage,
+            originalBackground,
+        ),
+    )
+
+    return ConversationDetailOverrides(
+        light = appearance(
+            base.light,
+            target.light,
+            original.light,
+            original.backgrounds.light,
+        ),
+        dark = darkAppearance(
+            base.dark,
+            target.dark,
+            original.dark,
+            original.backgrounds.dark,
+        ),
+        backgroundSharing = mergeSharing(
+            current.backgroundSharing,
+            normalizedPair(base),
+            normalizedPair(target),
+            normalizedPair(original.backgrounds),
+        ),
+        tintFromBackgroundImage = mergeTint(
+            current.tintFromBackgroundImage,
+            base.generateColorsFromBackgroundImage,
+            target.generateColorsFromBackgroundImage,
+            original.tintFromBackgroundImage,
+        ),
+    )
+}
 
 private fun mergeColor(
     current: ThemeColorSelection?,
@@ -225,7 +436,11 @@ private fun mergeColor(
         return current
     }
     return when {
-        target == null -> null
+        target == null -> if (original == null) {
+            null
+        } else {
+            ThemeColorSelection.inherit()
+        }
         target == original -> null
         else -> ThemeColorSelection.custom(target)
     }
@@ -256,20 +471,15 @@ private fun mergeBackground(
     }
 }
 
-private fun originalBackgroundPair(
-    backgrounds: ThemeBackgrounds,
-): Pair<Boolean, ThemeMode> = backgrounds.useSameBackgroundImage to
-    normalizedSharedMode(backgrounds)
-
-private fun normalizedSharedMode(module: ConversationDetailThemeModule): ThemeMode =
-    if (module.useSameBackgroundImage) {
+private fun normalizedPair(module: ConversationDetailThemeModule): Pair<Boolean, ThemeMode> =
+    module.useSameBackgroundImage to if (module.useSameBackgroundImage) {
         module.sharedBackgroundImageMode
     } else {
         ThemeMode.LIGHT
     }
 
-private fun normalizedSharedMode(backgrounds: ThemeBackgrounds): ThemeMode =
-    if (backgrounds.useSameBackgroundImage) {
+private fun normalizedPair(backgrounds: ThemeBackgrounds): Pair<Boolean, ThemeMode> =
+    backgrounds.useSameBackgroundImage to if (backgrounds.useSameBackgroundImage) {
         backgrounds.sharedBackgroundImageMode
     } else {
         ThemeMode.LIGHT
@@ -278,19 +488,18 @@ private fun normalizedSharedMode(backgrounds: ThemeBackgrounds): ThemeMode =
 private fun mergeSharing(
     current: ThemeBackgroundSharingOverride?,
     base: Pair<Boolean, ThemeMode>,
-    target: ConversationDetailThemeModule,
+    target: Pair<Boolean, ThemeMode>,
     original: Pair<Boolean, ThemeMode>,
 ): ThemeBackgroundSharingOverride? {
-    val targetPair = target.useSameBackgroundImage to normalizedSharedMode(target)
-    if (targetPair == base) {
+    if (target == base) {
         return current
     }
-    if (targetPair == original) {
+    if (target == original) {
         return null
     }
     return ThemeBackgroundSharingOverride(
-        useSameBackgroundImage = target.useSameBackgroundImage,
-        sharedBackgroundImageMode = normalizedSharedMode(target),
+        useSameBackgroundImage = target.first,
+        sharedBackgroundImageMode = target.second,
     )
 }
 
@@ -307,4 +516,20 @@ private fun mergeTint(
         return ThemeToggleOverride.UNSET
     }
     return if (target) ThemeToggleOverride.ON else ThemeToggleOverride.OFF
+}
+
+private fun <T> mergeField(
+    field: ThemeConfigurationEditField,
+    base: T,
+    latest: T,
+    draft: T,
+    conflicts: MutableSet<ThemeConfigurationEditField>,
+): T = when {
+    draft == base -> latest
+    latest == base -> draft
+    draft == latest -> draft
+    else -> {
+        conflicts += field
+        latest
+    }
 }

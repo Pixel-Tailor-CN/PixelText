@@ -6,6 +6,7 @@ import androidx.core.net.toUri
 import com.squareup.moshi.Moshi
 import vip.mystery0.pixel.text.R
 import vip.mystery0.pixel.text.data.repository.AppSettingsRepositoryImpl
+import vip.mystery0.pixel.text.data.theme.toLegacyConfiguration
 import vip.mystery0.pixel.text.domain.settings.AppSettingsKeys
 import vip.mystery0.pixel.text.domain.settings.ConversationSwipeAction
 import vip.mystery0.pixel.text.domain.settings.MessageTimeDisplayFormat
@@ -28,36 +29,42 @@ class BackupSettingsMapper(
     private val context: Context,
     private val app: AppSettingsRepositoryImpl,
     private val theme: ThemeConfigurationRepository,
+    private val themeLibrary: ThemeLibraryRepository,
     private val assets: ThemeAssetRepository,
     private val smartspacer: UnreadSmsComplicationSettingsRepository,
 ) {
     private val adapter = Moshi.Builder().add(ThemeColorReferenceAdapter.FACTORY)
         .add(ThemeImageReferenceAdapter.FACTORY).build().adapter(BackupSettings::class.java)
 
-    fun export(directory: File) {
-        val prefs = context.getSharedPreferences(AppSettingsKeys.PREFS_NAME, Context.MODE_PRIVATE)
-        val entries = SPECS.map { spec ->
-            val value = when (spec.type) {
-                "boolean" -> prefs.getBoolean(spec.key, spec.value.toBooleanStrict()).toString()
-                "int" -> prefs.getInt(spec.key, spec.value.toInt()).toString()
-                "long" -> prefs.getLong(spec.key, spec.value.toLong()).toString()
-                else -> prefs.getString(spec.key, spec.value) ?: spec.value
+    suspend fun export(directory: File) {
+        val snapshot = acquireSnapshot()
+        try {
+            val prefs = context.getSharedPreferences(AppSettingsKeys.PREFS_NAME, Context.MODE_PRIVATE)
+            val entries = SPECS.map { spec ->
+                val value = when (spec.type) {
+                    "boolean" -> prefs.getBoolean(spec.key, spec.value.toBooleanStrict()).toString()
+                    "int" -> prefs.getInt(spec.key, spec.value.toInt()).toString()
+                    "long" -> prefs.getLong(spec.key, spec.value.toLong()).toString()
+                    else -> prefs.getString(spec.key, spec.value) ?: spec.value
+                }
+                spec.copy(value = value)
             }
-            spec.copy(value = value)
+            val config = snapshot.library.toLegacyConfiguration()
+            references(config).forEach { ref ->
+                val source = assets.resolve(ref)
+                    ?: throw BackupException(context.getString(R.string.domain_backup_error_theme_bg_missing))
+                val target = File(directory, "theme/${ref.assetId}.webp")
+                target.parentFile!!.mkdirs()
+                backupRequire(source.length() <= 32L * 1024 * 1024)
+                source.copyTo(target)
+            }
+            val filters = smartspacer.getSettings(null)
+            val settings = BackupSettings(entries, config, filters.includeNormalMessages,
+                filters.includeSpamMessages, filters.includeArchivedMessages)
+            File(directory, "settings.json").writeText(adapter.toJson(settings))
+        } finally {
+            snapshot.release()
         }
-        val config = theme.configuration.value
-        references(config).forEach { ref ->
-            val source = assets.resolve(ref)
-                ?: throw BackupException(context.getString(R.string.domain_backup_error_theme_bg_missing))
-            val target = File(directory, "theme/${ref.assetId}.webp")
-            target.parentFile!!.mkdirs()
-            backupRequire(source.length() <= 32L * 1024 * 1024)
-            source.copyTo(target)
-        }
-        val filters = smartspacer.getSettings(null)
-        val settings = BackupSettings(entries, config, filters.includeNormalMessages,
-            filters.includeSpamMessages, filters.includeArchivedMessages)
-        File(directory, "settings.json").writeText(adapter.toJson(settings))
     }
 
     fun validate(directory: File): BackupSettings {
@@ -114,6 +121,7 @@ class BackupSettingsMapper(
 
     suspend fun restore(directory: File) {
         val settings = validate(directory)
+        val snapshot = acquireSnapshot()
         val created = mutableListOf<Pair<ThemeImageReference, ThemeImageReference>>()
         var themeCommitted = false
         try {
@@ -131,6 +139,12 @@ class BackupSettingsMapper(
             // 旧图回收统一交给主题库全库所有权检查，不能在这里按单套配置差异直接删除。
             theme.update { updated }.getOrThrow()
             themeCommitted = true
+            // 已提交后释放未被本次恢复采纳的发布图；库引用或快照仍持有的会被安全保留。
+            runCatching {
+                themeLibrary.discardUnpublishedAssets(
+                    created.map { it.second }.toSet(),
+                ).getOrThrow()
+            }
             backupRequire(
                 app.restorePortablePreferences(settings.preferences),
                 context.getString(R.string.domain_backup_error_save_app_settings_failed),
@@ -146,7 +160,26 @@ class BackupSettingsMapper(
                 context.getString(R.string.domain_backup_error_save_filter_settings_failed),
             )
         } finally {
-            if (!themeCommitted) created.forEach { assets.deleteAsset(it.second) }
+            if (!themeCommitted && created.isNotEmpty()) {
+                runCatching {
+                    themeLibrary.discardUnpublishedAssets(
+                        created.map { it.second }.toSet(),
+                    ).getOrThrow()
+                }
+            }
+            snapshot.release()
+        }
+    }
+
+    private suspend fun acquireSnapshot(): vip.mystery0.pixel.text.domain.theme.ThemeAssetSnapshot {
+        return try {
+            themeLibrary.acquireAssetSnapshot()
+        } catch (error: kotlinx.coroutines.CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            throw BackupException(
+                context.getString(R.string.domain_backup_error_invalid_or_unsupported),
+            )
         }
     }
 

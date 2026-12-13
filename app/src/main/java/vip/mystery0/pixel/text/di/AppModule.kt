@@ -33,6 +33,7 @@ import vip.mystery0.pixel.text.worker.MessageMirrorScheduler
 import org.koin.android.ext.koin.androidContext
 import org.koin.android.ext.koin.androidApplication
 import org.koin.core.module.dsl.viewModel
+import org.koin.core.qualifier.named
 import org.koin.dsl.module
 import vip.mystery0.pixel.text.data.db.ConversationCacheDatabase
 import vip.mystery0.pixel.text.data.repository.AppSettingsRepositoryImpl
@@ -126,7 +127,7 @@ val appModule = module {
     single { vip.mystery0.pixel.text.data.backup.AppDatabaseSnapshotter(get()) }
     single { vip.mystery0.pixel.text.data.backup.BackupDatabaseReader(get()) }
     single { vip.mystery0.pixel.text.data.backup.BackupArchiveCodec(androidContext()) }
-    single { vip.mystery0.pixel.text.data.backup.BackupSettingsMapper(androidContext(), get(), get(), get(), get()) }
+    single { vip.mystery0.pixel.text.data.backup.BackupSettingsMapper(androidContext(), get(), get(), get(), get(), get()) }
     single { vip.mystery0.pixel.text.data.backup.BackupRuleStore(get<vip.mystery0.pixel.text.domain.spam.SenderWhitelistRepository>() as vip.mystery0.pixel.text.data.repository.SenderWhitelistRepositoryImpl) }
     single { vip.mystery0.pixel.text.data.backup.SmsRestoreDataSource(androidContext(), get(), get(), get(), get()) }
     single<vip.mystery0.pixel.text.domain.backup.BackupRepository> {
@@ -150,7 +151,7 @@ val appModule = module {
         )
     }
     viewModel { vip.mystery0.pixel.text.viewmodel.BackupViewModel(get()) }
-    single { CoroutineScope(SupervisorJob() + Dispatchers.IO) }
+    single(named("themeLibraryScope")) { CoroutineScope(SupervisorJob() + Dispatchers.IO) }
     single {
         ThemeAssetStore(
             assetsDir = File(androidContext().filesDir, "theme_assets"),
@@ -168,10 +169,10 @@ val appModule = module {
         )
     }
     single<ThemeLibraryRepository>(createdAtStart = true) {
-        ThemeLibraryRepositoryImpl(get(), get(), get()).apply { start() }
+        ThemeLibraryRepositoryImpl(get(), get(), get(named("themeLibraryScope"))).apply { start() }
     }
     single<ThemeConfigurationRepository> {
-        ThemeConfigurationRepositoryImpl(get(), get())
+        ThemeConfigurationRepositoryImpl(get(), get(named("themeLibraryScope")))
     }
     single { HighTextContrastMonitor(androidContext()) }
     single { BundledResourceVersionProvider(androidContext()) }

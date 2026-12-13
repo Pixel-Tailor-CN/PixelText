@@ -7,10 +7,10 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -34,6 +34,7 @@ import vip.mystery0.pixel.text.domain.theme.ReadingPreferences
 import vip.mystery0.pixel.text.domain.theme.ThemeBackground
 import vip.mystery0.pixel.text.domain.theme.ThemeBackgrounds
 import vip.mystery0.pixel.text.domain.theme.ThemeColorReference
+import vip.mystery0.pixel.text.domain.theme.ThemeColorSelection
 import vip.mystery0.pixel.text.domain.theme.ThemeColorType
 import vip.mystery0.pixel.text.domain.theme.ThemeImageReference
 import vip.mystery0.pixel.text.domain.theme.ThemeLibrary
@@ -58,6 +59,7 @@ class ThemeStorageTest {
     private lateinit var draftsDir: File
     private lateinit var fs: TestFileSystem
     private lateinit var legacy: FakeLegacySource
+    private val scopes = mutableListOf<CoroutineScope>()
 
     @Before
     fun setUp() {
@@ -67,6 +69,15 @@ class ThemeStorageTest {
         fs = TestFileSystem()
         legacy = FakeLegacySource()
     }
+
+    @After
+    fun tearDown() {
+        scopes.forEach { it.cancel() }
+        scopes.clear()
+    }
+
+    private fun testScope(dispatcher: kotlinx.coroutines.CoroutineDispatcher): CoroutineScope =
+        CoroutineScope(dispatcher).also { scopes += it }
 
     // 1. 原子替换失败后旧库、旧图与磁盘状态保持不变，新资源回滚。
     @Test
@@ -80,6 +91,7 @@ class ThemeStorageTest {
         writeAsset("bg_old")
         persistInitial(libraryOf(old, active = "theme_old"))
         val oldBytes = assetFile("bg_old").readBytes()
+        val oldIndexBytes = indexDir.resolve(THEME_LIBRARY_FILE_NAME).readBytes()
 
         val repository = newRepository()
         assertTrue(repository.ensureLoaded().isSuccess)
@@ -87,16 +99,16 @@ class ThemeStorageTest {
 
         fs.failMoveTarget = THEME_LIBRARY_FILE_NAME
         var staged: ThemeImageReference? = null
-        val replacement = detailTheme(
-            id = "theme_new",
-            installedAt = 2000L,
-            lightBg = "bg_new",
-        )
         val result = repository.updateWithAssets(
             prepare = { staging ->
                 staged = staging.publish(byteArrayOf(1, 2, 3)).getOrThrow()
             },
             transform = { current ->
+                val replacement = detailTheme(
+                    id = "theme_new",
+                    installedAt = 2000L,
+                    lightBg = staged!!.assetId,
+                )
                 current.copy(
                     activeThemeId = "theme_new",
                     installedThemes = current.installedThemes + replacement,
@@ -111,6 +123,7 @@ class ThemeStorageTest {
         assertFalse(assetFile(staged!!.assetId).exists())
         assertTrue(assetFile("bg_old").exists())
         assertArrayEquals(oldBytes, assetFile("bg_old").readBytes())
+        assertArrayEquals(oldIndexBytes, indexDir.resolve(THEME_LIBRARY_FILE_NAME).readBytes())
         assertTrue(indexDir.listFiles { file -> file.name.contains(".tmp-") }!!.isEmpty())
 
         fs.failMoveTarget = null
@@ -339,13 +352,18 @@ class ThemeStorageTest {
                 .effectiveVisuals().detail.backgrounds.dark.image,
         )
 
-        val snapshot = repository.acquireAssetSnapshot()
+        val firstSnapshot = repository.acquireAssetSnapshot()
+        val secondSnapshot = repository.acquireAssetSnapshot()
         assertTrue(repository.update { it.deleteTheme("theme_a") }.isSuccess)
         assertEquals(BUILTIN_THEME_ID, repository.library.value.activeThemeId)
         assertTrue(assetFile("bg_shared").exists())
         assertTrue(assetFile("bg_hidden").exists())
 
-        snapshot.release()
+        firstSnapshot.release()
+        assertTrue(assetFile("bg_shared").exists())
+        assertTrue(assetFile("bg_hidden").exists())
+
+        secondSnapshot.release()
         assertTrue(assetFile("bg_shared").exists())
         assertFalse(assetFile("bg_hidden").exists())
 
@@ -366,7 +384,7 @@ class ThemeStorageTest {
                 staged = staging.publish(byteArrayOf(9, 8, 7)).getOrThrow()
                 val snapshot = repository.acquireAssetSnapshot()
                 snapshot.release()
-                assertTrue(assetFile(staged!!.assetId).exists())
+                assertTrue(assetFile(staged.assetId).exists())
             },
             transform = { current ->
                 val theme = detailTheme(
@@ -390,12 +408,24 @@ class ThemeStorageTest {
             prepare = { staging ->
                 rolledBack = staging.publish(byteArrayOf(6, 5, 4)).getOrThrow()
             },
-            transform = { current -> current.copy(activeThemeId = BUILTIN_THEME_ID) },
+            transform = { current ->
+                val failedTheme = detailTheme(
+                    id = "theme_failed",
+                    installedAt = 3000L,
+                    lightBg = rolledBack!!.assetId,
+                )
+                current.copy(
+                    activeThemeId = "theme_failed",
+                    installedThemes = current.installedThemes + failedTheme,
+                )
+            },
         )
         assertTrue(failed.isFailure)
         assertNotNull(rolledBack)
         assertFalse(assetFile(rolledBack!!.assetId).exists())
-        assertTrue(assetFile(staged!!.assetId).exists())
+        assertEquals("theme_staged", repository.library.value.activeThemeId)
+        assertNull(repository.library.value.findTheme("theme_failed"))
+        assertTrue(assetFile(staged.assetId).exists())
     }
 
     // 8. 回收只删除本仓库拥有且无人引用的文件，合法 ID draft_new 与外部文件不受影响。
@@ -409,7 +439,12 @@ class ThemeStorageTest {
         writeAsset("draft_new")
         writeAsset("orphan")
         writeAsset("bg.tmp-123")
+        val ownedTemp = File(
+            assetsDir,
+            "asset_known.tmp-${java.util.UUID.randomUUID()}.webp",
+        ).apply { writeBytes(byteArrayOf(9)) }
         File(assetsDir, "notes.txt").writeText("keep")
+        File(assetsDir, "notes.tmp-keep.txt").writeText("keep")
         val liveDraft = File(draftsDir, "draft_live.webp").apply {
             writeBytes(byteArrayOf(1, 2, 3))
         }
@@ -419,8 +454,11 @@ class ThemeStorageTest {
         assertTrue(repository.ensureLoaded().isSuccess)
         assertTrue(assetFile("draft_new").exists())
         assertFalse(assetFile("orphan").exists())
-        assertFalse(assetFile("bg.tmp-123").exists())
+        assertFalse(ownedTemp.exists())
+        // 名称含 .tmp- 但不是本仓库临时格式的外部文件必须保留。
+        assertTrue(assetFile("bg.tmp-123").exists())
         assertTrue(File(assetsDir, "notes.txt").exists())
+        assertTrue(File(assetsDir, "notes.tmp-keep.txt").exists())
         assertTrue(liveDraft.exists())
 
         val facade = newFacade(repository, newThemeId = "custom_1")
@@ -434,12 +472,18 @@ class ThemeStorageTest {
                 ),
             ),
         )
-        assertTrue(saveResult.isSuccess)
+        assertTrue(saveResult.isFailure)
         assertFalse(
             repository.library.value.referencedAssets().any {
                 it.assetId.startsWith("draft:")
             },
         )
+        val unchanged = repository.library.value.findTheme("theme_a")!!
+        assertEquals(
+            ref("draft_new"),
+            unchanged.effectiveVisuals().detail.backgrounds.light.image,
+        )
+        assertNull(unchanged.overrides.detail.light.background)
         assertTrue(assetFile("draft_new").exists())
     }
 
@@ -457,6 +501,13 @@ class ThemeStorageTest {
         assertTrue(repository.ensureLoaded().isSuccess)
         assertEquals(setOf(ref("bg_missing")), repository.library.value.referencedAssets())
         assertNull(newAssetStore().resolve(ref("bg_missing")))
+
+        // 补回文件后重新打开仍保留引用且可解析。
+        writeAsset("bg_missing")
+        val reopened = newRepository()
+        assertTrue(reopened.ensureLoaded().isSuccess)
+        assertEquals(setOf(ref("bg_missing")), reopened.library.value.referencedAssets())
+        assertNotNull(newAssetStore().resolve(ref("bg_missing")))
     }
 
     // 10. 旧详情入口只改阅读不复制内置主题、不改修订和视觉。
@@ -474,6 +525,13 @@ class ThemeStorageTest {
             useSame = true,
             sharedMode = ThemeMode.LIGHT,
             tint = true,
+            overrides = ThemeOverrides(
+                detail = ConversationDetailOverrides(
+                    light = ConversationDetailAppearanceOverrides(
+                        sentBubbleColor = ThemeColorSelection.custom(custom("#FF445566")),
+                    ),
+                ),
+            ),
         )
         writeAsset("bg_detail_l")
         writeAsset("bg_detail_d")
@@ -573,7 +631,7 @@ class ThemeStorageTest {
             facade.configuration.value.conversationDetail.light.sentBubbleColor,
         )
 
-        // 旧选择器选择“应用内置”会把该字段恢复为作者原版，不残留个人改动。
+        // 旧选择器选择“应用内置”时，作者固定色应显式跟随全局，而不是回到作者色。
         val resetResult = facade.update { configuration ->
             configuration.copy(
                 conversationDetail = configuration.conversationDetail.copy(
@@ -585,13 +643,33 @@ class ThemeStorageTest {
         }
         assertTrue(resetResult.isSuccess)
         val reset = repository.library.value.findTheme("theme_a")!!
-        assertEquals(custom("#FF112233"), reset.effectiveVisuals().detail.light.sentBubbleColor)
-        assertFalse(reset.hasVisualOverrides)
+        assertEquals(
+            ThemeColorSelection.inherit(),
+            reset.overrides.detail.light.sentBubbleColor,
+        )
+        assertNull(reset.effectiveVisuals().detail.light.sentBubbleColor)
+        assertTrue(reset.hasVisualOverrides)
         assertEquals(before.revision + 2L, reset.revision)
+
+        // 恢复作者值才清除该覆盖。
+        val restoreAuthor = facade.update { configuration ->
+            configuration.copy(
+                conversationDetail = configuration.conversationDetail.copy(
+                    light = configuration.conversationDetail.light.copy(
+                        sentBubbleColor = custom("#FF112233"),
+                    ),
+                ),
+            )
+        }
+        assertTrue(restoreAuthor.isSuccess)
+        val restored = repository.library.value.findTheme("theme_a")!!
+        assertNull(restored.overrides.detail.light.sentBubbleColor)
+        assertEquals(custom("#FF112233"), restored.effectiveVisuals().detail.light.sentBubbleColor)
+        assertFalse(restored.hasVisualOverrides)
 
         val reopened = newRepository()
         assertTrue(reopened.ensureLoaded().isSuccess)
-        assertEquals(reset, reopened.library.value.findTheme("theme_a"))
+        assertEquals(restored, reopened.library.value.findTheme("theme_a"))
     }
 
     // 12. 内置首次视觉改动保存为新主题，仅阅读改动不复制内置主题。
@@ -632,63 +710,57 @@ class ThemeStorageTest {
         val created = repository.library.value.findTheme("custom_fixed")!!
         assertEquals(LEGACY_CREATED_THEME_DISPLAY_NAME, created.displayName)
         assertEquals(ThemeSource.CREATED, created.source)
-        assertTrue(created.hasVisualOverrides)
+        assertFalse(created.hasVisualOverrides)
+        assertEquals(
+            custom("#FF00FF00"),
+            created.original.detail.light.sentBubbleColor,
+        )
         assertEquals(
             custom("#FF00FF00"),
             created.effectiveVisuals().detail.light.sentBubbleColor,
         )
         assertEquals(InstalledTheme.builtin(), repository.library.value.findTheme(BUILTIN_THEME_ID))
         assertEquals(1.3f, repository.library.value.readingPreferences.textScale)
-    }
 
-    // 13. 旧入口与新库串行变更，同时修改不同字段不会互相覆盖。
-    @Test
-    fun legacyFacadeSerializesConcurrentUpdates() = runBlocking {
-        val theme = detailTheme(
-            id = "theme_a",
-            installedAt = 1000L,
-            revision = 3L,
-            lightBg = "bg_detail_l",
-            darkBg = "bg_detail_d",
+        // 二次修改写入个人改动；恢复原版仍保留首次保存的视觉效果。
+        val second = facade.update { configuration ->
+            configuration.copy(
+                conversationDetail = configuration.conversationDetail.copy(
+                    dark = configuration.conversationDetail.dark.copy(
+                        receivedBubbleColor = custom("#FF0000CC"),
+                    ),
+                ),
+            )
+        }
+        assertTrue(second.isSuccess)
+        val edited = repository.library.value.findTheme("custom_fixed")!!
+        assertTrue(edited.hasVisualOverrides)
+        assertEquals(
+            custom("#FF00FF00"),
+            edited.original.detail.light.sentBubbleColor,
         )
-        writeAsset("bg_detail_l")
-        writeAsset("bg_detail_d")
-        persistInitial(libraryOf(theme, active = "theme_a"))
+        val restored = repository.library.value.restoreOriginal("custom_fixed")
+            .findTheme("custom_fixed")!!
+        assertEquals(
+            custom("#FF00FF00"),
+            restored.effectiveVisuals().detail.light.sentBubbleColor,
+        )
 
-        val repository = newRepository(dispatcher = Dispatchers.Default)
-        assertTrue(repository.ensureLoaded().isSuccess)
-        val facade = newFacade(repository)
-
-        val results = listOf(
-            async(Dispatchers.Default) {
-                facade.update { configuration ->
-                    configuration.copy(
-                        conversationDetail = configuration.conversationDetail.copy(
-                            light = configuration.conversationDetail.light.copy(
-                                sentBubbleColor = custom("#FF0000AA"),
-                            ),
-                        ),
-                    )
-                }
-            },
-            async(Dispatchers.Default) {
-                facade.update { configuration ->
-                    configuration.copy(
-                        conversationDetail = configuration.conversationDetail.copy(
-                            dark = configuration.conversationDetail.dark.copy(
-                                receivedBubbleColor = custom("#FF00AA00"),
-                            ),
-                        ),
-                    )
-                }
-            },
-        ).awaitAll()
-
-        assertTrue(results.all { it.isSuccess })
-        val updated = repository.library.value.findTheme("theme_a")!!.effectiveVisuals()
-        assertEquals(custom("#FF0000AA"), updated.detail.light.sentBubbleColor)
-        assertEquals(custom("#FF00AA00"), updated.detail.dark.receivedBubbleColor)
+        val reopened = newRepository()
+        assertTrue(reopened.ensureLoaded().isSuccess)
+        val reopenedCreated = reopened.library.value.findTheme("custom_fixed")!!
+        assertEquals(
+            custom("#FF00FF00"),
+            reopenedCreated.original.detail.light.sentBubbleColor,
+        )
+        assertEquals(
+            custom("#FF00FF00"),
+            reopenedCreated.effectiveVisuals().detail.light.sentBubbleColor,
+        )
     }
+
+    // 13. 由 ThemeStorageFix1Test.legacyFacadeAndLibraryRepositorySerializeOverlappingWrites
+    // 使用门栓验证旧入口与新仓库的真实交叠，避免无门栓 async 无法稳定并发。
 
     // 14. 提交期间取消不阻止已提交索引与资源，重新打开仍为提交结果。
     @Test
@@ -724,9 +796,12 @@ class ThemeStorageTest {
                 },
             )
         }
-        moveEntered.await()
-        job.cancel()
-        moveRelease.countDown()
+        try {
+            moveEntered.await()
+            job.cancel()
+        } finally {
+            moveRelease.countDown()
+        }
         job.join()
 
         assertEquals("theme_cancel", repository.library.value.activeThemeId)
@@ -737,7 +812,7 @@ class ThemeStorageTest {
         val reopened = newRepository(dispatcher = Dispatchers.Default)
         assertTrue(reopened.ensureLoaded().isSuccess)
         assertEquals("theme_cancel", reopened.library.value.activeThemeId)
-        assertTrue(assetFile(staged!!.assetId).exists())
+        assertTrue(assetFile(staged.assetId).exists())
     }
 
     // 15. 归一化后重读稳定，边界截断不留下重复 trim 导致的差异。
@@ -891,9 +966,12 @@ class ThemeStorageTest {
                 )
             }
         }
-        moveEntered.await()
-        job.cancel()
-        moveRelease.countDown()
+        try {
+            moveEntered.await()
+            job.cancel()
+        } finally {
+            moveRelease.countDown()
+        }
         job.join()
 
         assertEquals(1.65f, repository.library.value.readingPreferences.textScale)
@@ -930,7 +1008,7 @@ class ThemeStorageTest {
     ): ThemeLibraryRepositoryImpl = ThemeLibraryRepositoryImpl(
         storage = newStorage(legacySource),
         assets = newAssetStore(),
-        scope = CoroutineScope(dispatcher),
+        scope = testScope(dispatcher),
         ioDispatcher = dispatcher,
     )
 
@@ -940,7 +1018,7 @@ class ThemeStorageTest {
         installedAt: Long = 2000L,
     ): ThemeConfigurationRepositoryImpl = ThemeConfigurationRepositoryImpl(
         libraryRepository = repository,
-        scope = CoroutineScope(Dispatchers.Unconfined),
+        scope = testScope(Dispatchers.Unconfined),
         newThemeId = { newThemeId },
         installedAt = { installedAt },
     )
@@ -1047,7 +1125,7 @@ class ThemeStorageTest {
     }
 
     private class TestFileSystem : ThemeFileSystem {
-        private val delegate = JvmThemeFileSystem
+        private val delegate = DefaultThemeFileSystem
 
         @Volatile
         var failMoveTarget: String? = null

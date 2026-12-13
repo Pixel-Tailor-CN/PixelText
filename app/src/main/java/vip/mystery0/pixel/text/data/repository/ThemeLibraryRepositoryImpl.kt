@@ -9,6 +9,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -56,6 +58,7 @@ internal class ThemeLibraryRepositoryImpl(
     )
     override val loadState: StateFlow<ThemeLibraryLoadState> = _loadState.asStateFlow()
 
+    @Synchronized
     override fun start() {
         if (startJob != null) {
             return
@@ -65,16 +68,30 @@ internal class ThemeLibraryRepositoryImpl(
         }
     }
 
+    /**
+     * Loading 时等待正在进行的加载；Failed 时直接返回失败，必须显式 [retryLoad]。
+     */
     override suspend fun ensureLoaded(): Result<ThemeLibrary> {
         return loadMutex.withLock {
-            if (_loadState.value is ThemeLibraryLoadState.Ready) {
-                return@withLock Result.success(_library.value)
+            when (val state = _loadState.value) {
+                is ThemeLibraryLoadState.Ready -> Result.success(_library.value)
+                is ThemeLibraryLoadState.Failed -> Result.failure(
+                    ThemeLibraryLoadException(state.failure),
+                )
+                ThemeLibraryLoadState.Loading -> loadLocked()
             }
-            loadLocked()
         }
     }
 
-    override suspend fun retryLoad(): Result<ThemeLibrary> = ensureLoaded()
+    override suspend fun retryLoad(): Result<ThemeLibrary> {
+        return loadMutex.withLock {
+            if (_loadState.value is ThemeLibraryLoadState.Ready) {
+                Result.success(_library.value)
+            } else {
+                loadLocked()
+            }
+        }
+    }
 
     private suspend fun loadLocked(): Result<ThemeLibrary> {
         val result = withContext(ioDispatcher) { storage.load() }
@@ -101,57 +118,100 @@ internal class ThemeLibraryRepositoryImpl(
 
     override suspend fun update(
         transform: (ThemeLibrary) -> ThemeLibrary,
-    ): Result<Unit> = updateWithAssets(prepare = {}, transform = transform)
+    ): Result<Unit> {
+        // 旧 save/update 的提交时取消保证从调用即生效。
+        return withContext(ioDispatcher + NonCancellable) {
+            val loaded = ensureLoaded()
+            if (loaded.isFailure) {
+                return@withContext Result.failure(
+                    loaded.exceptionOrNull() ?: IllegalStateException("theme library load failed"),
+                )
+            }
+            updateMutex.withLock {
+                commitLocked(transform = transform, staging = null)
+            }
+        }
+    }
 
     override suspend fun updateWithAssets(
         prepare: suspend (ThemeAssetStaging) -> Unit,
         transform: (ThemeLibrary) -> ThemeLibrary,
     ): Result<Unit> {
+        val loaded = ensureLoaded()
+        if (loaded.isFailure) {
+            return Result.failure(
+                loaded.exceptionOrNull() ?: IllegalStateException("theme library load failed"),
+            )
+        }
+
+        val staging = AssetStaging()
+        try {
+            prepare(staging)
+            // 准备完成到进入不可取消提交之间不能再响应取消，否则回滚本次发布。
+            currentCoroutineContext().ensureActive()
+        } catch (error: CancellationException) {
+            withContext(ioDispatcher + NonCancellable) { staging.rollback() }
+            throw error
+        } catch (error: Throwable) {
+            withContext(ioDispatcher + NonCancellable) { staging.rollback() }
+            logger.warning("theme library prepare failed type=${error::class.java.simpleName}")
+            return Result.failure(error)
+        }
+
         return withContext(ioDispatcher + NonCancellable) {
             updateMutex.withLock {
-                if (_loadState.value !is ThemeLibraryLoadState.Ready) {
-                    return@withLock Result.failure(
-                        IllegalStateException("theme library is not ready"),
-                    )
-                }
-                val staging = AssetStaging()
-                var indexCommitted = false
-                try {
-                    prepare(staging)
-                    val current = _library.value
-                    val next = transform(current).normalized()
-                    if (next == current) {
-                        staging.rollback()
-                        return@withLock Result.success(Unit)
-                    }
-                    storage.persist(next).getOrThrow()
-                    _library.value = next
-                    _loadState.value = ThemeLibraryLoadState.Ready(next)
-                    indexCommitted = true
-                    staging.markCommitted()
-                    assets.confirmReferenced(next.referencedAssets())
-                    runCatching { garbageCollectLocked() }
-                        .onFailure { logger.warning("theme library cleanup failed") }
-                    Result.success(Unit)
-                } catch (error: CancellationException) {
-                    if (!indexCommitted) {
-                        staging.rollback()
-                    }
-                    throw error
-                } catch (error: Throwable) {
-                    if (!indexCommitted) {
-                        staging.rollback()
-                    }
-                    logger.warning(
-                        "theme library commit failed type=${error::class.java.simpleName}",
-                    )
-                    Result.failure(error)
-                }
+                commitLocked(transform = transform, staging = staging)
             }
         }
     }
 
+    private suspend fun commitLocked(
+        transform: (ThemeLibrary) -> ThemeLibrary,
+        staging: AssetStaging?,
+    ): Result<Unit> {
+        if (_loadState.value !is ThemeLibraryLoadState.Ready) {
+            staging?.rollback()
+            return Result.failure(IllegalStateException("theme library is not ready"))
+        }
+        var indexCommitted = false
+        try {
+            val current = _library.value
+            val next = transform(current).normalized()
+            if (next == current) {
+                staging?.rollback()
+                return Result.success(Unit)
+            }
+            storage.persist(next).getOrThrow()
+            _library.value = next
+            _loadState.value = ThemeLibraryLoadState.Ready(next)
+            indexCommitted = true
+            staging?.markCommitted()
+            assets.confirmReferenced(next.referencedAssets())
+            runCatching { garbageCollectLocked() }
+                .onFailure { logger.warning("theme library cleanup failed") }
+            return Result.success(Unit)
+        } catch (error: CancellationException) {
+            if (!indexCommitted) {
+                staging?.rollback()
+            }
+            throw error
+        } catch (error: Throwable) {
+            if (!indexCommitted) {
+                staging?.rollback()
+            }
+            logger.warning(
+                "theme library commit failed type=${error::class.java.simpleName}",
+            )
+            return Result.failure(error)
+        }
+    }
+
     override suspend fun acquireAssetSnapshot(): ThemeAssetSnapshot {
+        val loaded = ensureLoaded()
+        if (loaded.isFailure) {
+            throw loaded.exceptionOrNull()
+                ?: IllegalStateException("theme library load failed")
+        }
         return snapshotMutex.withLock {
             val id = ++nextSnapshotId
             val current = _library.value
@@ -169,6 +229,25 @@ internal class ThemeLibraryRepositoryImpl(
             block(snapshot)
         } finally {
             snapshot.release()
+        }
+    }
+
+    override suspend fun discardUnpublishedAssets(
+        references: Set<ThemeImageReference>,
+    ): Result<Unit> {
+        return withContext(ioDispatcher + NonCancellable) {
+            runCatching {
+                snapshotMutex.withLock {
+                    val protected = buildSet {
+                        addAll(_library.value.referencedAssets())
+                        snapshots.values.forEach { addAll(it) }
+                        addAll(activeStaged)
+                    }
+                    (references - protected).forEach { reference ->
+                        assets.deleteAsset(reference)
+                    }
+                }
+            }
         }
     }
 
@@ -212,11 +291,13 @@ internal class ThemeLibraryRepositoryImpl(
             publish: () -> Result<ThemeImageReference>,
         ): Result<ThemeImageReference> {
             return snapshotMutex.withLock {
-                val result = publish()
+                currentCoroutineContext().ensureActive()
+                val result = withContext(ioDispatcher) { publish() }
                 result.getOrNull()?.let { reference ->
                     publishedRefs += reference
                     activeStaged += reference
                 }
+                currentCoroutineContext().ensureActive()
                 result
             }
         }

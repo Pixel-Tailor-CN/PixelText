@@ -3,8 +3,6 @@ package vip.mystery0.pixel.text.data.theme
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
-import java.nio.file.AtomicMoveNotSupportedException
-import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 
@@ -32,7 +30,16 @@ internal interface ThemeFileSystem {
     fun listFiles(directory: File): List<File>
 }
 
-internal object JvmThemeFileSystem : ThemeFileSystem {
+internal class JvmThemeFileSystem(
+    private val moveOperation: (File, File) -> Unit = { source, target ->
+        Files.move(
+            source.toPath(),
+            target.toPath(),
+            StandardCopyOption.ATOMIC_MOVE,
+            StandardCopyOption.REPLACE_EXISTING,
+        )
+    },
+) : ThemeFileSystem {
     override fun ensureDirectory(directory: File): Boolean =
         directory.isDirectory || directory.mkdirs() || directory.isDirectory
 
@@ -60,30 +67,13 @@ internal object JvmThemeFileSystem : ThemeFileSystem {
         }
     }
 
+    /**
+     * 仅接受同目录原子替换。文件系统不支持时明确失败，由调用方保留旧索引并删除临时文件；
+     * 不用普通 REPLACE_EXISTING 冒充可靠原子替换。
+     */
     override fun moveAtomically(source: File, target: File) {
         target.parentFile?.let(::ensureDirectory)
-        try {
-            Files.move(
-                source.toPath(),
-                target.toPath(),
-                StandardCopyOption.ATOMIC_MOVE,
-                StandardCopyOption.REPLACE_EXISTING,
-            )
-        } catch (_: AtomicMoveNotSupportedException) {
-            // 同一目录内的普通替换仍保留“先写临时文件再替换”的顺序，不先删旧索引。
-            Files.move(
-                source.toPath(),
-                target.toPath(),
-                StandardCopyOption.REPLACE_EXISTING,
-            )
-        } catch (_: FileAlreadyExistsException) {
-            // 个别文件系统在 ATOMIC_MOVE 与已存在目标组合下仍要求显式替换。
-            Files.move(
-                source.toPath(),
-                target.toPath(),
-                StandardCopyOption.REPLACE_EXISTING,
-            )
-        }
+        moveOperation(source, target)
     }
 
     override fun delete(file: File): Boolean = !file.exists() || file.delete()
@@ -91,3 +81,5 @@ internal object JvmThemeFileSystem : ThemeFileSystem {
     override fun listFiles(directory: File): List<File> =
         directory.listFiles()?.toList().orEmpty()
 }
+
+internal val DefaultThemeFileSystem: ThemeFileSystem = JvmThemeFileSystem()
