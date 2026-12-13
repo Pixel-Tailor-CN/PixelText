@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- 主题预览切换与无障碍语义 -->
+    <string name="theme_showcase_tab_list">会话列表</string>
+    <string name="theme_showcase_tab_detail">会话详情</string>
+    <string name="theme_showcase_tab_otp">验证码</string>
+    <string name="theme_showcase_mode_light">日间</string>
+    <string name="theme_showcase_mode_dark">暗黑</string>
+    <string name="theme_showcase_cd_preview">主题预览，%1$s，%2$s</string>
+    <string name="theme_showcase_cd_preview_high_contrast">主题预览，%1$s，%2$s，系统高对比度已开启</string>
+    <string name="theme_showcase_cd_page_group">预览页面</string>
+    <string name="theme_showcase_cd_mode_group">预览明暗模式</string>
+
+    <!-- 合成会话列表预览 -->
+    <string name="theme_showcase_list_title">信息</string>
+    <string name="theme_showcase_list_sender_1">林屿</string>
+    <string name="theme_showcase_list_snippet_1">周末去海边拍的照片发你啦</string>
+    <string name="theme_showcase_list_time_1">10:24</string>
+    <string name="theme_showcase_list_sender_2">云溪快递</string>
+    <string name="theme_showcase_list_snippet_2" tools:ignore="TypographyDashes">您的包裹已存放至西门驿站 3-12</string>
+    <string name="theme_showcase_list_time_2">昨天</string>
+    <string name="theme_showcase_list_sender_3">星海银行</string>
+    <string name="theme_showcase_list_snippet_3">账户尾号 0428 支出 36.00 元</string>
+    <string name="theme_showcase_list_time_3">周一</string>
+
+    <!-- 合成验证码预览 -->
+    <string name="theme_showcase_otp_signature">星海云服务</string>
+    <string name="theme_showcase_otp_hint">5 分钟有效</string>
+</resources>

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Showcase controls & accessibility -->
+    <string name="theme_showcase_tab_list">Conversations</string>
+    <string name="theme_showcase_tab_detail">Detail</string>
+    <string name="theme_showcase_tab_otp">Codes</string>
+    <string name="theme_showcase_mode_light">Light</string>
+    <string name="theme_showcase_mode_dark">Dark</string>
+    <string name="theme_showcase_cd_preview">Theme preview, %1$s, %2$s</string>
+    <string name="theme_showcase_cd_preview_high_contrast">Theme preview, %1$s, %2$s, high contrast enabled</string>
+    <string name="theme_showcase_cd_page_group">Preview page</string>
+    <string name="theme_showcase_cd_mode_group">Preview appearance</string>
+
+    <!-- Synthetic conversation list preview -->
+    <string name="theme_showcase_list_title">Messages</string>
+    <string name="theme_showcase_list_sender_1">Lin Yu</string>
+    <string name="theme_showcase_list_snippet_1">Sent you the beach photos from the weekend</string>
+    <string name="theme_showcase_list_time_1">10:24</string>
+    <string name="theme_showcase_list_sender_2">CloudExpress</string>
+    <string name="theme_showcase_list_snippet_2" tools:ignore="TypographyDashes">Package arrived at West Gate Locker 3-12</string>
+    <string name="theme_showcase_list_time_2">Yesterday</string>
+    <string name="theme_showcase_list_sender_3">StarSea Bank</string>
+    <string name="theme_showcase_list_snippet_3">Card ending 0428 spent $36.00</string>
+    <string name="theme_showcase_list_time_3">Mon</string>
+
+    <!-- Synthetic verification code preview -->
+    <string name="theme_showcase_otp_signature">StarSea Cloud</string>
+    <string name="theme_showcase_otp_hint">Valid for 5 min</string>
+</resources>
