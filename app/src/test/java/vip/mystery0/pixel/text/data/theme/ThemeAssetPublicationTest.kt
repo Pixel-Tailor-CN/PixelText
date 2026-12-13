@@ -9,6 +9,7 @@ import java.nio.file.StandardCopyOption
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -211,8 +212,10 @@ class ThemeAssetPublicationTest {
     @Test
     fun unsupportedAtomicMoveDuringStageFailsWithoutFallbackCleansPlaceholderAndAllowsRetry() {
         val failMove = AtomicInteger(1)
+        val sawZeroBytePlaceholder = AtomicBoolean(false)
         val fs = JvmThemeFileSystem { source, target ->
             if (failMove.getAndDecrement() > 0) {
+                sawZeroBytePlaceholder.set(target.isFile && target.length() == 0L)
                 throw AtomicMoveNotSupportedException(source.path, target.path, "injected unsupported")
             }
             Files.move(
@@ -234,6 +237,7 @@ class ThemeAssetPublicationTest {
 
         assertTrue(failed.isFailure)
         assertTrue(failed.exceptionOrNull() is AtomicMoveNotSupportedException)
+        assertTrue("移动故障前应已排他创建零字节占位", sawZeroBytePlaceholder.get())
         val target = File(assetsDir, "retryable_bytes.webp")
         assertFalse("失败后不得遗留空占位文件", target.exists())
         assertFalse(store.isPendingPublished(ThemeImageReference("retryable_bytes")))
@@ -253,8 +257,10 @@ class ThemeAssetPublicationTest {
     @Test
     fun moveFailureDuringStageFileCleansPlaceholderAndTempWhileKeepingDraftForRetry() {
         val remainingFailures = AtomicInteger(1)
+        val sawZeroBytePlaceholder = AtomicBoolean(false)
         val fs = JvmThemeFileSystem { source, target ->
             if (remainingFailures.getAndDecrement() > 0) {
+                sawZeroBytePlaceholder.set(target.isFile && target.length() == 0L)
                 throw IOException("injected move io error")
             }
             Files.move(
@@ -277,6 +283,7 @@ class ThemeAssetPublicationTest {
         val firstAttempt = store.stageFile(sourceDraft)
         assertTrue(firstAttempt.isFailure)
         assertTrue(firstAttempt.exceptionOrNull() is IOException)
+        assertTrue("移动故障前应已排他创建零字节占位", sawZeroBytePlaceholder.get())
         val target = File(assetsDir, "retryable_file.webp")
         assertFalse(target.exists())
         assertTrue(assetsDir.listFiles().orEmpty().isEmpty())
@@ -342,11 +349,12 @@ class ThemeAssetPublicationTest {
     @Test
     fun repositoryUpdateWithAssetsRollsBackPublishedAssetOnCancellationAndIndexFailure() = runBlocking {
         val indexDir = temporary.newFolder("repo_index")
+        val ids = ArrayDeque(listOf("staged_cancel", "staged_index_fail"))
         val store = ThemeAssetStore(
             assetsDir = assetsDir,
             draftsDir = draftsDir,
             fs = DefaultThemeFileSystem,
-            newAssetId = { "staged_cancel" },
+            newAssetId = { ids.removeFirst() },
         )
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined).also { scopes += it }
         val storage = ThemeLibraryStorage(
@@ -356,6 +364,7 @@ class ThemeAssetPublicationTest {
             fs = DefaultThemeFileSystem,
         )
         assertTrue(storage.persist(ThemeLibrary()).isSuccess)
+        val initialIndexBytes = storage.libraryFile.readBytes()
         val repository = ThemeLibraryRepositoryImpl(
             storage = storage,
             assets = store,
@@ -363,35 +372,72 @@ class ThemeAssetPublicationTest {
             ioDispatcher = Dispatchers.Unconfined,
         )
         assertTrue(repository.ensureLoaded().isSuccess)
+        val initialLibrary = repository.library.value
 
         val stagedRef = CompletableDeferred<ThemeImageReference>()
         val release = CompletableDeferred<Unit>()
+        val cancelTransformCalled = AtomicBoolean(false)
+        var cancelPublishedRef: ThemeImageReference? = null
         val job: Job = launch(Dispatchers.Default) {
             repository.updateWithAssets(
                 prepare = { staging ->
                     val ref = staging.publish(byteArrayOf(3, 1, 4, 1)).getOrThrow()
+                    cancelPublishedRef = ref
                     stagedRef.complete(ref)
                     release.await()
                 },
-                transform = { it },
+                transform = { current ->
+                    cancelTransformCalled.set(true)
+                    val ref = requireNotNull(cancelPublishedRef)
+                    current.copy(
+                        activeThemeId = "theme_cancel",
+                        installedThemes = current.installedThemes + themeWithDetailBackground(
+                            id = "theme_cancel",
+                            installedAt = 1500L,
+                            bg = ref,
+                        ),
+                    )
+                },
             )
         }
-        val ref = withTimeout(5000) { stagedRef.await() }
-        assertNotNull(store.resolve(ref))
+        val cancelRef = withTimeout(5000) { stagedRef.await() }
+        assertEquals("staged_cancel", cancelRef.assetId)
+        val cancelStagedFile = store.resolve(cancelRef)
+        assertNotNull(cancelStagedFile)
+        assertArrayEquals(byteArrayOf(3, 1, 4, 1), cancelStagedFile!!.readBytes())
+        assertTrue(store.isPendingPublished(cancelRef))
+
         job.cancel(CancellationException("user cancelled"))
         release.complete(Unit)
         withTimeout(5000) { job.join() }
 
-        assertNull("取消后尚未提交的正式图应被回收", store.resolve(ref))
-        assertFalse(store.isPendingPublished(ref))
-        assertEquals(ThemeLibrary(), repository.library.value)
+        assertTrue(job.isCancelled)
+        assertFalse("取消后不应进入提交 transform", cancelTransformCalled.get())
+        assertNull("取消后尚未提交的正式图应被回收", store.resolve(cancelRef))
+        assertFalse(store.isPendingPublished(cancelRef))
+        assertEquals(initialLibrary, repository.library.value)
+        assertArrayEquals(initialIndexBytes, storage.libraryFile.readBytes())
         assertTrue(assetsDir.listFiles().orEmpty().isEmpty())
 
-        // 随后索引提交失败也应回收该事务发布的图片并允许垃圾回收清理。
+        // 随后索引替换失败也应回滚该事务已接入新主题的发布图，且仅索引替换到达目标故障边界。
         val delegate = DefaultThemeFileSystem
+        val indexMoveAttempts = AtomicInteger(0)
+        val nonIndexMoveAttempts = AtomicInteger(0)
+        var injectedIndexException: AtomicMoveNotSupportedException? = null
         val indexFailFs = object : ThemeFileSystem by delegate {
             override fun moveAtomically(source: File, target: File) {
-                throw AtomicMoveNotSupportedException(source.path, target.path, "injected index fail")
+                if (target == storage.libraryFile) {
+                    indexMoveAttempts.incrementAndGet()
+                    val error = AtomicMoveNotSupportedException(
+                        source.path,
+                        target.path,
+                        "injected index fail",
+                    )
+                    injectedIndexException = error
+                    throw error
+                }
+                nonIndexMoveAttempts.incrementAndGet()
+                delegate.moveAtomically(source, target)
             }
         }
         val failingRepo = ThemeLibraryRepositoryImpl(
@@ -406,22 +452,60 @@ class ThemeAssetPublicationTest {
             ioDispatcher = Dispatchers.Unconfined,
         )
         assertTrue(failingRepo.ensureLoaded().isSuccess)
+
+        var publishedForFail: ThemeImageReference? = null
+        val failTransformCalled = AtomicBoolean(false)
         val failedCommit = failingRepo.updateWithAssets(
             prepare = { staging ->
-                staging.publish(byteArrayOf(6, 5, 4)).getOrThrow()
+                val ref = staging.publish(byteArrayOf(6, 5, 4)).getOrThrow()
+                publishedForFail = ref
+                val midFile = store.resolve(ref)
+                assertNotNull(midFile)
+                assertArrayEquals(byteArrayOf(6, 5, 4), midFile!!.readBytes())
+                assertTrue(store.isPendingPublished(ref))
             },
             transform = { current ->
+                failTransformCalled.set(true)
+                val ref = requireNotNull(publishedForFail)
                 current.copy(
+                    activeThemeId = "theme_fail",
                     installedThemes = current.installedThemes + themeWithDetailBackground(
                         id = "theme_fail",
                         installedAt = 2000L,
-                        bg = null,
+                        bg = ref,
                     ),
                 )
             },
         )
+        val failedRef = requireNotNull(publishedForFail)
+        assertEquals("staged_index_fail", failedRef.assetId)
+        assertTrue(failTransformCalled.get())
+        assertEquals(1, indexMoveAttempts.get())
+        assertEquals(0, nonIndexMoveAttempts.get())
         assertTrue(failedCommit.isFailure)
-        assertEquals(ThemeLibrary(), failingRepo.library.value)
+        val error = failedCommit.exceptionOrNull()
+        assertTrue(error is AtomicMoveNotSupportedException)
+        assertTrue("失败原因必须为索引替换注入的原始异常", error === injectedIndexException)
+        assertEquals(initialLibrary, failingRepo.library.value)
+        assertArrayEquals(initialIndexBytes, storage.libraryFile.readBytes())
+        assertTrue(indexDir.listFiles().orEmpty().none { it.name.contains(".tmp-") })
+        assertNull("索引失败后已发布图应被回滚", store.resolve(failedRef))
+        assertFalse(store.isPendingPublished(failedRef))
+        assertTrue(assetsDir.listFiles().orEmpty().isEmpty())
+
+        val reopenedRepo = ThemeLibraryRepositoryImpl(
+            storage = ThemeLibraryStorage(
+                rootDir = indexDir,
+                moshi = createThemeMoshi(),
+                legacySource = null,
+                fs = DefaultThemeFileSystem,
+            ),
+            assets = store,
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined).also { scopes += it },
+            ioDispatcher = Dispatchers.Unconfined,
+        )
+        assertTrue(reopenedRepo.ensureLoaded().isSuccess)
+        assertEquals(initialLibrary, reopenedRepo.library.value)
         assertTrue(assetsDir.listFiles().orEmpty().isEmpty())
     }
 
