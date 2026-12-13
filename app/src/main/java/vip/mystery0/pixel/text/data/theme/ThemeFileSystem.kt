@@ -81,9 +81,19 @@ internal class JvmThemeFileSystem(
 
     override fun publishNoReplace(source: File, target: File) {
         target.parentFile?.let(::ensureDirectory)
-        // 硬链接在目标已存在时原子失败，成功后目标即拥有完整内容，再删除临时硬链接。
-        Files.createLink(target.toPath(), source.toPath())
-        Files.deleteIfExists(source.toPath())
+        val targetPath = target.toPath()
+        // 先在目标目录排他占位，再用同目录原子移动替换本事务持有的占位，避免依赖 Android 受限的硬链接。
+        Files.createFile(targetPath)
+        try {
+            moveOperation(source, target)
+        } catch (error: Throwable) {
+            try {
+                Files.deleteIfExists(targetPath)
+            } catch (cleanupError: Throwable) {
+                error.addSuppressed(cleanupError)
+            }
+            throw error
+        }
     }
 
     override fun delete(file: File): Boolean = !file.exists() || file.delete()
