@@ -41,10 +41,12 @@ import vip.mystery0.pixel.text.domain.theme.InstalledTheme
 import vip.mystery0.pixel.text.domain.theme.ReadingPreferences
 import vip.mystery0.pixel.text.domain.theme.ThemeBackground
 import vip.mystery0.pixel.text.domain.theme.ThemeBackgrounds
+import vip.mystery0.pixel.text.domain.theme.ThemeAssetSnapshot
 import vip.mystery0.pixel.text.domain.theme.ThemeColorReference
 import vip.mystery0.pixel.text.domain.theme.ThemeColorSelection
 import vip.mystery0.pixel.text.domain.theme.ThemeColorType
 import vip.mystery0.pixel.text.domain.theme.ThemeConfiguration
+import vip.mystery0.pixel.text.domain.theme.ThemeConfigurationEditField
 import vip.mystery0.pixel.text.domain.theme.ThemeConfigurationEditSession
 import vip.mystery0.pixel.text.domain.theme.ThemeConfigurationSaveResult
 import vip.mystery0.pixel.text.domain.theme.ThemeImageDraft
@@ -159,12 +161,16 @@ class ThemeStorageFix2Test {
         facade.releaseEditSession(session)
 
         assertSavedColorBackgroundAndScale(repository)
+        val reopened = newRepository(Dispatchers.Default)
+        assertTrue(reopened.ensureLoaded().isSuccess)
+        assertSavedColorBackgroundAndScale(reopened)
     }
 
     @Test
     fun updateWithAssetsCancelledWhileQueuedDoesNotCommit() = runBlocking {
         persistInitial(ThemeLibrary())
-        val repository = newRepository(Dispatchers.Unconfined)
+        val store = newAssetStore(newAssetId = { "queued_cancel" })
+        val repository = newRepository(store, Dispatchers.Unconfined)
         assertTrue(repository.ensureLoaded().isSuccess)
         val gate = oneShotIndexGate()
         val hold = async(Dispatchers.Default) {
@@ -174,33 +180,163 @@ class ThemeStorageFix2Test {
                 )
             }
         }
-        val prepared = CompletableDeferred<Unit>()
+        val prepared = CompletableDeferred<ThemeImageReference>()
         val queued = try {
             withTimeout(5000) { gate.entered.await() }
             val action = launch(Dispatchers.Unconfined, start = CoroutineStart.UNDISPATCHED) {
                 repository.updateWithAssets(
                     prepare = { staging ->
-                        staging.publish(byteArrayOf(7, 8)).getOrThrow()
-                        prepared.complete(Unit)
+                        prepared.complete(staging.publish(byteArrayOf(7, 8)).getOrThrow())
                     },
                     transform = { current ->
                         current.copy(appearanceMode = ThemeModePreference.DARK)
                     },
                 )
             }
-            withTimeout(5000) { prepared.await() }
+            val published = withTimeout(5000) { prepared.await() }
             assertFalse(action.isCompleted)
+            assertTrue("取消前正式图应已实际发布", assetFile(published.assetId).exists())
             action.cancel()
             action
         } finally {
             gate.release.countDown()
         }
-        withTimeout(5000) { hold.await().getOrThrow() }
+        assertTrue(withTimeout(5000) { hold.await() }.isSuccess)
         withTimeout(5000) { queued.join() }
-        val loaded = (newStorage().load() as ThemeStorageLoadResult.Success).library
-        assertEquals(ThemeModePreference.FOLLOW_SYSTEM, loaded.appearanceMode)
-        assertEquals(1.25f, loaded.readingPreferences.textScale)
+        assertTrue(queued.isCancelled)
+        assertFalse("排队取消后的正式图应准确消失", assetFile("queued_cancel").exists())
         assertTrue(assetsDir.listFiles().orEmpty().none { it.name.contains(".tmp-") })
+        assertEquals(ThemeModePreference.FOLLOW_SYSTEM, repository.library.value.appearanceMode)
+        assertEquals(1.25f, repository.library.value.readingPreferences.textScale)
+        val disk = (newStorage().load() as ThemeStorageLoadResult.Success).library
+        assertEquals(ThemeModePreference.FOLLOW_SYSTEM, disk.appearanceMode)
+        assertEquals(1.25f, disk.readingPreferences.textScale)
+        val reopened = newRepository(Dispatchers.Unconfined)
+        assertTrue(reopened.ensureLoaded().isSuccess)
+        assertEquals(ThemeModePreference.FOLLOW_SYSTEM, reopened.library.value.appearanceMode)
+        assertEquals(1.25f, reopened.library.value.readingPreferences.textScale)
+    }
+
+    @Test
+    fun sessionHandoffAfterSaveProtectsNewImageUntilRelease() = runBlocking {
+        persistInitial(ThemeLibrary())
+        val store = newAssetStore()
+        val repository = newRepository(store, Dispatchers.Unconfined)
+        assertTrue(repository.ensureLoaded().isSuccess)
+        val facade = newFacade(repository)
+        val session = facade.captureEditSession().getOrThrow()
+        val result = facade.saveForTarget(session.target, session.configuration) { staging ->
+            val image = staging.publish(byteArrayOf(42)).getOrThrow()
+            session.configuration.withLightBackground(image)
+        }
+        assertTrue(result is ThemeConfigurationSaveResult.Saved)
+        val saved = result as ThemeConfigurationSaveResult.Saved
+        val image = saved.configuration.conversationDetail.light.backgroundImage!!
+        // 保存后活动项切到别的主题，交接仍必须绑定保存结果的目标。
+        assertTrue(
+            repository.update { it.copy(activeThemeId = BUILTIN_THEME_ID) }.isSuccess,
+        )
+        val refreshed = facade.refreshEditSession(session, saved.target.themeId).getOrThrow()
+        assertEquals(saved.target.themeId, refreshed.target.themeId)
+        assertEquals(image, refreshed.configuration.conversationDetail.light.backgroundImage)
+        assertNotNull(store.resolve(image))
+
+        assertTrue(repository.update { it.deleteTheme(saved.target.themeId) }.isSuccess)
+        assertNotNull("保存后未交接到新目标快照", store.resolve(image))
+        facade.releaseEditSession(refreshed)
+        assertNull(store.resolve(image))
+    }
+
+    @Test
+    fun sessionHandoffAfterCleanExternalImageChangeReleasesOldImage() = runBlocking {
+        val theme = detailTheme(
+            id = "theme_a",
+            installedAt = 1000L,
+            overrides = ThemeOverrides(
+                detail = ConversationDetailOverrides(
+                    light = ConversationDetailAppearanceOverrides(
+                        background = ThemeBackground.image(ref("bg_old")),
+                    ),
+                ),
+            ),
+        )
+        writeAsset("bg_old", 11)
+        persistInitial(libraryOf(theme, active = "theme_a"))
+        val store = newAssetStore()
+        val repository = newRepository(store, Dispatchers.Unconfined)
+        assertTrue(repository.ensureLoaded().isSuccess)
+        val facade = newFacade(repository)
+        val session = facade.captureEditSession().getOrThrow()
+        assertNotNull(store.resolve(ref("bg_old")))
+        writeAsset("bg_new", 22)
+        assertTrue(
+            repository.update { current ->
+                current.updateThemeOverrides("theme_a") { overrides ->
+                    overrides.copy(
+                        detail = overrides.detail.copy(
+                            light = overrides.detail.light.copy(
+                                background = ThemeBackground.image(ref("bg_new")),
+                            ),
+                        ),
+                    )
+                }
+            }.isSuccess,
+        )
+        val refreshed = facade.refreshEditSession(session, "theme_a").getOrThrow()
+        assertNotNull(store.resolve(ref("bg_new")))
+        assertNull("干净跟随新基线后旧图应可回收", store.resolve(ref("bg_old")))
+
+        assertTrue(repository.update { it.deleteTheme("theme_a") }.isSuccess)
+        assertNotNull(store.resolve(ref("bg_new")))
+        facade.releaseEditSession(refreshed)
+        assertNull(store.resolve(ref("bg_new")))
+    }
+
+    @Test
+    fun rollbackKeepsAdoptedImageUntilLastHolderReleases() = runBlocking {
+        persistInitial(ThemeLibrary())
+        val store = newAssetStore()
+        val repository = newRepository(store, Dispatchers.Unconfined)
+        assertTrue(repository.ensureLoaded().isSuccess)
+        val facade = newFacade(repository)
+        var adopted: ThemeImageReference? = null
+        var pin: ThemeAssetSnapshot? = null
+        val rejected = repository.updateWithAssets(
+            prepare = { staging ->
+                val image = staging.publish(byteArrayOf(25)).getOrThrow()
+                adopted = image
+                // 另一笔提交在 A 变换失败前先真正采用该引用并取得快照。
+                facade.update { it.withLightBackground(image) }.getOrThrow()
+                pin = repository.acquireAssetSnapshot()
+            },
+            transform = { error("injected transform failure") },
+        )
+        assertTrue(rejected.isFailure)
+        val image = adopted!!
+        val pinned = pin!!
+        assertTrue(image in repository.library.value.referencedAssets())
+        assertTrue(image in pinned.references)
+        assertNotNull("已被索引和快照采用的图不得被回滚删除", store.resolve(image))
+        assertArrayEquals(byteArrayOf(25), store.resolve(image)!!.readBytes())
+
+        val reopened = newRepository(Dispatchers.Unconfined)
+        assertTrue(reopened.ensureLoaded().isSuccess)
+        assertTrue(image in reopened.library.value.referencedAssets())
+        assertArrayEquals(
+            "重开后仍应读到原字节",
+            byteArrayOf(25),
+            newAssetStore().resolve(image)!!.readBytes(),
+        )
+
+        // 失败后再取一份快照，移除索引引用后仍由快照保活。
+        val afterFailure = repository.acquireAssetSnapshot()
+        val activeId = repository.library.value.activeThemeId
+        assertTrue(repository.update { it.deleteTheme(activeId) }.isSuccess)
+        assertNotNull("快照仍持有的图不得被回滚删除", store.resolve(image))
+        afterFailure.release()
+        assertNotNull("失败前取得的快照仍持有", store.resolve(image))
+        pinned.release()
+        assertNull("最后一位持有者释放后才回收", store.resolve(image))
     }
 
     @Test
@@ -209,9 +345,16 @@ class ThemeStorageFix2Test {
         val store = newAssetStore(newAssetId = { "cross" })
         val repository = newRepository(store, Dispatchers.Default)
         assertTrue(repository.ensureLoaded().isSuccess)
+        assertTrue(
+            repository.update { current ->
+                current.copy(
+                    readingPreferences = current.readingPreferences.copy(textScale = 1.25f),
+                )
+            }.isSuccess,
+        )
         val entered = CompletableDeferred<Unit>()
         val release = CountDownLatch(1)
-        fs.publishGate = {
+        fs.postPublishGate = {
             entered.complete(Unit)
             check(release.await(5, TimeUnit.SECONDS))
         }
@@ -223,16 +366,76 @@ class ThemeStorageFix2Test {
         }
         try {
             withTimeout(5000) { entered.await() }
+            assertTrue("取消前正式图应已实际发布", assetFile("cross").exists())
             action.cancel()
         } finally {
             release.countDown()
         }
         withTimeout(5000) { action.join() }
-        repository.withAssetSnapshot { }
-        repository.update { current ->
-            current.copy(readingPreferences = current.readingPreferences.copy(textScale = 1.1f))
-        }.getOrThrow()
+        assertTrue(action.isCancelled)
         assertFalse(assetFile("cross").exists())
+        assertEquals(ThemeModePreference.FOLLOW_SYSTEM, repository.library.value.appearanceMode)
+        assertEquals(1.25f, repository.library.value.readingPreferences.textScale)
+        val disk = (newStorage().load() as ThemeStorageLoadResult.Success).library
+        assertEquals(ThemeModePreference.FOLLOW_SYSTEM, disk.appearanceMode)
+        assertEquals(1.25f, disk.readingPreferences.textScale)
+        val reopened = newRepository(Dispatchers.Unconfined)
+        assertTrue(reopened.ensureLoaded().isSuccess)
+        assertEquals(ThemeModePreference.FOLLOW_SYSTEM, reopened.library.value.appearanceMode)
+        assertEquals(1.25f, reopened.library.value.readingPreferences.textScale)
+    }
+
+    @Test
+    fun sourceFilePublishCancellationRemovesFormalAndKeepsDraft() = runBlocking<Unit> {
+        persistInitial(ThemeLibrary())
+        val store = newAssetStore(newAssetId = { "cross_file" })
+        val repository = newRepository(store, Dispatchers.Default)
+        assertTrue(repository.ensureLoaded().isSuccess)
+        assertTrue(
+            repository.update { current ->
+                current.copy(
+                    readingPreferences = current.readingPreferences.copy(textScale = 1.25f),
+                )
+            }.isSuccess,
+        )
+        val draft = ThemeImageDraft("draft_cross", ThemeMode.LIGHT)
+        val draftFile = store.draftFileForWrite(draft.draftId)!!
+        draftFile.writeBytes(byteArrayOf(4, 5))
+        store.registerDraft(draft.draftId)
+        val entered = CompletableDeferred<Unit>()
+        val release = CountDownLatch(1)
+        fs.postPublishGate = {
+            entered.complete(Unit)
+            check(release.await(5, TimeUnit.SECONDS))
+        }
+        val action = launch(Dispatchers.Unconfined, start = CoroutineStart.UNDISPATCHED) {
+            repository.updateWithAssets(
+                prepare = { staging -> staging.publish(draftFile).getOrThrow() },
+                transform = { current -> current.copy(appearanceMode = ThemeModePreference.DARK) },
+            )
+        }
+        try {
+            withTimeout(5000) { entered.await() }
+            assertTrue(assetFile("cross_file").exists())
+            action.cancel()
+        } finally {
+            release.countDown()
+        }
+        withTimeout(5000) { action.join() }
+        assertTrue(action.isCancelled)
+        assertFalse(assetFile("cross_file").exists())
+        assertTrue(draftFile.exists())
+        assertArrayEquals(byteArrayOf(4, 5), draftFile.readBytes())
+        assertEquals(ThemeModePreference.FOLLOW_SYSTEM, repository.library.value.appearanceMode)
+        assertEquals(1.25f, repository.library.value.readingPreferences.textScale)
+        val disk = (newStorage().load() as ThemeStorageLoadResult.Success).library
+        assertEquals(ThemeModePreference.FOLLOW_SYSTEM, disk.appearanceMode)
+        assertEquals(1.25f, disk.readingPreferences.textScale)
+        val reopened = newRepository(Dispatchers.Unconfined)
+        assertTrue(reopened.ensureLoaded().isSuccess)
+        assertEquals(ThemeModePreference.FOLLOW_SYSTEM, reopened.library.value.appearanceMode)
+        assertEquals(1.25f, reopened.library.value.readingPreferences.textScale)
+        store.discardDraft(draft)
     }
 
     @Test
@@ -297,6 +500,10 @@ class ThemeStorageFix2Test {
             session.configuration.recolor(RED)
         }
         assertTrue(result is ThemeConfigurationSaveResult.Saved)
+        val saved = result as ThemeConfigurationSaveResult.Saved
+        assertEquals("theme_a", saved.target.themeId)
+        assertEquals(4L, saved.target.revision)
+        assertEquals(RED, saved.configuration.conversationDetail.light.sentBubbleColor)
         facade.releaseEditSession(session)
         assertEquals("theme_b", repository.library.value.activeThemeId)
         assertEquals(1L, repository.library.value.findTheme("theme_b")!!.revision)
@@ -306,6 +513,8 @@ class ThemeStorageFix2Test {
             .effectiveVisuals().detail.light.sentBubbleColor)
         val reopened = newRepository(Dispatchers.Unconfined)
         assertTrue(reopened.ensureLoaded().isSuccess)
+        assertEquals("theme_b", reopened.library.value.activeThemeId)
+        assertEquals(4L, reopened.library.value.findTheme("theme_a")!!.revision)
         assertEquals(BLUE, reopened.library.value.findTheme("theme_b")!!
             .effectiveVisuals().detail.light.sentBubbleColor)
         assertEquals(RED, reopened.library.value.findTheme("theme_a")!!
@@ -334,22 +543,23 @@ class ThemeStorageFix2Test {
         assertTrue(repository.update { it.deleteTheme("theme_a") }.isSuccess)
         val beforeDelete = repository.library.value
         val oldIndex = indexDir.resolve(THEME_LIBRARY_FILE_NAME).readBytes()
+        var published: ThemeImageReference? = null
         val result = facade.saveForTarget(session.target, session.configuration) { staging ->
             val image = staging.publish(draftFile).getOrThrow()
-            session.configuration
-                .recolor(RED)
-                .withLightBackground(image)
-                .copy(
-                    conversationDetail = session.configuration.conversationDetail.copy(
-                        textScale = 1.6f,
-                    ),
-                )
+            published = image
+            val changed = session.configuration.recolor(RED).withLightBackground(image)
+            changed.copy(
+                conversationDetail = changed.conversationDetail.copy(textScale = 1.6f),
+            )
         }
         assertEquals(ThemeConfigurationSaveResult.TargetMissing("theme_a"), result)
         assertEquals(beforeDelete, repository.library.value)
         assertArrayEquals(oldIndex, indexDir.resolve(THEME_LIBRARY_FILE_NAME).readBytes())
         assertEquals(1.2f, repository.library.value.readingPreferences.textScale)
         assertTrue(draftFile.exists())
+        assertArrayEquals(byteArrayOf(31), draftFile.readBytes())
+        assertNotNull(published)
+        assertNull(store.resolve(published!!))
         assertTrue(
             assetsDir.listFiles().orEmpty().none { it.name.startsWith("theme_") },
         )
@@ -383,8 +593,10 @@ class ThemeStorageFix2Test {
         val draftFile = store.draftFileForWrite(draft.draftId)!!
         draftFile.writeBytes(byteArrayOf(32))
         store.registerDraft(draft.draftId)
+        var published: ThemeImageReference? = null
         val result = facade.saveForTarget(session.target, session.configuration) { staging ->
             val image = staging.publish(draftFile).getOrThrow()
+            published = image
             val changed = session.configuration.recolor(RED).withLightBackground(image)
             changed.copy(
                 conversationDetail = changed.conversationDetail.copy(
@@ -396,10 +608,17 @@ class ThemeStorageFix2Test {
             )
         }
         assertTrue(result is ThemeConfigurationSaveResult.Conflict)
+        assertEquals(
+            setOf(ThemeConfigurationEditField.LIGHT_SENT_BUBBLE_COLOR),
+            (result as ThemeConfigurationSaveResult.Conflict).conflictingFields,
+        )
         assertEquals(before, repository.library.value)
         assertArrayEquals(oldIndex, indexDir.resolve(THEME_LIBRARY_FILE_NAME).readBytes())
         assertEquals(1f, repository.library.value.readingPreferences.textScale)
         assertTrue(draftFile.exists())
+        assertArrayEquals(byteArrayOf(32), draftFile.readBytes())
+        assertNotNull(published)
+        assertNull(store.resolve(published!!))
         assertTrue(
             assetsDir.listFiles().orEmpty().none { it.name.startsWith("theme_") },
         )
@@ -552,6 +771,14 @@ class ThemeStorageFix2Test {
                 it.copy(readingPreferences = ReadingPreferences(textScale = 1.5f))
             }
             assertTrue("$kind 异常应向上传递", result.isFailure)
+            val error = result.exceptionOrNull()
+            assertTrue(
+                "$kind 应保留明确异常类型 actual=$error",
+                when (kind) {
+                    "atomic" -> error is AtomicMoveNotSupportedException
+                    else -> error is FileAlreadyExistsException
+                },
+            )
             assertArrayEquals(oldBytes, root.resolve(THEME_LIBRARY_FILE_NAME).readBytes())
             assertArrayEquals(byteArrayOf(44), File(assets, "bg_atomic.webp").readBytes())
             assertEquals(before, repository.library.value)
@@ -687,6 +914,11 @@ class ThemeStorageFix2Test {
         assertArrayEquals(byteArrayOf(11), assetFile("bg_original").readBytes())
         assertFalse(assetFile("bg_old_override").exists())
         assertTrue(image.assetId != "bg_old_override")
+        assertTrue(image.assetId != "bg_original")
+        assertArrayEquals(
+            byteArrayOf(3),
+            newAssetStore().resolve(image)!!.readBytes(),
+        )
     }
 
     private fun oneShotIndexGate(): Gate {
@@ -831,6 +1063,7 @@ class ThemeStorageFix2Test {
         private val delegate = DefaultThemeFileSystem
         @Volatile var moveGate: ((File) -> Unit)? = null
         @Volatile var publishGate: ((File) -> Unit)? = null
+        @Volatile var postPublishGate: ((File) -> Unit)? = null
         @Volatile var readGate: (() -> Unit)? = null
         @Volatile var lateCollision: Boolean = false
 
@@ -852,6 +1085,7 @@ class ThemeStorageFix2Test {
                 target.writeBytes(byteArrayOf(19))
             }
             delegate.publishNoReplace(source, target)
+            postPublishGate?.invoke(target)
         }
         override fun delete(file: File): Boolean = delegate.delete(file)
         override fun listFiles(directory: File): List<File> = delegate.listFiles(directory)

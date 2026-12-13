@@ -13,6 +13,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import vip.mystery0.pixel.text.R
 import vip.mystery0.pixel.text.domain.theme.ConversationDetailAppearance
 import vip.mystery0.pixel.text.domain.theme.DEFAULT_CONVERSATION_DETAIL_TEXT_SCALE
@@ -63,6 +65,11 @@ class ConversationDetailCustomizationViewModel(
     private val imageDrafts = mutableMapOf<ThemeMode, ThemeImageDraft>()
     private val selectionJobs = mutableMapOf<ThemeMode, Job>()
     private var targetJob: Job? = null
+    private val sessionMutex = Mutex()
+
+    /** 清除后到达的会话交接必须自行释放新快照，不能把资源保护写回已释放的字段。 */
+    @Volatile
+    private var sessionReleased = false
 
     private val initialConfiguration = themeRepository.configuration.value
     // 绑定编辑目标与真实基线；Loading 占位值不能成为起点。
@@ -122,9 +129,34 @@ class ConversationDetailCustomizationViewModel(
                 }
                 if (configuration == null) {
                     publish(isTargetMissing = true)
-                } else {
-                    publish(persistedTheme = configuration, isTargetMissing = false)
+                    return@collect
                 }
+                val wasClean =
+                    _uiState.value.draftTheme == baseConfiguration && !_uiState.value.isSaving
+                publish(persistedTheme = configuration, isTargetMissing = false)
+                if (wasClean) {
+                    refreshSessionFor(themeId)
+                }
+            }
+        }
+    }
+
+    /** 先持有新目标资源，再释放旧会话；外部更新、保存和放弃共用同一交接。 */
+    private suspend fun refreshSessionFor(themeId: String) {
+        sessionMutex.withLock {
+            if (sessionReleased) {
+                return
+            }
+            val current = editSession ?: return
+            val refreshed = themeRepository.refreshEditSession(current, themeId)
+            if (refreshed.isFailure) {
+                return
+            }
+            val next = refreshed.getOrThrow()
+            if (sessionReleased) {
+                themeRepository.releaseEditSession(next)
+            } else {
+                editSession = next
             }
         }
     }
@@ -445,6 +477,7 @@ class ConversationDetailCustomizationViewModel(
                     is ThemeConfigurationSaveResult.Saved -> {
                         baseConfiguration = result.configuration
                         editTarget = result.target
+                        refreshSessionFor(result.target.themeId)
                         val draftsToDiscard = imageDrafts.values.toList()
                         imageDrafts.clear()
                         draftsToDiscard.forEach(themeAssetRepository::discardDraft)
@@ -520,6 +553,7 @@ class ConversationDetailCustomizationViewModel(
         if (_uiState.value.isSaving) {
             return
         }
+        val targetId = editTarget?.themeId
         // Cancel in-flight picks before restoring persisted state so late completions cannot
         // recreate dirty draft/image entries after discard.
         cancelAllSelections()
@@ -527,11 +561,15 @@ class ConversationDetailCustomizationViewModel(
         val persisted = _uiState.value.persistedTheme
         baseConfiguration = persisted
         publish(draftTheme = persisted)
+        if (targetId != null) {
+            viewModelScope.launch { refreshSessionFor(targetId) }
+        }
     }
 
     override fun onCleared() {
         // viewModelScope is already cancelling; clear job tracking and discard private drafts
         // synchronously without launching new scoped work.
+        sessionReleased = true
         targetJob?.cancel()
         targetJob = null
         editSession?.let(themeRepository::releaseEditSessionAsync)

@@ -59,8 +59,14 @@ interface ThemeConfigurationRepository {
     /** 等待真实库加载；失败态不自动重试。 */
     suspend fun ensureLoaded(): Result<Unit>
 
-    /** 从同一份库快照捕获活动安装项、修订和投影基线。 */
-    suspend fun captureEditSession(): Result<ThemeConfigurationEditSession>
+    /** 从同一份库快照捕获指定安装项；themeId 为空时使用当前活动项。 */
+    suspend fun captureEditSession(themeId: String? = null): Result<ThemeConfigurationEditSession>
+
+    /** 先取得新目标的完整资源保护，再释放旧会话；交接期间不出现无保护空窗。 */
+    suspend fun refreshEditSession(
+        session: ThemeConfigurationEditSession,
+        themeId: String,
+    ): Result<ThemeConfigurationEditSession>
 
     /** 观察指定安装项的投影；目标被删除时发射 null。 */
     fun observeTheme(themeId: String): Flow<ThemeConfiguration?>

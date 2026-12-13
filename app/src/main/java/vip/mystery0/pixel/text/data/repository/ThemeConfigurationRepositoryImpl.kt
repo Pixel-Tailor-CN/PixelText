@@ -58,7 +58,9 @@ class ThemeConfigurationRepositoryImpl(
         return libraryRepository.ensureLoaded().map { }
     }
 
-    override suspend fun captureEditSession(): Result<ThemeConfigurationEditSession> {
+    override suspend fun captureEditSession(
+        themeId: String?,
+    ): Result<ThemeConfigurationEditSession> {
         val snapshot = try {
             libraryRepository.acquireAssetSnapshot()
         } catch (error: CancellationException) {
@@ -67,11 +69,19 @@ class ThemeConfigurationRepositoryImpl(
             return Result.failure(error)
         }
         val library = snapshot.library
-        val theme = library.activeTheme()
+        val theme = if (themeId == null) {
+            library.activeTheme()
+        } else {
+            library.findTheme(themeId)
+        }
+        if (theme == null) {
+            snapshot.release()
+            return Result.failure(IllegalStateException("theme target missing"))
+        }
         val configuration = library.toLegacyConfiguration(theme.id)
         if (configuration == null) {
             snapshot.release()
-            return Result.failure(IllegalStateException("active theme missing"))
+            return Result.failure(IllegalStateException("theme target missing"))
         }
         return Result.success(
             ThemeConfigurationEditSession(
@@ -80,6 +90,20 @@ class ThemeConfigurationRepositoryImpl(
                 assetSnapshot = snapshot,
             ),
         )
+    }
+
+    override suspend fun refreshEditSession(
+        session: ThemeConfigurationEditSession,
+        themeId: String,
+    ): Result<ThemeConfigurationEditSession> {
+        // 先捕获新目标的快照，成功后才释放旧快照，避免交接空窗。
+        val refreshed = captureEditSession(themeId)
+        if (refreshed.isFailure) {
+            return refreshed
+        }
+        val next = refreshed.getOrThrow()
+        session.assetSnapshot.release()
+        return Result.success(next)
     }
 
     override suspend fun releaseEditSession(session: ThemeConfigurationEditSession) {

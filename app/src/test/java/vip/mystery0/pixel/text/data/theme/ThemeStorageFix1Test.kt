@@ -441,41 +441,76 @@ class ThemeStorageFix1Test {
     }
 
     @Test
-
-    fun directPublishReleasedAfterCommit() = runBlocking {
+    fun discardUnpublishedAssetsReleasesOnlyUnadoptedImages() = runBlocking {
         persistInitial(ThemeLibrary())
-        val sharedStore = newAssetStore()
-        val repository = ThemeLibraryRepositoryImpl(
-            storage = newStorage(FakeLegacySource()),
-            assets = sharedStore,
-            scope = testScope(Dispatchers.Unconfined),
-            ioDispatcher = Dispatchers.Unconfined,
-        )
+        val store = newAssetStore()
+        val repository = newRepositoryWithStore(store)
         assertTrue(repository.ensureLoaded().isSuccess)
         val draft = ThemeImageDraft(draftId = "direct_draft", mode = ThemeMode.LIGHT)
-        val draftFile = sharedStore.draftFileForWrite(draft.draftId)!!
+        val draftFile = store.draftFileForWrite(draft.draftId)!!
         draftFile.writeBytes(byteArrayOf(3, 2, 1))
-        sharedStore.registerDraft(draft.draftId)
-        val reference = sharedStore.publishDraft(draft).getOrThrow()
-        assertTrue(draftFile.exists())
+        store.registerDraft(draft.draftId)
+
+        // 1) 真实草稿发布但未入索引：只回收正式图，原草稿保持可读。
+        val unpublished = store.publishDraft(draft).getOrThrow()
+        assertTrue(assetFile(unpublished.assetId).exists())
+        repository.discardUnpublishedAssets(setOf(unpublished)).getOrThrow()
+        assertFalse("未采用的发布图应回收", assetFile(unpublished.assetId).exists())
+        assertTrue("原草稿不能被回收", draftFile.exists())
+        assertArrayEquals(byteArrayOf(3, 2, 1), draftFile.readBytes())
+
+        // 2) 已被索引采用并由快照持有：discard 和删除主题都不能删，最后释放才回收。
+        val adopted = store.publishDraft(draft).getOrThrow()
         assertTrue(
             repository.update { current ->
                 val theme = detailTheme(
-                    id = "theme_direct",
+                    id = "theme_adopted",
                     installedAt = 2000L,
-                    lightBg = reference.assetId,
+                    lightBg = adopted.assetId,
                 )
                 current.copy(
-                    activeThemeId = "theme_direct",
+                    activeThemeId = "theme_adopted",
                     installedThemes = current.installedThemes + theme,
                 )
             }.isSuccess,
         )
-        assertTrue(assetFile(reference.assetId).exists())
-        assertTrue(repository.update { it.deleteTheme("theme_direct") }.isSuccess)
-        assertFalse(assetFile(reference.assetId).exists())
+        val pin = repository.acquireAssetSnapshot()
+        repository.discardUnpublishedAssets(setOf(adopted)).getOrThrow()
+        assertTrue("已采用图不得被独立清理删除", assetFile(adopted.assetId).exists())
+        assertTrue(repository.update { it.deleteTheme("theme_adopted") }.isSuccess)
+        assertTrue("快照仍持有的图不得删除", assetFile(adopted.assetId).exists())
+        pin.release()
+        assertFalse("最后一位持有者释放后回收", assetFile(adopted.assetId).exists())
+
+        // 3) 其他发布事务仍持有：独立清理不能删，事务提交后未采纳才回收。
+        val heldReady = CompletableDeferred<ThemeImageReference>()
+        val releaseHeld = CompletableDeferred<Unit>()
+        var publishResult: Result<Unit>? = null
+        val publishing = testScope(Dispatchers.Default).launch {
+            publishResult = repository.updateWithAssets(
+                prepare = { staging ->
+                    val image = staging.publish(draftFile).getOrThrow()
+                    heldReady.complete(image)
+                    releaseHeld.await()
+                },
+                transform = { current ->
+                    current.copy(
+                        readingPreferences = current.readingPreferences.copy(textScale = 1.3f),
+                    )
+                },
+            )
+        }
+        val held = withTimeout(5000) { heldReady.await() }
+        repository.discardUnpublishedAssets(setOf(held)).getOrThrow()
+        assertTrue("其他发布事务持有的图不得被独立清理删除", assetFile(held.assetId).exists())
+        releaseHeld.complete(Unit)
+        withTimeout(5000) { publishing.join() }
+        assertTrue("另一发布事务本身应成功", publishResult!!.isSuccess)
+        assertEquals(1.3f, repository.library.value.readingPreferences.textScale)
+        assertFalse("事务提交后未采纳的发布图最终回收", assetFile(held.assetId).exists())
         assertTrue(draftFile.exists())
-        sharedStore.discardDraft(draft)
+
+        store.discardDraft(draft)
         assertFalse(draftFile.exists())
     }
 

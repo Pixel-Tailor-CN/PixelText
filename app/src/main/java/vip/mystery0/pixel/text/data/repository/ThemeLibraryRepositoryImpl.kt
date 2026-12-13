@@ -150,10 +150,10 @@ internal class ThemeLibraryRepositoryImpl(
             // 准备完成到进入不可取消提交之间不能再响应取消，否则回滚本次发布。
             currentCoroutineContext().ensureActive()
         } catch (error: CancellationException) {
-            withContext(ioDispatcher + NonCancellable) { staging.rollback() }
+            withContext(ioDispatcher + NonCancellable) { staging.rollback(updateLockHeld = false) }
             throw error
         } catch (error: Throwable) {
-            withContext(ioDispatcher + NonCancellable) { staging.rollback() }
+            withContext(ioDispatcher + NonCancellable) { staging.rollback(updateLockHeld = false) }
             logger.warning("theme library prepare failed type=${error::class.java.simpleName}")
             return Result.failure(error)
         }
@@ -171,12 +171,16 @@ internal class ThemeLibraryRepositoryImpl(
             }
         } catch (error: CancellationException) {
             if (!indexCommitted) {
-                withContext(ioDispatcher + NonCancellable) { staging.rollback() }
+                withContext(ioDispatcher + NonCancellable) {
+                    staging.rollback(updateLockHeld = false)
+                }
             }
             throw error
         } catch (error: Throwable) {
             if (!indexCommitted) {
-                withContext(ioDispatcher + NonCancellable) { staging.rollback() }
+                withContext(ioDispatcher + NonCancellable) {
+                    staging.rollback(updateLockHeld = false)
+                }
             }
             logger.warning("theme library prepare failed type=${error::class.java.simpleName}")
             return Result.failure(error)
@@ -190,7 +194,7 @@ internal class ThemeLibraryRepositoryImpl(
         onIndexCommitted: () -> Unit = {},
     ): Result<Unit> {
         if (_loadState.value !is ThemeLibraryLoadState.Ready) {
-            staging?.rollback()
+            staging?.rollback(updateLockHeld = true)
             return Result.failure(IllegalStateException("theme library is not ready"))
         }
         var indexCommitted = false
@@ -198,7 +202,7 @@ internal class ThemeLibraryRepositoryImpl(
             val current = _library.value
             val next = transform(current).normalized()
             if (next == current) {
-                staging?.rollback()
+                staging?.rollback(updateLockHeld = true)
                 return Result.success(Unit)
             }
             storage.persist(next).getOrThrow()
@@ -213,12 +217,12 @@ internal class ThemeLibraryRepositoryImpl(
             return Result.success(Unit)
         } catch (error: CancellationException) {
             if (!indexCommitted) {
-                staging?.rollback()
+                staging?.rollback(updateLockHeld = true)
             }
             throw error
         } catch (error: Throwable) {
             if (!indexCommitted) {
-                staging?.rollback()
+                staging?.rollback(updateLockHeld = true)
             }
             logger.warning(
                 "theme library commit failed type=${error::class.java.simpleName}",
@@ -258,16 +262,19 @@ internal class ThemeLibraryRepositoryImpl(
     ): Result<Unit> {
         return withContext(ioDispatcher + NonCancellable) {
             runCatching {
-                snapshotMutex.withLock {
-                    val protected = buildSet {
-                        addAll(_library.value.referencedAssets())
-                        snapshots.values.forEach { addAll(it) }
-                        addAll(activeStaged)
+                // 与提交串行，避免另一笔已被采用的发布图在检查后被误删。
+                updateMutex.withLock {
+                    snapshotMutex.withLock {
+                        val protected = buildSet {
+                            addAll(_library.value.referencedAssets())
+                            snapshots.values.forEach { addAll(it) }
+                            addAll(activeStaged)
+                        }
+                        references
+                            .filter { assets.isPendingPublished(it) }
+                            .filterNot { it in protected }
+                            .forEach { reference -> assets.deleteAsset(reference) }
                     }
-                    references
-                        .filter { assets.isPendingPublished(it) }
-                        .filterNot { it in protected }
-                        .forEach { reference -> assets.deleteAsset(reference) }
                 }
             }
         }
@@ -337,23 +344,32 @@ internal class ThemeLibraryRepositoryImpl(
             assets.releasePending(committedRefs)
         }
 
-        suspend fun rollback() {
-            val toDelete = snapshotMutex.withLock {
-                val refs = publishedRefs.toSet()
-                activeStaged -= refs
-                publishedRefs.clear()
-                refs
-            }
-            toDelete.forEach { reference ->
-                runCatching { assets.deleteAsset(reference) }
-                    .onSuccess { deleted ->
-                        if (!deleted) {
+        /**
+         * 释放本次登记，但只在最新库、快照和其他 staged 事务都不引用时删盘。
+         * 已持有 updateMutex 的提交路径不得再次等待同一把不可重入锁。
+         */
+        suspend fun rollback(updateLockHeld: Boolean) {
+            val cleanup: suspend () -> Unit = {
+                snapshotMutex.withLock {
+                    val refs = publishedRefs.toSet()
+                    activeStaged -= refs
+                    publishedRefs.clear()
+                    val protected = buildSet {
+                        addAll(_library.value.referencedAssets())
+                        snapshots.values.forEach { addAll(it) }
+                        addAll(activeStaged)
+                    }
+                    refs.filterNot { it in protected }.forEach { reference ->
+                        if (!assets.deleteAsset(reference)) {
                             logger.warning("theme staged asset rollback failed")
                         }
                     }
-                    .onFailure {
-                        logger.warning("theme staged asset rollback failed")
-                    }
+                }
+            }
+            if (updateLockHeld) {
+                cleanup()
+            } else {
+                updateMutex.withLock { cleanup() }
             }
         }
     }
