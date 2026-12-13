@@ -50,29 +50,15 @@ data class ThemeVisuals(
     }
 
     /**
-     * 生成独立副本原版：共图时两栏都收敛到当前实际展示图，
-     * 避免把被隐藏的个人图片带进公开副本。非共图模式的两栏本身都可见。
+     * 生成独立副本原版：共图时两栏都收敛到共享槽位的选择，
+     * 保留 INHERIT 的按模式继承并避免把被隐藏的个人图片带进公开副本。
+     * 非共图模式的两栏本身都可见。
      */
-    fun toIndependentOriginal(): ThemeVisuals {
-        val independentGlobal = globalBackground.toIndependentOriginal {
-            resolveBackground(ThemeBackgroundScope.GLOBAL, it)
-        }
-        val independentList = list.copy(
-            backgrounds = list.backgrounds.toIndependentOriginal {
-                resolveBackground(ThemeBackgroundScope.LIST, it)
-            },
-        )
-        val independentDetail = detail.copy(
-            backgrounds = detail.backgrounds.toIndependentOriginal {
-                resolveBackground(ThemeBackgroundScope.DETAIL, it)
-            },
-        )
-        return copy(
-            globalBackground = independentGlobal,
-            list = independentList,
-            detail = independentDetail,
-        )
-    }
+    fun toIndependentOriginal(): ThemeVisuals = copy(
+        globalBackground = globalBackground.toIndependentOriginal(),
+        list = list.copy(backgrounds = list.backgrounds.toIndependentOriginal()),
+        detail = detail.copy(backgrounds = detail.backgrounds.toIndependentOriginal()),
+    )
 }
 
 /**
@@ -240,7 +226,7 @@ private fun ThemeBackgrounds.normalized(): ThemeBackgrounds = copy(
 )
 
 // 顶层全局背景没有上级，INHERIT 不是合法持久化状态，统一降级为无图。
-private fun ThemeBackgrounds.normalizedGlobal(): ThemeBackgrounds = copy(
+internal fun ThemeBackgrounds.normalizedGlobal(): ThemeBackgrounds = copy(
     light = light.normalizedGlobalSlot(),
     dark = dark.normalizedGlobalSlot(),
     sharedBackgroundImageMode = if (useSameBackgroundImage) {
@@ -326,14 +312,13 @@ private fun ThemeVisuals.resolvePage(
     }
 }
 
-private fun ThemeBackgrounds.toIndependentOriginal(
-    resolve: (ThemeMode) -> ResolvedThemeBackground,
-): ThemeBackgrounds {
+private fun ThemeBackgrounds.toIndependentOriginal(): ThemeBackgrounds {
     if (!useSameBackgroundImage) {
         return this
     }
-    val actual = resolve(sharedBackgroundImageMode).image
-    val visible = actual?.let { ThemeBackground.image(it) } ?: ThemeBackground.none()
+    // 保留共享槽位本身的选择，INHERIT/NONE/IMAGE 都原样复制到两栏；
+    // INHERIT 延后到实际解析时按各模式回退全局，避免复制时提前拍平成图片。
+    val visible = effectiveBackground(sharedBackgroundImageMode)
     return ThemeBackgrounds(
         light = visible,
         dark = visible,

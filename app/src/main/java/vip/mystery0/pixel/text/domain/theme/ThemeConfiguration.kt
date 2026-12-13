@@ -131,7 +131,7 @@ fun ConversationDetailThemeModule.backgroundAppearance(
 private fun ConversationDetailThemeModule.normalized(): ConversationDetailThemeModule {
     val normalizedPlaceholder = inputPlaceholder
         .trim()
-        .take(MAX_CONVERSATION_INPUT_PLACEHOLDER_LENGTH)
+        .takeUnicodeCodePoints(MAX_CONVERSATION_INPUT_PLACEHOLDER_LENGTH)
         .ifEmpty { DEFAULT_CONVERSATION_INPUT_PLACEHOLDER }
     val normalizedScale = textScale
         .takeIf { it.isFinite() }

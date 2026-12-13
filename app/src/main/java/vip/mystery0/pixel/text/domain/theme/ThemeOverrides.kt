@@ -201,13 +201,13 @@ sealed interface ThemeOverridesMergeResult {
  * 实际展示图由 [ThemeVisuals.resolveBackground] 另行解析，避免合成承担导出裁剪。
  */
 fun InstalledTheme.effectiveVisuals(): ThemeVisuals = ThemeVisuals(
-    colorSource = original.colorSource.resolve(overrides.colorSource),
+    colorSource = original.colorSource.resolve(overrides.colorSource).normalized(),
     globalBackground = resolveBackgrounds(
         original = original.globalBackground,
         light = overrides.globalBackground.light,
         dark = overrides.globalBackground.dark,
         sharing = overrides.globalBackground.sharing,
-    ),
+    ).normalizedGlobal(),
     list = ConversationListVisuals(
         light = original.list.light.resolve(overrides.list.light),
         dark = original.list.dark.resolve(overrides.list.dark),
@@ -286,8 +286,9 @@ private fun ConversationListAppearance.resolve(
 ): ConversationListAppearance = ConversationListAppearance(
     rowBackgroundColor = overrides.rowBackgroundColor.resolve(rowBackgroundColor),
     rowBackgroundOpacity = overrides.rowBackgroundOpacity
+        ?.takeIf { it.isFinite() }
         ?.coerceIn(0f, 1f)
-        ?: rowBackgroundOpacity,
+        ?: normalizeConversationListRowOpacity(rowBackgroundOpacity),
     senderColor = overrides.senderColor.resolve(senderColor),
     summaryColor = overrides.summaryColor.resolve(summaryColor),
     timestampColor = overrides.timestampColor.resolve(timestampColor),
@@ -317,12 +318,6 @@ private fun ThemeColorSelection?.resolve(
 private fun ThemeBackgroundOverrides.normalizedGlobal(): ThemeBackgroundOverrides = copy(
     light = light.normalizedGlobalOverride(),
     dark = dark.normalizedGlobalOverride(),
-    sharing = sharing.normalized(),
-)
-
-private fun ThemeBackgroundOverrides.normalized(): ThemeBackgroundOverrides = copy(
-    light = light.normalizedOverride(),
-    dark = dark.normalizedOverride(),
     sharing = sharing.normalized(),
 )
 

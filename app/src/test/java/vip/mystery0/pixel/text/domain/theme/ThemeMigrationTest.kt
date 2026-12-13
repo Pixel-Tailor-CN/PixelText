@@ -286,6 +286,44 @@ class ThemeMigrationTest {
     }
 
     @Test
+    fun legacyPlaceholderKeepsSupplementaryCodePointAtLimit() {
+        val flower = "\uD83C\uDF3A"
+        val atLimit = "x".repeat(39) + flower
+        val overLimit = "x".repeat(40) + flower
+        val atLimitConfig = parseLegacy(
+            """
+            {
+              "schemaVersion": 1,
+              "conversationDetail": {
+                "inputPlaceholder": "$atLimit"
+              }
+            }
+            """.trimIndent(),
+        )
+        assertEquals(
+            atLimit,
+            atLimitConfig.toInitialLibrary(id = "at-limit", installedAt = 1L)
+                .readingPreferences.inputPlaceholder,
+        )
+
+        val overLimitConfig = parseLegacy(
+            """
+            {
+              "schemaVersion": 1,
+              "conversationDetail": {
+                "inputPlaceholder": "$overLimit"
+              }
+            }
+            """.trimIndent(),
+        )
+        assertEquals(
+            "x".repeat(40),
+            overLimitConfig.toInitialLibrary(id = "over-limit", installedAt = 2L)
+                .readingPreferences.inputPlaceholder,
+        )
+    }
+
+    @Test
     fun legacyInitialLibraryRejectsBlankOrReservedId() {
         val legacy = parseLegacy(
             """

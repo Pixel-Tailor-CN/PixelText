@@ -74,14 +74,23 @@ data class ThemeLibrary(
         require(ids.size == ids.toSet().size) {
             "duplicate theme id"
         }
-        val normalizedThemes = installedThemes.map { it.normalized() }
+        // 保留项与内置来源必须在校验原始解码数据时完成，
+        // 不能先清洗名称、图片或顶层继承后再与内置项比较。
         require(
-            normalizedThemes
+            installedThemes
                 .filter { it.id == BUILTIN_THEME_ID }
                 .all { it == InstalledTheme.builtin() },
         ) {
             "builtin theme must not be customized"
         }
+        require(
+            installedThemes
+                .filter { it.source == ThemeSource.BUILTIN }
+                .all { it.id == BUILTIN_THEME_ID },
+        ) {
+            "builtin source is reserved for builtin theme"
+        }
+        val normalizedThemes = installedThemes.map { it.normalized() }
         val withBuiltin = if (normalizedThemes.any { it.id == BUILTIN_THEME_ID }) {
             normalizedThemes
         } else {
@@ -627,7 +636,7 @@ data class ReadingPreferences(
     fun normalized(): ReadingPreferences {
         val normalizedPlaceholder = inputPlaceholder
             .trim()
-            .take(MAX_CONVERSATION_INPUT_PLACEHOLDER_LENGTH)
+            .takeUnicodeCodePoints(MAX_CONVERSATION_INPUT_PLACEHOLDER_LENGTH)
             .ifEmpty { DEFAULT_CONVERSATION_INPUT_PLACEHOLDER }
         val normalizedScale = textScale
             .takeIf { it.isFinite() }
@@ -684,7 +693,7 @@ private fun InstalledTheme.normalized(): InstalledTheme {
 private fun String.normalizedThemeName(fallback: String): String {
     val cleaned = filterNot { it.isISOControl() }
         .trim()
-        .take(MAX_THEME_DISPLAY_NAME_LENGTH)
+        .takeUnicodeCodePoints(MAX_THEME_DISPLAY_NAME_LENGTH)
     if (cleaned.isNotEmpty()) {
         return cleaned
     }
@@ -695,11 +704,33 @@ private fun String.normalizedThemeName(fallback: String): String {
 private fun String.normalizedDisplayAlias(): String =
     filterNot { it.isISOControl() }
         .trim()
-        .take(MAX_THEME_DISPLAY_NAME_LENGTH)
+        .takeUnicodeCodePoints(MAX_THEME_DISPLAY_NAME_LENGTH)
 
 private fun String?.normalizedPublicText(maxLength: Int): String? =
     this
         ?.filterNot { it.isISOControl() }
         ?.trim()
-        ?.take(maxLength)
+        ?.takeUnicodeCodePoints(maxLength)
         ?.ifEmpty { null }
+
+/** 按 Unicode 码点截断，避免拆开代理对或保留孤立代理。 */
+internal fun String.takeUnicodeCodePoints(maxCodePoints: Int): String {
+    if (maxCodePoints <= 0) {
+        return ""
+    }
+    val builder = StringBuilder(length)
+    var count = 0
+    var index = 0
+    while (index < length && count < maxCodePoints) {
+        val codePoint = codePointAt(index)
+        val charCount = Character.charCount(codePoint)
+        if (codePoint in 0xD800..0xDFFF) {
+            index += charCount
+            continue
+        }
+        builder.appendCodePoint(codePoint)
+        count++
+        index += charCount
+    }
+    return builder.toString()
+}
