@@ -49,6 +49,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -88,6 +89,8 @@ fun MessageComposer(
     cornerRadiusDp: Dp = 28.dp,
     borderEnabled: Boolean = false,
     sendButtonColor: Color? = null,
+    hasVisualBackdrop: Boolean = false,
+    metaBackdropOpacity: Float = 0.78f,
     placeholder: String? = null,
     resetOnSubmission: Boolean = true,
     onSubmitted: () -> Unit = {},
@@ -233,8 +236,16 @@ fun MessageComposer(
                         }
                     }
                 } else {
+                    val inputTextStyle = MaterialTheme.typography.bodyLarge.copy(
+                        color = MaterialTheme.colorScheme.onSurface,
+                        platformStyle = PlatformTextStyle(includeFontPadding = false),
+                    )
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-                        IconButton(onClick = { menu = true }, enabled = enabled) {
+                        IconButton(
+                            onClick = { menu = true },
+                            enabled = enabled,
+                            modifier = Modifier.size(48.dp),
+                        ) {
                             Icon(Icons.Default.Add, stringResource(R.string.msg_composer_add_attachment_cd))
                         }
                         BasicTextField(
@@ -243,15 +254,27 @@ fun MessageComposer(
                             enabled = enabled,
                             maxLines = 6,
                             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                            textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+                            textStyle = inputTextStyle,
                             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                            modifier = Modifier.weight(1f).padding(vertical = 13.dp, horizontal = 4.dp).heightIn(min = 24.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(horizontal = 4.dp),
                             decorationBox = { field ->
-                                Box {
-                                    if ((draft?.body ?: initialBody).isEmpty()) Text(
-                                        if (isMms) stringResource(R.string.msg_composer_placeholder_mms) else resolvedPlaceholder,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .padding(vertical = 12.dp),
+                                    contentAlignment = Alignment.CenterStart,
+                                ) {
+                                    if ((draft?.body ?: initialBody).isEmpty()) {
+                                        Text(
+                                            text = if (isMms) stringResource(R.string.msg_composer_placeholder_mms) else resolvedPlaceholder,
+                                            style = inputTextStyle.copy(color = MaterialTheme.colorScheme.onSurfaceVariant),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
                                     field()
                                 }
                             },
@@ -259,25 +282,32 @@ fun MessageComposer(
                         val sendButtonColors = if (sendButtonColor != null) {
                             IconButtonDefaults.filledIconButtonColors(
                                 containerColor = sendButtonColor,
-                                contentColor = if (vip.mystery0.pixel.text.ui.theme.contrastRatio(Color.White, sendButtonColor) >=
-                                    vip.mystery0.pixel.text.ui.theme.contrastRatio(Color.Black, sendButtonColor)
-                                ) Color.White else Color.Black,
+                                contentColor = if (vip.mystery0.pixel.text.ui.theme.contrastRatio(Color.White, sendButtonColor) >= 3.0f) {
+                                    Color.White
+                                } else {
+                                    Color.Black
+                                },
                             )
                         } else {
                             IconButtonDefaults.filledIconButtonColors()
                         }
-                        FilledIconButton(
-                            onClick = ::submit,
-                            enabled = canSend,
-                            colors = sendButtonColors,
+                        Box(
                             modifier = Modifier.size(48.dp),
+                            contentAlignment = Alignment.Center,
                         ) {
-                            if (state.busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                            else Icon(
-                                Icons.AutoMirrored.Filled.Send,
-                                stringResource(if (isMms) R.string.msg_composer_send_mms_cd else R.string.msg_composer_send_sms_cd),
-                                Modifier.size(22.dp),
-                            )
+                            FilledIconButton(
+                                onClick = ::submit,
+                                enabled = canSend,
+                                colors = sendButtonColors,
+                                modifier = Modifier.size(40.dp),
+                            ) {
+                                if (state.busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                                else Icon(
+                                    Icons.AutoMirrored.Filled.Send,
+                                    stringResource(if (isMms) R.string.msg_composer_send_mms_cd else R.string.msg_composer_send_sms_cd),
+                                    Modifier.size(20.dp),
+                                )
+                            }
                         }
                     }
                 }
@@ -286,45 +316,109 @@ fun MessageComposer(
         // 只有一张卡时不需要选择，直接显示当前 SIM，避免多点一次。
         val currentSim = state.sims.firstOrNull { it.subscriptionId == draft?.subscriptionId }
         val canChooseSim = state.simPermissionGranted && state.sims.size > 1
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                stringResource(if (isMms) R.string.msg_composer_type_mms else R.string.msg_composer_type_sms),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        val metaLabelStyle = MaterialTheme.typography.labelSmall.copy(
+            platformStyle = PlatformTextStyle(includeFontPadding = false),
+        )
+        val badgeColor = if (hasVisualBackdrop) {
+            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = metaBackdropOpacity.coerceIn(0.50f, 1f))
+        } else {
+            Color.Transparent
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = badgeColor,
+            ) {
+                Text(
+                    text = stringResource(if (isMms) R.string.msg_composer_type_mms else R.string.msg_composer_type_sms),
+                    style = metaLabelStyle,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = if (hasVisualBackdrop) 8.dp else 2.dp, vertical = 4.dp),
+                )
+            }
             Spacer(Modifier.weight(1f))
             when {
-                !state.simPermissionGranted -> TextButton(
+                !state.simPermissionGranted -> Surface(
                     onClick = ::authorizeSim,
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                    modifier = Modifier.heightIn(min = 48.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    color = badgeColor,
                 ) {
-                    Icon(Icons.Default.SimCard, null, Modifier.size(14.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.msg_composer_authorize_sim), style = MaterialTheme.typography.labelSmall)
+                    Row(
+                        modifier = Modifier
+                            .heightIn(min = 32.dp)
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Icon(
+                            Icons.Default.SimCard,
+                            contentDescription = null,
+                            modifier = Modifier.size(14.dp),
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                        Text(
+                            text = stringResource(R.string.msg_composer_authorize_sim),
+                            style = metaLabelStyle,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
                 }
-                state.sims.isEmpty() -> Text(
-                    stringResource(R.string.msg_composer_no_sim),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
-                )
-                else -> TextButton(
-                    onClick = { if (enabled) simSheet = true },
-                    // 单卡没有可选项，保留同一个位置展示当前卡即可。
-                    enabled = enabled && canChooseSim,
-                    contentPadding = PaddingValues(start = 10.dp, end = if (canChooseSim) 4.dp else 10.dp, top = 0.dp, bottom = 0.dp),
-                    modifier = Modifier.heightIn(min = 48.dp),
+                state.sims.isEmpty() -> Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = badgeColor,
                 ) {
-                    Icon(Icons.Default.SimCard, null, Modifier.size(14.dp))
-                    Spacer(Modifier.width(6.dp))
                     Text(
-                        currentSim?.displayName ?: stringResource(R.string.msg_composer_select_sim),
-                        style = MaterialTheme.typography.labelSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        text = stringResource(R.string.msg_composer_no_sim),
+                        style = metaLabelStyle,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                     )
-                    if (canChooseSim) Icon(Icons.Default.ArrowDropDown, null, Modifier.size(18.dp))
+                }
+                else -> Surface(
+                    onClick = { if (enabled && canChooseSim) simSheet = true },
+                    enabled = enabled && canChooseSim,
+                    shape = RoundedCornerShape(12.dp),
+                    color = badgeColor,
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .heightIn(min = 32.dp)
+                            .padding(start = 8.dp, end = if (canChooseSim) 4.dp else 8.dp, top = 4.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        val contentTint = if (enabled && canChooseSim) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                        Icon(
+                            Icons.Default.SimCard,
+                            contentDescription = null,
+                            modifier = Modifier.size(14.dp),
+                            tint = contentTint,
+                        )
+                        Text(
+                            text = currentSim?.displayName ?: stringResource(R.string.msg_composer_select_sim),
+                            style = metaLabelStyle,
+                            color = contentTint,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (canChooseSim) {
+                            Icon(
+                                Icons.Default.ArrowDropDown,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                                tint = contentTint,
+                            )
+                        }
+                    }
                 }
             }
         }

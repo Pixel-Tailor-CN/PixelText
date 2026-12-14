@@ -570,6 +570,27 @@ data class ThemeLibrary(
                     draft.detail.inputBorderEnabled,
                     conflicts,
                 ),
+                inputBackgroundOpacity = mergeOverrideField(
+                    ThemeOverrideField.DETAIL_INPUT_BACKGROUND_OPACITY,
+                    base.detail.inputBackgroundOpacity,
+                    latest.detail.inputBackgroundOpacity,
+                    draft.detail.inputBackgroundOpacity,
+                    conflicts,
+                ),
+                metaStyle = mergeOverrideField(
+                    ThemeOverrideField.DETAIL_META_STYLE,
+                    base.detail.metaStyle,
+                    latest.detail.metaStyle,
+                    draft.detail.metaStyle,
+                    conflicts,
+                ),
+                metaBackdropOpacity = mergeOverrideField(
+                    ThemeOverrideField.DETAIL_META_BACKDROP_OPACITY,
+                    base.detail.metaBackdropOpacity,
+                    latest.detail.metaBackdropOpacity,
+                    draft.detail.metaBackdropOpacity,
+                    conflicts,
+                ),
                 smartCardStyle = mergeOverrideField(
                     ThemeOverrideField.DETAIL_SMART_CARD_STYLE,
                     base.detail.smartCardStyle,

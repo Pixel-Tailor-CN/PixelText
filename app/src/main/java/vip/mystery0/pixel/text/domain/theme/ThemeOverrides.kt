@@ -208,6 +208,9 @@ data class ConversationDetailOverrides(
     val bubbleOpacity: Float? = null,
     val bubbleDensity: ThemeDensity? = null,
     val inputBorderEnabled: ThemeToggleOverride = ThemeToggleOverride.UNSET,
+    val inputBackgroundOpacity: Float? = null,
+    val metaStyle: ThemeMetaStyle? = null,
+    val metaBackdropOpacity: Float? = null,
     val smartCardStyle: ThemeSmartCardStyle? = null,
     val smartCardOpacity: Float? = null,
     val inputPlaceholder: ThemeTextOverride? = null,
@@ -221,6 +224,9 @@ data class ConversationDetailOverrides(
             bubbleOpacity == null &&
             bubbleDensity == null &&
             inputBorderEnabled == ThemeToggleOverride.UNSET &&
+            inputBackgroundOpacity == null &&
+            metaStyle == null &&
+            metaBackdropOpacity == null &&
             smartCardStyle == null &&
             smartCardOpacity == null &&
             inputPlaceholder == null
@@ -322,6 +328,9 @@ enum class ThemeOverrideField {
     DETAIL_BUBBLE_OPACITY,
     DETAIL_BUBBLE_DENSITY,
     DETAIL_INPUT_BORDER_ENABLED,
+    DETAIL_INPUT_BACKGROUND_OPACITY,
+    DETAIL_META_STYLE,
+    DETAIL_META_BACKDROP_OPACITY,
     DETAIL_SMART_CARD_STYLE,
     DETAIL_SMART_CARD_OPACITY,
     DETAIL_INPUT_PLACEHOLDER,
@@ -390,6 +399,13 @@ fun InstalledTheme.effectiveVisuals(): ThemeVisuals = ThemeVisuals(
             ?: original.detail.bubbleOpacity,
         bubbleDensity = overrides.detail.bubbleDensity ?: original.detail.bubbleDensity,
         inputBorderEnabled = overrides.detail.inputBorderEnabled.resolve(original.detail.inputBorderEnabled),
+        inputBackgroundOpacity = overrides.detail.inputBackgroundOpacity
+            ?.let { normalizeClampedFloat(it, MIN_INPUT_OPACITY, MAX_INPUT_OPACITY, original.detail.inputBackgroundOpacity) }
+            ?: original.detail.inputBackgroundOpacity,
+        metaStyle = overrides.detail.metaStyle ?: original.detail.metaStyle,
+        metaBackdropOpacity = overrides.detail.metaBackdropOpacity
+            ?.let { normalizeClampedFloat(it, MIN_META_BACKDROP_OPACITY, MAX_META_BACKDROP_OPACITY, original.detail.metaBackdropOpacity) }
+            ?: original.detail.metaBackdropOpacity,
         smartCardStyle = overrides.detail.smartCardStyle ?: original.detail.smartCardStyle,
         smartCardOpacity = overrides.detail.smartCardOpacity
             ?.let { normalizeClampedFloat(it, MIN_SMART_CARD_OPACITY, MAX_SMART_CARD_OPACITY, original.detail.smartCardOpacity) }
@@ -566,6 +582,8 @@ private fun ConversationDetailOverrides.normalized(): ConversationDetailOverride
     dark = dark.normalized(),
     backgroundSharing = backgroundSharing.normalized(),
     bubbleOpacity = bubbleOpacity?.takeIf { it.isFinite() }?.coerceIn(MIN_BUBBLE_OPACITY, MAX_BUBBLE_OPACITY),
+    inputBackgroundOpacity = inputBackgroundOpacity?.takeIf { it.isFinite() }?.coerceIn(MIN_INPUT_OPACITY, MAX_INPUT_OPACITY),
+    metaBackdropOpacity = metaBackdropOpacity?.takeIf { it.isFinite() }?.coerceIn(MIN_META_BACKDROP_OPACITY, MAX_META_BACKDROP_OPACITY),
     smartCardOpacity = smartCardOpacity?.takeIf { it.isFinite() }?.coerceIn(MIN_SMART_CARD_OPACITY, MAX_SMART_CARD_OPACITY),
     inputPlaceholder = inputPlaceholder?.let { ph ->
         when (ph.kind) {

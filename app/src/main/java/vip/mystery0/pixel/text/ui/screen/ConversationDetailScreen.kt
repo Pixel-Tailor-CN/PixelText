@@ -505,7 +505,22 @@ fun ConversationDetailScreen(
         }
     }
 
-    Scaffold(
+    val hasEffectiveBackground =
+        !detailStyle.customizationSuppressed && detailStyle.background.hasVisualBackdrop
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+    ) {
+        if (hasEffectiveBackground) {
+            ThemeBackgroundLayer(
+                backgroundStyle = detailStyle.background,
+                loadedImage = loadedDetailBackground,
+                mode = mode,
+                modifier = Modifier.matchParentSize(),
+            )
+        }
+        Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) { Snackbar(it) } },
         topBar = {
             if (selectedMessageIds.isNotEmpty()) {
@@ -708,7 +723,10 @@ fun ConversationDetailScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.background),
+                    .background(
+                        if (hasEffectiveBackground) androidx.compose.ui.graphics.Color.Transparent
+                        else MaterialTheme.colorScheme.background,
+                    ),
             ) {
                 outgoing.filter { !it.deleted && it.sourceId == null && it.snapshot.recipientAddress == vip.mystery0.pixel.text.mms.outgoing.MmsRecipient.normalize(address) }
                     .forEach { vip.mystery0.pixel.text.ui.message.mms.OutgoingMmsStatus(it) }
@@ -721,6 +739,8 @@ fun ConversationDetailScreen(
                     cornerRadiusDp = detailStyle.inputArea.cornerDp,
                     borderEnabled = detailStyle.inputArea.borderEnabled,
                     sendButtonColor = detailStyle.inputArea.sendButtonColor,
+                    hasVisualBackdrop = hasEffectiveBackground,
+                    metaBackdropOpacity = detailStyle.originalMessage.metaBackdropOpacity,
                     placeholder = detailStyle.inputPlaceholder,
                     onSubmitted = {
                         // 发送是新的定位意图，不再恢复从附件选择器返回时的旧锚点。
@@ -735,7 +755,7 @@ fun ConversationDetailScreen(
                 )
             }
         },
-        containerColor = MaterialTheme.colorScheme.background
+        containerColor = if (hasEffectiveBackground) androidx.compose.ui.graphics.Color.Transparent else MaterialTheme.colorScheme.background
     ) { paddingValues ->
         when (val state = uiState) {
             is MessageUiState.Loading -> {
@@ -804,16 +824,6 @@ fun ConversationDetailScreen(
                         .padding(paddingValues)
                         .then(zoomGestureModifier)
                 ) {
-                    val hasEffectiveBackground =
-                        !detailStyle.customizationSuppressed && detailStyle.background.hasVisualBackdrop
-                    if (hasEffectiveBackground) {
-                        ThemeBackgroundLayer(
-                            backgroundStyle = detailStyle.background,
-                            loadedImage = loadedDetailBackground,
-                            mode = mode,
-                            modifier = Modifier.matchParentSize(),
-                        )
-                    }
                     if (state.messages.isEmpty()) {
                         ThemedBackdropOverlay(hasBackgroundImage = hasEffectiveBackground) {
                             AppEmptyState(stringResource(R.string.conv_empty_messages))
@@ -907,6 +917,7 @@ fun ConversationDetailScreen(
                 }
             }
         }
+    }
     }
 
     if (deleteCandidateMessageIds.isNotEmpty()) {

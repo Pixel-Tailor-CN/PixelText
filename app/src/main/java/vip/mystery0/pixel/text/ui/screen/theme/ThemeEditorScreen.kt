@@ -6,6 +6,13 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -107,6 +114,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -363,19 +371,16 @@ fun ThemeEditorScreen(
     }
 
     val comparing = readyState?.comparingOriginal
+    var lastCompare by remember { mutableStateOf<vip.mystery0.pixel.text.viewmodel.theme.ThemeCompareState?>(null) }
+    var lastCompareMode by remember { mutableStateOf(ThemeMode.LIGHT) }
+    var lastCompareHighContrast by remember { mutableStateOf(false) }
     if (comparing != null) {
-        ThemeCompareOriginalOverlay(
-            compare = comparing,
-            initialMode = readyState.previewMode,
-            highTextContrastEnabled = readyState.highTextContrastEnabled,
-            assetScope = viewModel,
-            resolveAssetFile = viewModel::resolvePreviewAssetFile,
-            onClose = viewModel::closeCompareOriginal,
-            modifier = modifier,
-        )
-        return
+        lastCompare = comparing
+        lastCompareMode = readyState.previewMode
+        lastCompareHighContrast = readyState.highTextContrastEnabled
     }
 
+    Box(modifier = modifier.fillMaxSize()) {
     when (val state = uiState) {
         ThemeEditorUiState.Idle,
         ThemeEditorUiState.Loading,
@@ -803,6 +808,33 @@ fun ThemeEditorScreen(
                 )
             }
         }
+    }
+
+    AnimatedVisibility(
+        visible = comparing != null,
+        enter = slideInHorizontally(
+            initialOffsetX = { it / 4 },
+            animationSpec = tween(260, easing = FastOutSlowInEasing),
+        ) + fadeIn(tween(220)),
+        exit = slideOutHorizontally(
+            targetOffsetX = { it / 4 },
+            animationSpec = tween(220, easing = FastOutSlowInEasing),
+        ) + fadeOut(tween(180)),
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        val snapshot = comparing ?: lastCompare
+        if (snapshot != null) {
+            ThemeCompareOriginalOverlay(
+                compare = snapshot,
+                initialMode = lastCompareMode,
+                highTextContrastEnabled = lastCompareHighContrast,
+                assetScope = viewModel,
+                resolveAssetFile = viewModel::resolvePreviewAssetFile,
+                onClose = viewModel::closeCompareOriginal,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
     }
 }
 
@@ -2022,7 +2054,9 @@ private fun ThemeFullEditorContent(
                                             if (previewExpanded) R.string.theme_editor_collapse_preview
                                             else R.string.theme_editor_expand_preview,
                                         ),
-                                        style = MaterialTheme.typography.labelMedium,
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            platformStyle = PlatformTextStyle(includeFontPadding = false),
+                                        ),
                                     )
                                 }
                             }

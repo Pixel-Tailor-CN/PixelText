@@ -46,7 +46,9 @@ import vip.mystery0.pixel.text.domain.theme.MAX_CARD_CORNER_DP
 import vip.mystery0.pixel.text.domain.theme.MAX_CONTAINER_CORNER_DP
 import vip.mystery0.pixel.text.domain.theme.MAX_CONVERSATION_INPUT_PLACEHOLDER_LENGTH
 import vip.mystery0.pixel.text.domain.theme.MAX_INPUT_CORNER_DP
+import vip.mystery0.pixel.text.domain.theme.MAX_INPUT_OPACITY
 import vip.mystery0.pixel.text.domain.theme.MAX_LIST_CARD_CORNER_DP
+import vip.mystery0.pixel.text.domain.theme.MAX_META_BACKDROP_OPACITY
 import vip.mystery0.pixel.text.domain.theme.MAX_SMART_CARD_OPACITY
 import vip.mystery0.pixel.text.domain.theme.MAX_THEME_BLUR_RADIUS_DP
 import vip.mystery0.pixel.text.domain.theme.MAX_THEME_FONT_SCALE
@@ -68,7 +70,9 @@ import vip.mystery0.pixel.text.domain.theme.MIN_BUTTON_CORNER_DP
 import vip.mystery0.pixel.text.domain.theme.MIN_CARD_CORNER_DP
 import vip.mystery0.pixel.text.domain.theme.MIN_CONTAINER_CORNER_DP
 import vip.mystery0.pixel.text.domain.theme.MIN_INPUT_CORNER_DP
+import vip.mystery0.pixel.text.domain.theme.MIN_INPUT_OPACITY
 import vip.mystery0.pixel.text.domain.theme.MIN_LIST_CARD_CORNER_DP
+import vip.mystery0.pixel.text.domain.theme.MIN_META_BACKDROP_OPACITY
 import vip.mystery0.pixel.text.domain.theme.MIN_SMART_CARD_OPACITY
 import vip.mystery0.pixel.text.domain.theme.MIN_THEME_BLUR_RADIUS_DP
 import vip.mystery0.pixel.text.domain.theme.MIN_THEME_FONT_SCALE
@@ -98,6 +102,7 @@ import vip.mystery0.pixel.text.domain.theme.ThemeFabShape
 import vip.mystery0.pixel.text.domain.theme.ThemeImageReference
 import vip.mystery0.pixel.text.domain.theme.ThemeListDividerStyle
 import vip.mystery0.pixel.text.domain.theme.ThemeListLayoutStyle
+import vip.mystery0.pixel.text.domain.theme.ThemeMetaStyle
 import vip.mystery0.pixel.text.domain.theme.ThemeMode
 import vip.mystery0.pixel.text.domain.theme.ThemePackageAssetSlot
 import vip.mystery0.pixel.text.domain.theme.ThemePackageException
@@ -1327,6 +1332,9 @@ internal class ThemePackageCodec(
         map["inputBorderEnabled"]?.let {
             themePackageRequire(it is Boolean, ThemePackageFailureReason.INVALID_SCHEMA_OR_JSON)
         }
+        validateOptionalFloatRange(map["inputBackgroundOpacity"], MIN_INPUT_OPACITY.toDouble(), MAX_INPUT_OPACITY.toDouble())
+        validateOptionalEnum(map["metaStyle"], ThemeMetaStyle.entries)
+        validateOptionalFloatRange(map["metaBackdropOpacity"], MIN_META_BACKDROP_OPACITY.toDouble(), MAX_META_BACKDROP_OPACITY.toDouble())
         validateOptionalEnum(map["smartCardStyle"], ThemeSmartCardStyle.entries)
         validateOptionalFloatRange(map["smartCardOpacity"], MIN_SMART_CARD_OPACITY.toDouble(), MAX_SMART_CARD_OPACITY.toDouble())
         map["inputPlaceholder"]?.let {
@@ -1639,6 +1647,9 @@ internal fun ThemePackageDocument.toThemeVisuals(): ThemeVisuals = ThemeVisuals(
         bubbleOpacity = detail.bubbleOpacity,
         bubbleDensity = detail.bubbleDensity,
         inputBorderEnabled = detail.inputBorderEnabled,
+        inputBackgroundOpacity = detail.inputBackgroundOpacity,
+        metaStyle = detail.metaStyle,
+        metaBackdropOpacity = detail.metaBackdropOpacity,
         smartCardStyle = detail.smartCardStyle,
         smartCardOpacity = detail.smartCardOpacity,
         inputPlaceholder = normalizeThemeInputPlaceholder(detail.inputPlaceholder),
@@ -1748,6 +1759,9 @@ internal fun ThemeVisuals.toPackageDocument(
             bubbleOpacity = clean.detail.bubbleOpacity,
             bubbleDensity = clean.detail.bubbleDensity,
             inputBorderEnabled = clean.detail.inputBorderEnabled,
+            inputBackgroundOpacity = clean.detail.inputBackgroundOpacity,
+            metaStyle = clean.detail.metaStyle,
+            metaBackdropOpacity = clean.detail.metaBackdropOpacity,
             smartCardStyle = clean.detail.smartCardStyle,
             smartCardOpacity = clean.detail.smartCardOpacity,
             inputPlaceholder = clean.detail.inputPlaceholder,

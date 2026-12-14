@@ -26,8 +26,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.ChatBubble
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Password
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SimCard
+import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -41,6 +47,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -58,10 +65,13 @@ import vip.mystery0.pixel.text.domain.theme.ThemeBubbleTailStyle
 import vip.mystery0.pixel.text.domain.theme.ThemeDensity
 import vip.mystery0.pixel.text.domain.theme.ThemeListDividerStyle
 import vip.mystery0.pixel.text.domain.theme.ThemeListLayoutStyle
+import vip.mystery0.pixel.text.domain.theme.ThemeMetaStyle
 import vip.mystery0.pixel.text.domain.theme.ThemeMode
 import vip.mystery0.pixel.text.domain.theme.ThemeSurfaceBlend
 import vip.mystery0.pixel.text.ui.component.SenderAvatar
 import vip.mystery0.pixel.text.ui.message.MessageItem
+import vip.mystery0.pixel.text.ui.message.MessageMetaChip
+import vip.mystery0.pixel.text.ui.message.MessageSimBadge
 import vip.mystery0.pixel.text.ui.message.cards.VerificationCodeCard
 import vip.mystery0.pixel.text.ui.screen.mock.MOCK_SMS_SPECS
 import vip.mystery0.pixel.text.ui.screen.mock.MockMessageFactory
@@ -76,8 +86,8 @@ private const val SYNTHETIC_OTP_CODE = "482916"
 private const val SYNTHETIC_TIME_10_21 = "10:21"
 private const val SYNTHETIC_TIME_10_22 = "10:22"
 private const val SYNTHETIC_TIME_10_23 = "10:23"
-private val FULL_LIST_CHROME_MIN_HEIGHT = 270.dp
-private val COMPACT_LIST_TOP_BAR_THRESHOLD = 180.dp
+private val FULL_LIST_CHROME_MIN_HEIGHT = 180.dp
+private val COMPACT_LIST_TOP_BAR_THRESHOLD = 150.dp
 
 private data class SyntheticConversationRow(
     val identifier: String,
@@ -141,16 +151,47 @@ internal fun ShowcaseConversationListPage(
             if (showTopBar) {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    color = MaterialTheme.colorScheme.background,
+                    color = if (chrome.surfaceBlend == ThemeSurfaceBlend.SEAMLESS) {
+                        MaterialTheme.colorScheme.background
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainer
+                    },
                 ) {
-                    Text(
-                        text = stringResource(R.string.theme_showcase_list_title),
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.onBackground,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.theme_showcase_list_title),
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                platformStyle = PlatformTextStyle(includeFontPadding = false),
+                            ),
+                            color = MaterialTheme.colorScheme.onBackground,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Search,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Icon(
+                                imageVector = Icons.Rounded.MoreVert,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    }
                 }
             }
 
@@ -201,18 +242,21 @@ internal fun ShowcaseConversationListPage(
                         shadowElevation = 1.dp,
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.Chat,
                                 contentDescription = null,
-                                modifier = Modifier.size(16.dp),
+                                modifier = Modifier.size(15.dp),
                             )
                             Text(
                                 text = stringResource(R.string.conv_start_chat),
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                    platformStyle = PlatformTextStyle(includeFontPadding = false),
+                                ),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -429,7 +473,10 @@ private fun ShowcaseMiniBottomBar(surfaceBlend: ThemeSurfaceBlend = ThemeSurface
                 )
                 Text(
                     text = stringResource(R.string.conv_tab_conversations),
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        platformStyle = PlatformTextStyle(includeFontPadding = false),
+                    ),
                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -449,7 +496,9 @@ private fun ShowcaseMiniBottomBar(surfaceBlend: ThemeSurfaceBlend = ThemeSurface
                 )
                 Text(
                     text = stringResource(R.string.conv_tab_verification_codes),
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        platformStyle = PlatformTextStyle(includeFontPadding = false),
+                    ),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -493,6 +542,7 @@ private fun ShowcaseDetailContent(
         label = "detailInputBg",
     )
 
+    val hasBackdrop = !detailStyle.customizationSuppressed && detailStyle.background.hasVisualBackdrop
     Column(modifier = Modifier.fillMaxSize()) {
         if (height >= 188.dp) {
             Surface(
@@ -500,23 +550,50 @@ private fun ShowcaseDetailContent(
                 color = MaterialTheme.colorScheme.background,
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onBackground,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text(
-                        text = stringResource(R.string.theme_showcase_list_sender_1),
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.onBackground,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.theme_showcase_list_sender_1),
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                platformStyle = PlatformTextStyle(includeFontPadding = false),
+                            ),
+                            color = MaterialTheme.colorScheme.onBackground,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.VerifiedUser,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(15.dp),
+                        )
+                        Icon(
+                            imageVector = Icons.Rounded.Call,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(15.dp),
+                        )
+                    }
                 }
             }
         }
@@ -527,7 +604,7 @@ private fun ShowcaseDetailContent(
                 .fillMaxWidth()
                 .background(MaterialTheme.colorScheme.background),
         ) {
-            if (!detailStyle.customizationSuppressed && detailStyle.background.hasVisualBackdrop) {
+            if (hasBackdrop) {
                 ThemeBackgroundLayer(
                     backgroundStyle = detailStyle.background,
                     loadedImage = background,
@@ -536,114 +613,208 @@ private fun ShowcaseDetailContent(
                 )
             }
 
-            // 展示完整示例对话并支持纵向滚动，实时呈现多行字号、行距与气泡样式。
-            val msgGap = when (detailStyle.originalMessage.bubbleDensity) {
-                ThemeDensity.COMPACT -> 4.dp
-                ThemeDensity.STANDARD -> 8.dp
-                ThemeDensity.COMFORTABLE -> 12.dp
-            }
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(msgGap),
-            ) {
-                ShowcaseMessageBubble(
-                    content = msg1,
-                    isReceived = true,
-                    timeLabel = SYNTHETIC_TIME_10_21,
-                    simName = sim1,
-                    showSimInfo = detailStyle.showSimInfo,
-                    textScale = detailStyle.textScale,
-                    bubbleColor = detailStyle.originalMessage.receivedBubbleColor,
-                    textColor = detailStyle.originalMessage.receivedTextColor,
-                    borderColor = detailStyle.originalMessage.receivedBubbleBorderColor,
-                    metaTextColor = detailStyle.originalMessage.metaTextColor,
-                    bubbleStyle = detailStyle.originalMessage.bubbleStyle,
-                    bubbleOpacity = detailStyle.originalMessage.bubbleOpacity,
-                    bubbleDensity = detailStyle.originalMessage.bubbleDensity,
-                    lineHeightMultiplier = detailStyle.originalMessage.lineHeightMultiplier,
-                    shapes = shapes,
-                    highTextContrastEnabled = highTextContrastEnabled,
-                )
-                ShowcaseMessageBubble(
-                    content = msg2,
-                    isReceived = false,
-                    timeLabel = SYNTHETIC_TIME_10_22,
-                    simName = sim2,
-                    showSimInfo = detailStyle.showSimInfo,
-                    textScale = detailStyle.textScale,
-                    bubbleColor = detailStyle.originalMessage.sentBubbleColor,
-                    textColor = detailStyle.originalMessage.sentTextColor,
-                    borderColor = detailStyle.originalMessage.sentBubbleBorderColor,
-                    metaTextColor = detailStyle.originalMessage.metaTextColor,
-                    bubbleStyle = detailStyle.originalMessage.bubbleStyle,
-                    bubbleOpacity = detailStyle.originalMessage.bubbleOpacity,
-                    bubbleDensity = detailStyle.originalMessage.bubbleDensity,
-                    lineHeightMultiplier = detailStyle.originalMessage.lineHeightMultiplier,
-                    shapes = shapes,
-                    highTextContrastEnabled = highTextContrastEnabled,
-                )
-                ShowcaseMessageBubble(
-                    content = msg3,
-                    isReceived = true,
-                    timeLabel = SYNTHETIC_TIME_10_23,
-                    simName = sim1,
-                    showSimInfo = detailStyle.showSimInfo,
-                    textScale = detailStyle.textScale,
-                    bubbleColor = detailStyle.originalMessage.receivedBubbleColor,
-                    textColor = detailStyle.originalMessage.receivedTextColor,
-                    borderColor = detailStyle.originalMessage.receivedBubbleBorderColor,
-                    metaTextColor = detailStyle.originalMessage.metaTextColor,
-                    bubbleStyle = detailStyle.originalMessage.bubbleStyle,
-                    bubbleOpacity = detailStyle.originalMessage.bubbleOpacity,
-                    bubbleDensity = detailStyle.originalMessage.bubbleDensity,
-                    lineHeightMultiplier = detailStyle.originalMessage.lineHeightMultiplier,
-                    shapes = shapes,
-                    highTextContrastEnabled = highTextContrastEnabled,
-                )
-            }
-        }
-
-        if (height >= 150.dp) {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                color = MaterialTheme.colorScheme.background,
-            ) {
-                Surface(
-                    color = inputBackgroundColor,
-                    shape = RoundedCornerShape(detailStyle.inputArea.cornerDp),
-                    border = when {
-                        highTextContrastEnabled -> BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-                        detailStyle.inputArea.borderEnabled -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                        else -> null
-                    },
+            Column(modifier = Modifier.fillMaxSize()) {
+                // 展示完整示例对话并支持纵向滚动，实时呈现多行字号、行距、气泡与辅助标签样式。
+                val msgGap = when (detailStyle.originalMessage.bubbleDensity) {
+                    ThemeDensity.COMPACT -> 4.dp
+                    ThemeDensity.STANDARD -> 8.dp
+                    ThemeDensity.COMFORTABLE -> 12.dp
+                }
+                Column(
                     modifier = Modifier
+                        .weight(1f)
                         .fillMaxWidth()
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(msgGap),
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ShowcaseMessageBubble(
+                        content = msg1,
+                        isReceived = true,
+                        timeLabel = SYNTHETIC_TIME_10_21,
+                        simName = sim1,
+                        showSimInfo = detailStyle.showSimInfo,
+                        toggleLabel = stringResource(R.string.msg_toggle_show_original),
+                        textScale = detailStyle.textScale,
+                        bubbleColor = detailStyle.originalMessage.receivedBubbleColor,
+                        textColor = detailStyle.originalMessage.receivedTextColor,
+                        borderColor = detailStyle.originalMessage.receivedBubbleBorderColor,
+                        metaTextColor = detailStyle.originalMessage.metaTextColor,
+                        metaStyle = detailStyle.originalMessage.metaStyle,
+                        metaBackdropOpacity = detailStyle.originalMessage.metaBackdropOpacity,
+                        bubbleStyle = detailStyle.originalMessage.bubbleStyle,
+                        bubbleOpacity = detailStyle.originalMessage.bubbleOpacity,
+                        bubbleDensity = detailStyle.originalMessage.bubbleDensity,
+                        lineHeightMultiplier = detailStyle.originalMessage.lineHeightMultiplier,
+                        shapes = shapes,
+                        highTextContrastEnabled = highTextContrastEnabled,
+                    )
+                    ShowcaseMessageBubble(
+                        content = msg2,
+                        isReceived = false,
+                        timeLabel = SYNTHETIC_TIME_10_22,
+                        simName = sim2,
+                        showSimInfo = detailStyle.showSimInfo,
+                        toggleLabel = null,
+                        textScale = detailStyle.textScale,
+                        bubbleColor = detailStyle.originalMessage.sentBubbleColor,
+                        textColor = detailStyle.originalMessage.sentTextColor,
+                        borderColor = detailStyle.originalMessage.sentBubbleBorderColor,
+                        metaTextColor = detailStyle.originalMessage.metaTextColor,
+                        metaStyle = detailStyle.originalMessage.metaStyle,
+                        metaBackdropOpacity = detailStyle.originalMessage.metaBackdropOpacity,
+                        bubbleStyle = detailStyle.originalMessage.bubbleStyle,
+                        bubbleOpacity = detailStyle.originalMessage.bubbleOpacity,
+                        bubbleDensity = detailStyle.originalMessage.bubbleDensity,
+                        lineHeightMultiplier = detailStyle.originalMessage.lineHeightMultiplier,
+                        shapes = shapes,
+                        highTextContrastEnabled = highTextContrastEnabled,
+                    )
+                    ShowcaseMessageBubble(
+                        content = msg3,
+                        isReceived = true,
+                        timeLabel = SYNTHETIC_TIME_10_23,
+                        simName = sim1,
+                        showSimInfo = detailStyle.showSimInfo,
+                        toggleLabel = null,
+                        textScale = detailStyle.textScale,
+                        bubbleColor = detailStyle.originalMessage.receivedBubbleColor,
+                        textColor = detailStyle.originalMessage.receivedTextColor,
+                        borderColor = detailStyle.originalMessage.receivedBubbleBorderColor,
+                        metaTextColor = detailStyle.originalMessage.metaTextColor,
+                        metaStyle = detailStyle.originalMessage.metaStyle,
+                        metaBackdropOpacity = detailStyle.originalMessage.metaBackdropOpacity,
+                        bubbleStyle = detailStyle.originalMessage.bubbleStyle,
+                        bubbleOpacity = detailStyle.originalMessage.bubbleOpacity,
+                        bubbleDensity = detailStyle.originalMessage.bubbleDensity,
+                        lineHeightMultiplier = detailStyle.originalMessage.lineHeightMultiplier,
+                        shapes = shapes,
+                        highTextContrastEnabled = highTextContrastEnabled,
+                    )
+                }
+
+                if (height >= 150.dp) {
+                    val sendBg = detailStyle.inputArea.sendButtonColor ?: MaterialTheme.colorScheme.primary
+                    val sendFg = if (vip.mystery0.pixel.text.ui.theme.contrastRatio(Color.White, sendBg) >= 3.0f) {
+                        Color.White
+                    } else {
+                        Color.Black
+                    }
+                    val metaBadgeBg = if (hasBackdrop) {
+                        MaterialTheme.colorScheme.surfaceContainerHigh.copy(
+                            alpha = detailStyle.originalMessage.metaBackdropOpacity.coerceIn(0.50f, 1f),
+                        )
+                    } else {
+                        Color.Transparent
+                    }
+                    val miniMetaStyle = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 9.5.sp,
+                        platformStyle = PlatformTextStyle(includeFontPadding = false),
+                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 5.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
                     ) {
-                        Text(
-                            text = detailStyle.inputPlaceholder.ifBlank {
-                                stringResource(R.string.settings_input_placeholder_default_hint)
+                        Surface(
+                            color = inputBackgroundColor,
+                            shape = RoundedCornerShape(detailStyle.inputArea.cornerDp),
+                            border = when {
+                                highTextContrastEnabled -> BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                                detailStyle.inputArea.borderEnabled -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                                else -> null
                             },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.Send,
-                            contentDescription = null,
-                            tint = detailStyle.inputArea.sendButtonColor ?: MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(16.dp),
-                        )
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 4.dp, vertical = 3.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier.size(28.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Add,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                                Text(
+                                    text = detailStyle.inputPlaceholder.ifBlank {
+                                        stringResource(R.string.settings_input_placeholder_default_hint)
+                                    },
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        platformStyle = PlatformTextStyle(includeFontPadding = false),
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Surface(
+                                    shape = CircleShape,
+                                    color = sendBg,
+                                    modifier = Modifier.size(26.dp),
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Rounded.Send,
+                                            contentDescription = null,
+                                            tint = sendFg,
+                                            modifier = Modifier.size(14.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = metaBadgeBg,
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.msg_composer_type_sms),
+                                    style = miniMetaStyle,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = if (hasBackdrop) 6.dp else 2.dp, vertical = 2.dp),
+                                )
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = metaBadgeBg,
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = if (hasBackdrop) 6.dp else 2.dp, vertical = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.SimCard,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(10.dp),
+                                    )
+                                    Text(
+                                        text = sim1,
+                                        style = miniMetaStyle,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -658,11 +829,14 @@ private fun ShowcaseMessageBubble(
     timeLabel: String,
     simName: String,
     showSimInfo: Boolean,
+    toggleLabel: String?,
     textScale: Float,
     bubbleColor: Color,
     textColor: Color,
     borderColor: Color?,
     metaTextColor: Color?,
+    metaStyle: ThemeMetaStyle,
+    metaBackdropOpacity: Float,
     bubbleStyle: ThemeBubbleStyle,
     bubbleOpacity: Float,
     bubbleDensity: ThemeDensity,
@@ -750,41 +924,41 @@ private fun ShowcaseMessageBubble(
         Row(
             modifier = Modifier
                 .fillMaxWidth(0.86f)
-                .padding(top = 2.dp),
+                .padding(top = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = arrangement,
         ) {
-            Text(
+            val resolvedMetaStyle = if (highTextContrastEnabled) ThemeMetaStyle.PLAIN else metaStyle
+            val resolvedTimeColor = metaTextColor
+                ?: MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                    alpha = if (resolvedMetaStyle == ThemeMetaStyle.PLAIN) 0.78f else 0.92f,
+                )
+            MessageMetaChip(
                 text = timeLabel,
-                style = MaterialTheme.typography.labelSmall,
-                color = metaTextColor ?: MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
-                maxLines = 1,
+                textColor = resolvedTimeColor,
+                metaStyle = resolvedMetaStyle,
+                backdropOpacity = metaBackdropOpacity,
+                enabled = false,
+                onClick = {},
             )
             if (showSimInfo) {
-                Spacer(modifier = Modifier.width(6.dp))
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_sim),
-                            contentDescription = null,
-                            modifier = Modifier.size(10.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(modifier = Modifier.width(3.dp))
-                        Text(
-                            text = simName,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                        )
-                    }
-                }
+                Spacer(modifier = Modifier.width(5.dp))
+                MessageSimBadge(
+                    simName = simName,
+                    backdropOpacity = metaBackdropOpacity,
+                    outlined = resolvedMetaStyle == ThemeMetaStyle.OUTLINED_PILL,
+                )
+            }
+            if (toggleLabel != null) {
+                Spacer(modifier = Modifier.width(5.dp))
+                MessageMetaChip(
+                    text = toggleLabel,
+                    textColor = MaterialTheme.colorScheme.primary,
+                    metaStyle = resolvedMetaStyle,
+                    backdropOpacity = metaBackdropOpacity,
+                    enabled = false,
+                    onClick = {},
+                )
             }
         }
     }

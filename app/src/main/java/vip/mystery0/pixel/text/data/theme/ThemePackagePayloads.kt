@@ -11,7 +11,9 @@ import vip.mystery0.pixel.text.domain.theme.DEFAULT_CARD_CORNER_DP
 import vip.mystery0.pixel.text.domain.theme.DEFAULT_CONTAINER_CORNER_DP
 import vip.mystery0.pixel.text.domain.theme.DEFAULT_CONVERSATION_LIST_ROW_BACKGROUND_OPACITY
 import vip.mystery0.pixel.text.domain.theme.DEFAULT_INPUT_CORNER_DP
+import vip.mystery0.pixel.text.domain.theme.DEFAULT_INPUT_OPACITY
 import vip.mystery0.pixel.text.domain.theme.DEFAULT_LIST_CARD_CORNER_DP
+import vip.mystery0.pixel.text.domain.theme.DEFAULT_META_BACKDROP_OPACITY
 import vip.mystery0.pixel.text.domain.theme.DEFAULT_SMART_CARD_OPACITY
 import vip.mystery0.pixel.text.domain.theme.DEFAULT_THEME_FONT_SCALE
 import vip.mystery0.pixel.text.domain.theme.DEFAULT_THEME_LINE_HEIGHT_MULTIPLIER
@@ -28,6 +30,7 @@ import vip.mystery0.pixel.text.domain.theme.ThemeFabColorRole
 import vip.mystery0.pixel.text.domain.theme.ThemeFabShape
 import vip.mystery0.pixel.text.domain.theme.ThemeListDividerStyle
 import vip.mystery0.pixel.text.domain.theme.ThemeListLayoutStyle
+import vip.mystery0.pixel.text.domain.theme.ThemeMetaStyle
 import vip.mystery0.pixel.text.domain.theme.ThemeMode
 import vip.mystery0.pixel.text.domain.theme.ThemePaletteStyle
 import vip.mystery0.pixel.text.domain.theme.ThemeSmartCardStyle
@@ -167,6 +170,9 @@ internal data class ThemePackageDetailVisuals(
     val bubbleOpacity: Float = DEFAULT_BUBBLE_OPACITY,
     val bubbleDensity: ThemeDensity = ThemeDensity.STANDARD,
     val inputBorderEnabled: Boolean = false,
+    val inputBackgroundOpacity: Float = DEFAULT_INPUT_OPACITY,
+    val metaStyle: ThemeMetaStyle = ThemeMetaStyle.PLAIN,
+    val metaBackdropOpacity: Float = DEFAULT_META_BACKDROP_OPACITY,
     val smartCardStyle: ThemeSmartCardStyle = ThemeSmartCardStyle.TINTED,
     val smartCardOpacity: Float = DEFAULT_SMART_CARD_OPACITY,
     val inputPlaceholder: String? = null,

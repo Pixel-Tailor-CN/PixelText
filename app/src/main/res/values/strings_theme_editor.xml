@@ -260,7 +260,14 @@
     <string name="theme_detail_sent_border_color">Outgoing bubble border</string>
     <string name="theme_detail_link_color">Link highlight color</string>
     <string name="theme_detail_meta_color">Timestamp text color</string>
+    <string name="theme_detail_meta_section">Timestamps &amp; badges</string>
+    <string name="theme_detail_meta_style_title">Timestamp &amp; toggle style</string>
+    <string name="theme_detail_meta_plain">Plain text</string>
+    <string name="theme_detail_meta_frosted">Frosted pill</string>
+    <string name="theme_detail_meta_outlined">Outlined pill</string>
+    <string name="theme_detail_meta_opacity_title">Badge &amp; SIM opacity</string>
     <string name="theme_detail_input_section">Input bar &amp; hint</string>
+    <string name="theme_detail_input_opacity_title">Input bar opacity</string>
     <string name="theme_detail_send_btn_color">Send button color</string>
     <string name="theme_detail_input_border_title">Show input border</string>
     <string name="theme_detail_input_placeholder_title">Theme input hint</string>

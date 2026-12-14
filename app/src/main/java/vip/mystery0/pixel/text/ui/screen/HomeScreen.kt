@@ -51,6 +51,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
@@ -228,7 +229,14 @@ fun HomeScreen(
                     },
                     expanded = true,
                     shape = chrome.fabComposeShape(fabCorner),
-                    text = { Text(startChatLabel) },
+                    text = {
+                        Text(
+                            text = startChatLabel,
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                platformStyle = PlatformTextStyle(includeFontPadding = false),
+                            ),
+                        )
+                    },
                     icon = {
                         Icon(
                             Icons.AutoMirrored.Rounded.Chat,

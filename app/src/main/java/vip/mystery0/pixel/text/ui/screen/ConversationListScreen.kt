@@ -133,6 +133,7 @@ import vip.mystery0.pixel.text.domain.settings.ConversationSwipeAction
 import vip.mystery0.pixel.text.domain.theme.ThemeDensity
 import vip.mystery0.pixel.text.domain.theme.ThemeListDividerStyle
 import vip.mystery0.pixel.text.domain.theme.ThemeListLayoutStyle
+import vip.mystery0.pixel.text.domain.theme.ThemeSurfaceBlend
 import vip.mystery0.pixel.text.domain.theme.ThemeVisuals
 import vip.mystery0.pixel.text.ui.component.SenderAvatar
 import vip.mystery0.pixel.text.ui.message.DataInitializationProgressContent
@@ -143,6 +144,7 @@ import vip.mystery0.pixel.text.ui.theme.ConversationSwipeLayerSpec
 import vip.mystery0.pixel.text.ui.theme.LocalResolvedThemeRenderState
 import vip.mystery0.pixel.text.ui.theme.LocalThemeMode
 import vip.mystery0.pixel.text.ui.theme.ResolvedConversationListStyle
+import vip.mystery0.pixel.text.ui.theme.ResolvedThemeChrome
 import vip.mystery0.pixel.text.ui.theme.ThemeBackgroundLayer
 import vip.mystery0.pixel.text.ui.theme.ThemedBackdropOverlay
 import vip.mystery0.pixel.text.ui.theme.rememberResolvedListRenderState
@@ -441,6 +443,7 @@ fun ConversationListScreen(
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
             topBar = {
+                val topChrome = LocalResolvedThemeRenderState.current?.chrome ?: ResolvedThemeChrome()
                 TopAppBar(
                     navigationIcon = {
                         if (selectionMode) {
@@ -494,10 +497,10 @@ fun ConversationListScreen(
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = if (selectionMode) {
-                            MaterialTheme.colorScheme.surfaceContainerHigh
-                        } else {
-                            MaterialTheme.colorScheme.background
+                        containerColor = when {
+                            selectionMode -> MaterialTheme.colorScheme.surfaceContainerHigh
+                            topChrome.surfaceBlend == ThemeSurfaceBlend.SEAMLESS -> MaterialTheme.colorScheme.background
+                            else -> MaterialTheme.colorScheme.surfaceContainer
                         },
                     )
                 )

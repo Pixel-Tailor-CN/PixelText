@@ -31,6 +31,8 @@ import vip.mystery0.pixel.text.domain.theme.ConversationListAppearanceOverrides
 import vip.mystery0.pixel.text.domain.theme.DEFAULT_BUBBLE_OPACITY
 import vip.mystery0.pixel.text.domain.theme.DEFAULT_CONVERSATION_DETAIL_TEXT_SCALE
 import vip.mystery0.pixel.text.domain.theme.DEFAULT_CONVERSATION_LIST_ROW_BACKGROUND_OPACITY
+import vip.mystery0.pixel.text.domain.theme.DEFAULT_INPUT_OPACITY
+import vip.mystery0.pixel.text.domain.theme.DEFAULT_META_BACKDROP_OPACITY
 import vip.mystery0.pixel.text.domain.theme.DEFAULT_SMART_CARD_OPACITY
 import vip.mystery0.pixel.text.domain.theme.InstalledTheme
 import vip.mystery0.pixel.text.domain.theme.MAX_BUBBLE_CORNER_DP
@@ -42,7 +44,9 @@ import vip.mystery0.pixel.text.domain.theme.MAX_CONTAINER_CORNER_DP
 import vip.mystery0.pixel.text.domain.theme.MAX_CONVERSATION_DETAIL_TEXT_SCALE
 import vip.mystery0.pixel.text.domain.theme.MAX_CONVERSATION_INPUT_PLACEHOLDER_LENGTH
 import vip.mystery0.pixel.text.domain.theme.MAX_INPUT_CORNER_DP
+import vip.mystery0.pixel.text.domain.theme.MAX_INPUT_OPACITY
 import vip.mystery0.pixel.text.domain.theme.MAX_LIST_CARD_CORNER_DP
+import vip.mystery0.pixel.text.domain.theme.MAX_META_BACKDROP_OPACITY
 import vip.mystery0.pixel.text.domain.theme.MAX_SMART_CARD_OPACITY
 import vip.mystery0.pixel.text.domain.theme.MAX_THEME_FONT_SCALE
 import vip.mystery0.pixel.text.domain.theme.MAX_THEME_LINE_HEIGHT_MULTIPLIER
@@ -54,7 +58,9 @@ import vip.mystery0.pixel.text.domain.theme.MIN_CARD_CORNER_DP
 import vip.mystery0.pixel.text.domain.theme.MIN_CONTAINER_CORNER_DP
 import vip.mystery0.pixel.text.domain.theme.MIN_CONVERSATION_DETAIL_TEXT_SCALE
 import vip.mystery0.pixel.text.domain.theme.MIN_INPUT_CORNER_DP
+import vip.mystery0.pixel.text.domain.theme.MIN_INPUT_OPACITY
 import vip.mystery0.pixel.text.domain.theme.MIN_LIST_CARD_CORNER_DP
+import vip.mystery0.pixel.text.domain.theme.MIN_META_BACKDROP_OPACITY
 import vip.mystery0.pixel.text.domain.theme.MIN_SMART_CARD_OPACITY
 import vip.mystery0.pixel.text.domain.theme.MIN_THEME_FONT_SCALE
 import vip.mystery0.pixel.text.domain.theme.MIN_THEME_LINE_HEIGHT_MULTIPLIER
@@ -88,6 +94,7 @@ import vip.mystery0.pixel.text.domain.theme.ThemeLibraryRepository
 import vip.mystery0.pixel.text.domain.theme.ThemeListColorField
 import vip.mystery0.pixel.text.domain.theme.ThemeListDividerStyle
 import vip.mystery0.pixel.text.domain.theme.ThemeListLayoutStyle
+import vip.mystery0.pixel.text.domain.theme.ThemeMetaStyle
 import vip.mystery0.pixel.text.domain.theme.ThemeMode
 import vip.mystery0.pixel.text.domain.theme.ThemeOverrides
 import vip.mystery0.pixel.text.domain.theme.ThemeOverridesMergeResult
@@ -1377,6 +1384,47 @@ class ThemeEditorViewModel : ViewModel {
         publishReadyState()
     }
 
+    fun setDetailInputBackgroundOpacity(opacity: Float) {
+        val clamped = opacity.takeIf { it.isFinite() }?.coerceIn(MIN_INPUT_OPACITY, MAX_INPUT_OPACITY) ?: DEFAULT_INPUT_OPACITY
+        val current = editableSessionOrNull() ?: return
+        when (val m = current.mode) {
+            is SessionMode.Creation -> m.draftVisuals = m.draftVisuals.copy(detail = m.draftVisuals.detail.copy(inputBackgroundOpacity = clamped))
+            is SessionMode.EditBuiltin -> m.draftVisuals = m.draftVisuals.copy(detail = m.draftVisuals.detail.copy(inputBackgroundOpacity = clamped))
+            is SessionMode.EditExisting -> {
+                val next = if (clamped == m.original.detail.inputBackgroundOpacity) null else clamped
+                m.draftOverrides = m.draftOverrides.copy(detail = m.draftOverrides.detail.copy(inputBackgroundOpacity = next))
+            }
+        }
+        publishReadyState()
+    }
+
+    fun setDetailMetaStyle(style: ThemeMetaStyle) {
+        val current = editableSessionOrNull() ?: return
+        when (val m = current.mode) {
+            is SessionMode.Creation -> m.draftVisuals = m.draftVisuals.copy(detail = m.draftVisuals.detail.copy(metaStyle = style))
+            is SessionMode.EditBuiltin -> m.draftVisuals = m.draftVisuals.copy(detail = m.draftVisuals.detail.copy(metaStyle = style))
+            is SessionMode.EditExisting -> {
+                val next = if (style == m.original.detail.metaStyle) null else style
+                m.draftOverrides = m.draftOverrides.copy(detail = m.draftOverrides.detail.copy(metaStyle = next))
+            }
+        }
+        publishReadyState()
+    }
+
+    fun setDetailMetaBackdropOpacity(opacity: Float) {
+        val clamped = opacity.takeIf { it.isFinite() }?.coerceIn(MIN_META_BACKDROP_OPACITY, MAX_META_BACKDROP_OPACITY) ?: DEFAULT_META_BACKDROP_OPACITY
+        val current = editableSessionOrNull() ?: return
+        when (val m = current.mode) {
+            is SessionMode.Creation -> m.draftVisuals = m.draftVisuals.copy(detail = m.draftVisuals.detail.copy(metaBackdropOpacity = clamped))
+            is SessionMode.EditBuiltin -> m.draftVisuals = m.draftVisuals.copy(detail = m.draftVisuals.detail.copy(metaBackdropOpacity = clamped))
+            is SessionMode.EditExisting -> {
+                val next = if (clamped == m.original.detail.metaBackdropOpacity) null else clamped
+                m.draftOverrides = m.draftOverrides.copy(detail = m.draftOverrides.detail.copy(metaBackdropOpacity = next))
+            }
+        }
+        publishReadyState()
+    }
+
     fun setDetailSmartCardStyle(style: ThemeSmartCardStyle) {
         val current = editableSessionOrNull() ?: return
         when (val m = current.mode) {
@@ -2081,6 +2129,9 @@ class ThemeEditorViewModel : ViewModel {
                         bubbleOpacity = base.bubbleOpacity,
                         bubbleDensity = base.bubbleDensity,
                         inputBorderEnabled = base.inputBorderEnabled,
+                        inputBackgroundOpacity = base.inputBackgroundOpacity,
+                        metaStyle = base.metaStyle,
+                        metaBackdropOpacity = base.metaBackdropOpacity,
                         smartCardStyle = base.smartCardStyle,
                         smartCardOpacity = base.smartCardOpacity,
                         inputPlaceholder = base.inputPlaceholder,
@@ -2100,6 +2151,9 @@ class ThemeEditorViewModel : ViewModel {
                         bubbleOpacity = base.bubbleOpacity,
                         bubbleDensity = base.bubbleDensity,
                         inputBorderEnabled = base.inputBorderEnabled,
+                        inputBackgroundOpacity = base.inputBackgroundOpacity,
+                        metaStyle = base.metaStyle,
+                        metaBackdropOpacity = base.metaBackdropOpacity,
                         smartCardStyle = base.smartCardStyle,
                         smartCardOpacity = base.smartCardOpacity,
                         inputPlaceholder = base.inputPlaceholder,
@@ -2115,6 +2169,9 @@ class ThemeEditorViewModel : ViewModel {
                         bubbleOpacity = null,
                         bubbleDensity = null,
                         inputBorderEnabled = ThemeToggleOverride.UNSET,
+                        inputBackgroundOpacity = null,
+                        metaStyle = null,
+                        metaBackdropOpacity = null,
                         smartCardStyle = null,
                         smartCardOpacity = null,
                         inputPlaceholder = null,

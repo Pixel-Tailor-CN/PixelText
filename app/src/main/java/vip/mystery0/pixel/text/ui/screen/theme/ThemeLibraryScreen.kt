@@ -8,6 +8,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -118,7 +120,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.runBlocking
@@ -209,22 +213,18 @@ fun ThemeLibraryScreen(
     }
 
     val comparing = readyState?.comparingOriginal
+    var lastCompare by remember { mutableStateOf<vip.mystery0.pixel.text.viewmodel.theme.ThemeCompareState?>(null) }
+    var lastCompareMode by remember { mutableStateOf(ThemeMode.LIGHT) }
+    var lastCompareHighContrast by remember { mutableStateOf(false) }
     if (comparing != null) {
-        val initialMode = readyState.previewModeOverride
+        lastCompare = comparing
+        lastCompareMode = readyState.previewModeOverride
             ?: resolveThemeMode(readyState.appearanceMode, systemDark)
-        ThemeCompareOriginalOverlay(
-            compare = comparing,
-            initialMode = initialMode,
-            highTextContrastEnabled = readyState.highTextContrastEnabled,
-            assetScope = viewModel,
-            resolveAssetFile = viewModel::resolveAssetFile,
-            onClose = viewModel::closeCompareOriginal,
-            modifier = modifier,
-        )
-        return
+        lastCompareHighContrast = readyState.highTextContrastEnabled
     }
 
-    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+    Box(modifier = modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val widthClass = resolveThemeWindowWidthClass(maxWidth.value)
         val shortViewport = isShortViewport(maxHeight.value)
         val isExpanded = widthClass == ThemeWindowWidthClass.EXPANDED
@@ -271,6 +271,7 @@ fun ThemeLibraryScreen(
             floatingActionButton = {
                 if (readyState != null) {
                     ExtendedFloatingActionButton(
+                        modifier = Modifier.navigationBarsPadding(),
                         onClick = {
                             if (!readyState.isMutating) {
                                 createSheetStep = CreateSheetStep.METHODS
@@ -284,7 +285,14 @@ fun ThemeLibraryScreen(
                                 contentDescription = null,
                             )
                         },
-                        text = { Text(stringResource(R.string.theme_action_create)) },
+                        text = {
+                            Text(
+                                text = stringResource(R.string.theme_action_create),
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    platformStyle = PlatformTextStyle(includeFontPadding = false),
+                                ),
+                            )
+                        },
                     )
                 }
             },
@@ -436,6 +444,33 @@ fun ThemeLibraryScreen(
                 viewModel.deleteTheme(deleteTarget.id)
             },
         )
+    }
+
+    AnimatedVisibility(
+        visible = comparing != null,
+        enter = slideInHorizontally(
+            initialOffsetX = { it / 4 },
+            animationSpec = tween(260, easing = FastOutSlowInEasing),
+        ) + fadeIn(tween(220)),
+        exit = slideOutHorizontally(
+            targetOffsetX = { it / 4 },
+            animationSpec = tween(220, easing = FastOutSlowInEasing),
+        ) + fadeOut(tween(180)),
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        val snapshot = comparing ?: lastCompare
+        if (snapshot != null) {
+            ThemeCompareOriginalOverlay(
+                compare = snapshot,
+                initialMode = lastCompareMode,
+                highTextContrastEnabled = lastCompareHighContrast,
+                assetScope = viewModel,
+                resolveAssetFile = viewModel::resolveAssetFile,
+                onClose = viewModel::closeCompareOriginal,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
     }
 }
 
@@ -695,7 +730,10 @@ private fun ThemeLibrarySinglePaneContent(
                 key = "nav_spacer",
                 span = { GridItemSpan(maxLineSpan) },
             ) {
-                Spacer(modifier = Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
+                Column {
+                    Spacer(modifier = Modifier.height(84.dp))
+                    Spacer(modifier = Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
+                }
             }
         }
     }
@@ -886,7 +924,12 @@ private fun CurrentThemeHeaderRow(
                         modifier = Modifier.size(16.dp),
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(stringResource(R.string.theme_action_customize))
+                    Text(
+                        text = stringResource(R.string.theme_action_customize),
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            platformStyle = PlatformTextStyle(includeFontPadding = false),
+                        ),
+                    )
                 }
             } else {
                 TextButton(
@@ -905,7 +948,12 @@ private fun CurrentThemeHeaderRow(
                         modifier = Modifier.size(16.dp),
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(stringResource(R.string.theme_action_edit))
+                    Text(
+                        text = stringResource(R.string.theme_action_edit),
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            platformStyle = PlatformTextStyle(includeFontPadding = false),
+                        ),
+                    )
                 }
             }
         }
@@ -942,7 +990,6 @@ private fun LibraryThemeShowcase(
         onPageChange = { viewModel.setPreviewPage(it.toDomainPage()) },
         onModeChange = { viewModel.setPreviewModeOverride(it) },
         showSimInfo = ready.readingPreferences.showSimInfo,
-        textScale = ready.readingPreferences.textScale,
     )
 }
 
@@ -972,20 +1019,28 @@ private fun AppearanceModeSection(
                     selected = selected,
                     onClick = { onSelect(option) },
                     shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
-                    icon = {
-                        SegmentedButtonDefaults.Icon(active = selected) {
-                            Icon(
-                                imageVector = icon,
-                                contentDescription = null,
-                                modifier = Modifier.size(SegmentedButtonDefaults.IconSize),
-                            )
-                        }
-                    },
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                    icon = {},
                 ) {
-                    Text(
-                        text = stringResource(labelRes),
-                        maxLines = 1,
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Icon(
+                            imageVector = if (selected) Icons.Rounded.Check else icon,
+                            contentDescription = null,
+                            modifier = Modifier.size(15.dp),
+                        )
+                        Text(
+                            text = stringResource(labelRes),
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                platformStyle = PlatformTextStyle(includeFontPadding = false),
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
         }

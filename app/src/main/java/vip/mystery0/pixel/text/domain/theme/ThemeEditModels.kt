@@ -394,6 +394,9 @@ internal fun countOverrideChanges(
     if (base.detail.bubbleOpacity != draft.detail.bubbleOpacity) count++
     if (base.detail.bubbleDensity != draft.detail.bubbleDensity) count++
     if (base.detail.inputBorderEnabled != draft.detail.inputBorderEnabled) count++
+    if (base.detail.inputBackgroundOpacity != draft.detail.inputBackgroundOpacity) count++
+    if (base.detail.metaStyle != draft.detail.metaStyle) count++
+    if (base.detail.metaBackdropOpacity != draft.detail.metaBackdropOpacity) count++
     if (base.detail.smartCardStyle != draft.detail.smartCardStyle) count++
     if (base.detail.smartCardOpacity != draft.detail.smartCardOpacity) count++
     if (base.detail.inputPlaceholder != draft.detail.inputPlaceholder) count++
@@ -491,6 +494,9 @@ internal fun countVisualChanges(
     if (base.detail.bubbleOpacity != draft.detail.bubbleOpacity) count++
     if (base.detail.bubbleDensity != draft.detail.bubbleDensity) count++
     if (base.detail.inputBorderEnabled != draft.detail.inputBorderEnabled) count++
+    if (base.detail.inputBackgroundOpacity != draft.detail.inputBackgroundOpacity) count++
+    if (base.detail.metaStyle != draft.detail.metaStyle) count++
+    if (base.detail.metaBackdropOpacity != draft.detail.metaBackdropOpacity) count++
     if (base.detail.smartCardStyle != draft.detail.smartCardStyle) count++
     if (base.detail.smartCardOpacity != draft.detail.smartCardOpacity) count++
     if (base.detail.inputPlaceholder != draft.detail.inputPlaceholder) count++

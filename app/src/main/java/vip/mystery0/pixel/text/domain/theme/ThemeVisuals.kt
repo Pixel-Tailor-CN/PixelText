@@ -40,6 +40,12 @@ const val DEFAULT_BUBBLE_OPACITY = 1.0f
 const val MIN_SMART_CARD_OPACITY = 0.50f
 const val MAX_SMART_CARD_OPACITY = 1.0f
 const val DEFAULT_SMART_CARD_OPACITY = 1.0f
+const val MIN_INPUT_OPACITY = 0.50f
+const val MAX_INPUT_OPACITY = 1.0f
+const val DEFAULT_INPUT_OPACITY = 1.0f
+const val MIN_META_BACKDROP_OPACITY = 0.50f
+const val MAX_META_BACKDROP_OPACITY = 1.0f
+const val DEFAULT_META_BACKDROP_OPACITY = 0.78f
 
 /** 页面背景的实际来源，供解析器区分页面自有背景、回退全局背景与显式无背景。 */
 @JsonClass(generateAdapter = false)
@@ -83,6 +89,14 @@ enum class ThemeBubbleStyle {
     FILLED_OUTLINED,
     OUTLINED_TRANSLUCENT,
     FLAT_MINIMAL,
+}
+
+/** 消息时间、SIM 信息与原文切换标签的视觉样式。 */
+@JsonClass(generateAdapter = false)
+enum class ThemeMetaStyle {
+    PLAIN,
+    FROSTED_PILL,
+    OUTLINED_PILL,
 }
 
 /** 联系人头像形状。 */
@@ -388,6 +402,9 @@ data class ConversationDetailVisuals(
     val bubbleOpacity: Float = DEFAULT_BUBBLE_OPACITY,
     val bubbleDensity: ThemeDensity = ThemeDensity.STANDARD,
     val inputBorderEnabled: Boolean = false,
+    val inputBackgroundOpacity: Float = DEFAULT_INPUT_OPACITY,
+    val metaStyle: ThemeMetaStyle = ThemeMetaStyle.PLAIN,
+    val metaBackdropOpacity: Float = DEFAULT_META_BACKDROP_OPACITY,
     val smartCardStyle: ThemeSmartCardStyle = ThemeSmartCardStyle.TINTED,
     val smartCardOpacity: Float = DEFAULT_SMART_CARD_OPACITY,
     val inputPlaceholder: String? = null,
@@ -553,6 +570,8 @@ private fun ConversationDetailVisuals.normalized(): ConversationDetailVisuals = 
     dark = dark.normalized(),
     backgrounds = backgrounds.normalized(),
     bubbleOpacity = normalizeClampedFloat(bubbleOpacity, MIN_BUBBLE_OPACITY, MAX_BUBBLE_OPACITY, DEFAULT_BUBBLE_OPACITY),
+    inputBackgroundOpacity = normalizeClampedFloat(inputBackgroundOpacity, MIN_INPUT_OPACITY, MAX_INPUT_OPACITY, DEFAULT_INPUT_OPACITY),
+    metaBackdropOpacity = normalizeClampedFloat(metaBackdropOpacity, MIN_META_BACKDROP_OPACITY, MAX_META_BACKDROP_OPACITY, DEFAULT_META_BACKDROP_OPACITY),
     smartCardOpacity = normalizeClampedFloat(smartCardOpacity, MIN_SMART_CARD_OPACITY, MAX_SMART_CARD_OPACITY, DEFAULT_SMART_CARD_OPACITY),
     inputPlaceholder = normalizeThemeInputPlaceholder(inputPlaceholder),
 )

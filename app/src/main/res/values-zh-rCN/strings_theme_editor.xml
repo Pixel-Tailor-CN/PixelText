@@ -259,7 +259,14 @@
     <string name="theme_detail_sent_border_color">发送气泡边框色</string>
     <string name="theme_detail_link_color">链接高亮颜色</string>
     <string name="theme_detail_meta_color">时间与状态文字色</string>
+    <string name="theme_detail_meta_section">时间与辅助标签</string>
+    <string name="theme_detail_meta_style_title">时间与原文切换样式</string>
+    <string name="theme_detail_meta_plain">纯文字</string>
+    <string name="theme_detail_meta_frosted">柔和胶囊</string>
+    <string name="theme_detail_meta_outlined">描边胶囊</string>
+    <string name="theme_detail_meta_opacity_title">标签与 SIM 底色不透明度</string>
     <string name="theme_detail_input_section">输入区与提示语</string>
+    <string name="theme_detail_input_opacity_title">输入框不透明度</string>
     <string name="theme_detail_send_btn_color">发送按钮颜色</string>
     <string name="theme_detail_input_border_title">显示输入框边框</string>
     <string name="theme_detail_input_placeholder_title">主题自定义输入提示语</string>

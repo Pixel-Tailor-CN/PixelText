@@ -11,11 +11,17 @@ import vip.mystery0.pixel.text.domain.theme.ConversationDetailColors
 import vip.mystery0.pixel.text.domain.theme.DEFAULT_BUBBLE_OPACITY
 import vip.mystery0.pixel.text.domain.theme.DEFAULT_CARD_CORNER_DP
 import vip.mystery0.pixel.text.domain.theme.DEFAULT_INPUT_CORNER_DP
+import vip.mystery0.pixel.text.domain.theme.DEFAULT_INPUT_OPACITY
+import vip.mystery0.pixel.text.domain.theme.DEFAULT_META_BACKDROP_OPACITY
 import vip.mystery0.pixel.text.domain.theme.DEFAULT_SMART_CARD_OPACITY
 import vip.mystery0.pixel.text.domain.theme.DEFAULT_THEME_LINE_HEIGHT_MULTIPLIER
 import vip.mystery0.pixel.text.domain.theme.MAX_BUBBLE_OPACITY
+import vip.mystery0.pixel.text.domain.theme.MAX_INPUT_OPACITY
+import vip.mystery0.pixel.text.domain.theme.MAX_META_BACKDROP_OPACITY
 import vip.mystery0.pixel.text.domain.theme.MAX_SMART_CARD_OPACITY
 import vip.mystery0.pixel.text.domain.theme.MIN_BUBBLE_OPACITY
+import vip.mystery0.pixel.text.domain.theme.MIN_INPUT_OPACITY
+import vip.mystery0.pixel.text.domain.theme.MIN_META_BACKDROP_OPACITY
 import vip.mystery0.pixel.text.domain.theme.MIN_SMART_CARD_OPACITY
 import vip.mystery0.pixel.text.domain.theme.MaterialColorRole
 import vip.mystery0.pixel.text.domain.theme.ReadingPreferences
@@ -29,6 +35,7 @@ import vip.mystery0.pixel.text.domain.theme.ThemeColorType
 import vip.mystery0.pixel.text.domain.theme.ThemeConfiguration
 import vip.mystery0.pixel.text.domain.theme.ThemeDensity
 import vip.mystery0.pixel.text.domain.theme.ThemeImageReference
+import vip.mystery0.pixel.text.domain.theme.ThemeMetaStyle
 import vip.mystery0.pixel.text.domain.theme.ThemeMode
 import vip.mystery0.pixel.text.domain.theme.ThemeSmartCardStyle
 import vip.mystery0.pixel.text.domain.theme.ThemeVisuals
@@ -49,6 +56,8 @@ data class ResolvedOriginalMessageStyle(
     val sentBubbleBorderColor: Color? = null,
     val linkColor: Color? = null,
     val metaTextColor: Color? = null,
+    val metaStyle: ThemeMetaStyle = ThemeMetaStyle.PLAIN,
+    val metaBackdropOpacity: Float = DEFAULT_META_BACKDROP_OPACITY,
     val bubbleStyle: ThemeBubbleStyle = ThemeBubbleStyle.FILLED,
     val bubbleOpacity: Float = DEFAULT_BUBBLE_OPACITY,
     val bubbleDensity: ThemeDensity = ThemeDensity.STANDARD,
@@ -58,6 +67,7 @@ data class ResolvedOriginalMessageStyle(
 @Immutable
 data class ResolvedInputAreaStyle(
     val backgroundColor: Color,
+    val backgroundOpacity: Float = DEFAULT_INPUT_OPACITY,
     val cornerDp: Dp = DEFAULT_INPUT_CORNER_DP.dp,
     val borderEnabled: Boolean = false,
     val sendButtonColor: Color? = null,
@@ -248,15 +258,17 @@ fun resolveConversationDetailStyle(
         isAssetAvailable = isAssetAvailable,
     ).toUiBackgroundStyle(colorScheme)
 
+    val effectiveInputOpacity = visuals.detail.inputBackgroundOpacity.coerceIn(MIN_INPUT_OPACITY, MAX_INPUT_OPACITY)
     val resolvedInputColor = colors.inputBackgroundColor
         .resolveOr(colorScheme, defaults.inputBackgroundColor)
         .compositeOver(defaults.inputBackgroundColor)
-        .copy(alpha = 1f)
+        .copy(alpha = effectiveInputOpacity)
 
     val baseReceivedBubble = colors.receivedBubbleColor.resolveOr(colorScheme, defaults.bubbleColor)
     val baseSentBubble = colors.sentBubbleColor.resolveOr(colorScheme, defaults.bubbleColor)
     val effectiveBubbleOpacity = visuals.detail.bubbleOpacity.coerceIn(MIN_BUBBLE_OPACITY, MAX_BUBBLE_OPACITY)
     val effectiveCardOpacity = visuals.detail.smartCardOpacity.coerceIn(MIN_SMART_CARD_OPACITY, MAX_SMART_CARD_OPACITY)
+    val effectiveMetaOpacity = visuals.detail.metaBackdropOpacity.coerceIn(MIN_META_BACKDROP_OPACITY, MAX_META_BACKDROP_OPACITY)
 
     return ResolvedConversationDetailStyle(
         originalMessage = ResolvedOriginalMessageStyle(
@@ -268,6 +280,8 @@ fun resolveConversationDetailStyle(
             sentBubbleBorderColor = colors.sentBubbleBorderColor.resolveOrNull(colorScheme),
             linkColor = colors.linkColor.resolveOrNull(colorScheme),
             metaTextColor = colors.metaTextColor.resolveOrNull(colorScheme),
+            metaStyle = visuals.detail.metaStyle,
+            metaBackdropOpacity = effectiveMetaOpacity,
             bubbleStyle = visuals.detail.bubbleStyle,
             bubbleOpacity = effectiveBubbleOpacity,
             bubbleDensity = visuals.detail.bubbleDensity,
@@ -275,6 +289,7 @@ fun resolveConversationDetailStyle(
         ),
         inputArea = ResolvedInputAreaStyle(
             backgroundColor = resolvedInputColor,
+            backgroundOpacity = effectiveInputOpacity,
             cornerDp = resolvedShapes.inputCornerDp,
             borderEnabled = visuals.detail.inputBorderEnabled,
             sendButtonColor = colors.sendButtonColor.resolveOrNull(colorScheme),

@@ -39,6 +39,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberBottomSheetState
 import vip.mystery0.pixel.text.ui.component.AppEmptyState
 import vip.mystery0.pixel.text.ui.component.ExpressivePullToRefreshBox
@@ -69,11 +70,16 @@ import vip.mystery0.pixel.text.R
 import vip.mystery0.pixel.text.domain.model.VerificationCodeIndexModel
 import vip.mystery0.pixel.text.domain.model.ParsedResult
 import vip.mystery0.pixel.text.domain.settings.MessageTimeDisplayFormat
+import vip.mystery0.pixel.text.domain.theme.ThemeMetaStyle
+import vip.mystery0.pixel.text.domain.theme.ThemeSurfaceBlend
 import vip.mystery0.pixel.text.ui.ObserveListScrollDirection
 import vip.mystery0.pixel.text.ui.isDefaultSmsApp
+import vip.mystery0.pixel.text.ui.message.MessageMetaChip
 import vip.mystery0.pixel.text.ui.message.cards.VerificationCodeCard
 import vip.mystery0.pixel.text.ui.message.formatMessageTime
+import vip.mystery0.pixel.text.ui.theme.LocalResolvedThemeRenderState
 import vip.mystery0.pixel.text.ui.theme.LocalThemeMode
+import vip.mystery0.pixel.text.ui.theme.ResolvedThemeChrome
 import vip.mystery0.pixel.text.ui.theme.ThemeBackgroundLayer
 import vip.mystery0.pixel.text.ui.theme.rememberResolvedGlobalBackgroundState
 import vip.mystery0.pixel.text.util.isDebugModeEnabled
@@ -169,6 +175,7 @@ fun VerificationCodeScreen(
         contentWindowInsets = WindowInsets(0),
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
+            val chrome = LocalResolvedThemeRenderState.current?.chrome ?: ResolvedThemeChrome()
             TopAppBar(
                 title = { Text(stringResource(R.string.conv_verification_codes_title)) },
                 actions = {
@@ -176,6 +183,13 @@ fun VerificationCodeScreen(
                         Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.conv_cd_more))
                     }
                 },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = if (chrome.surfaceBlend == ThemeSurfaceBlend.SEAMLESS) {
+                        MaterialTheme.colorScheme.background
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainer
+                    },
+                ),
             )
         },
     ) { padding ->
@@ -210,7 +224,11 @@ fun VerificationCodeScreen(
                     onAction = onNavigateToSettings,
                 )
 
-                state.pages.isEmpty() -> AppEmptyState(stringResource(R.string.conv_verification_empty), modifier = Modifier.fillMaxSize())
+                state.pages.isEmpty() -> AppEmptyState(
+                    text = stringResource(R.string.conv_verification_empty),
+                    modifier = Modifier.fillMaxSize(),
+                    hasVisualBackdrop = globalBgStyle.hasVisualBackdrop,
+                )
                 else -> LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
@@ -354,23 +372,32 @@ private fun VerificationIndexCard(
             }
         }
 
+        val originalMessageStyle = LocalResolvedThemeRenderState.current?.detailStyle?.originalMessage
+        val metaStyle = originalMessageStyle?.metaStyle ?: ThemeMetaStyle.PLAIN
+        val metaOpacity = (originalMessageStyle?.metaBackdropOpacity ?: 0.78f).coerceIn(0.50f, 1f)
+        val timestampColor = originalMessageStyle?.metaTextColor ?: MaterialTheme.colorScheme.onSurfaceVariant
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 8.dp),
+                .padding(top = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Text(
+            MessageMetaChip(
                 text = formatMessageTime(message.timestamp, timeDisplayFormat),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textColor = timestampColor,
+                metaStyle = metaStyle,
+                backdropOpacity = metaOpacity,
+                enabled = false,
+                onClick = {},
             )
-            Spacer(Modifier.width(8.dp))
-            Text(
+            MessageMetaChip(
                 text = stringResource(if (showOriginal) R.string.conv_verification_hide_original else R.string.conv_verification_show_original),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.clickable(enabled = !loadingBody, onClick = onToggle),
+                textColor = MaterialTheme.colorScheme.primary,
+                metaStyle = metaStyle,
+                backdropOpacity = metaOpacity,
+                enabled = !loadingBody,
+                onClick = onToggle,
             )
         }
     }

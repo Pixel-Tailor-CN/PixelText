@@ -1,5 +1,6 @@
 package vip.mystery0.pixel.text.ui.message
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -43,14 +44,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.unit.dp
 import vip.mystery0.pixel.text.R
 import vip.mystery0.pixel.text.domain.model.MessageModel
 import vip.mystery0.pixel.text.domain.model.ParsedResult
 import vip.mystery0.pixel.text.domain.settings.MessageTimeDisplayFormat
+import vip.mystery0.pixel.text.domain.theme.ThemeMetaStyle
 import vip.mystery0.pixel.text.ui.message.cards.OriginalTextCard
 import vip.mystery0.pixel.text.ui.message.cards.SpamMessageCard
 import vip.mystery0.pixel.text.ui.message.cards.SpamMessageIndicator
@@ -306,50 +310,38 @@ fun MessageItem(
         Row(
             modifier = Modifier
                 .fillMaxWidth(0.85f)
-                .padding(top = 8.dp),
+                .padding(top = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = arrangement
+            horizontalArrangement = arrangement,
         ) {
-            Text(
+            val metaStyle = originalMessageStyle.metaStyle
+            val metaOpacity = originalMessageStyle.metaBackdropOpacity.coerceIn(0.50f, 1f)
+            val timestampColor = originalMessageStyle.metaTextColor
+                ?: MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                    alpha = if (metaStyle == ThemeMetaStyle.PLAIN) 0.78f else 0.92f,
+                )
+
+            MessageMetaChip(
                 text = formatMessageTime(message.timestamp, currentTimeDisplayFormat),
-                style = MaterialTheme.typography.labelSmall,
-                color = originalMessageStyle.metaTextColor
-                    ?: MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                modifier = Modifier.clickable(enabled = interactionEnabled) {
-                    currentTimeDisplayFormat = currentTimeDisplayFormat.toggled()
-                }
+                textColor = timestampColor,
+                metaStyle = metaStyle,
+                backdropOpacity = metaOpacity,
+                enabled = interactionEnabled,
+                onClick = { currentTimeDisplayFormat = currentTimeDisplayFormat.toggled() },
             )
 
-            Spacer(modifier = Modifier.width(8.dp))
-
             if (showSimInfo) {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    modifier = Modifier.padding(end = 8.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_sim),
-                            contentDescription = stringResource(R.string.msg_sim_content_description),
-                            modifier = Modifier.size(12.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = message.simName,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
+                Spacer(modifier = Modifier.width(6.dp))
+                MessageSimBadge(
+                    simName = message.simName,
+                    backdropOpacity = metaOpacity,
+                    outlined = metaStyle == ThemeMetaStyle.OUTLINED_PILL,
+                )
             }
 
             if (!message.isMms && (isSpam || message.parsedResult !is ParsedResult.None)) {
-                Text(
+                Spacer(modifier = Modifier.width(6.dp))
+                MessageMetaChip(
                     text = stringResource(
                         when {
                             isSpam && showOriginal -> R.string.msg_toggle_hide_content
@@ -359,11 +351,11 @@ fun MessageItem(
                             else -> R.string.msg_toggle_show_original
                         }
                     ),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.clickable(enabled = interactionEnabled) {
-                        showOriginal = !showOriginal
-                    }
+                    textColor = MaterialTheme.colorScheme.primary,
+                    metaStyle = metaStyle,
+                    backdropOpacity = metaOpacity,
+                    enabled = interactionEnabled,
+                    onClick = { showOriginal = !showOriginal },
                 )
             }
         }
@@ -483,5 +475,107 @@ private fun MessageTimeDisplayFormat.toggled(): MessageTimeDisplayFormat {
     return when (this) {
         MessageTimeDisplayFormat.HUMANIZED -> MessageTimeDisplayFormat.DETAILED
         MessageTimeDisplayFormat.DETAILED -> MessageTimeDisplayFormat.HUMANIZED
+    }
+}
+
+/**
+ * 统一的消息辅助标签（时间、显示/收起原文），支持纯文字、柔和半透胶囊与描边半透胶囊，
+ * 在鲜明背景图下提供一致的清晰度与垂直居中对齐。
+ */
+@Composable
+internal fun MessageMetaChip(
+    text: String,
+    textColor: Color,
+    metaStyle: ThemeMetaStyle,
+    backdropOpacity: Float,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val labelStyle = MaterialTheme.typography.labelSmall.copy(
+        platformStyle = PlatformTextStyle(includeFontPadding = false),
+    )
+    val clampedOpacity = backdropOpacity.coerceIn(0.50f, 1f)
+    when (metaStyle) {
+        ThemeMetaStyle.PLAIN -> {
+            Text(
+                text = text,
+                style = labelStyle,
+                color = textColor,
+                maxLines = 1,
+                modifier = modifier
+                    .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier)
+                    .padding(vertical = 2.dp),
+            )
+        }
+        ThemeMetaStyle.FROSTED_PILL,
+        ThemeMetaStyle.OUTLINED_PILL,
+        -> {
+            val containerColor = if (metaStyle == ThemeMetaStyle.OUTLINED_PILL) {
+                MaterialTheme.colorScheme.surface.copy(alpha = clampedOpacity)
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = clampedOpacity)
+            }
+            val border = if (metaStyle == ThemeMetaStyle.OUTLINED_PILL) {
+                BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f))
+            } else {
+                null
+            }
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = containerColor,
+                border = border,
+                modifier = modifier.then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier),
+            ) {
+                Text(
+                    text = text,
+                    style = labelStyle,
+                    color = textColor,
+                    maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * 半透明 SIM 卡徽章，随主题底色不透明度缩放，并确保图标与文字严格垂直居中。
+ */
+@Composable
+internal fun MessageSimBadge(
+    simName: String,
+    backdropOpacity: Float,
+    outlined: Boolean = false,
+    modifier: Modifier = Modifier,
+) {
+    val labelStyle = MaterialTheme.typography.labelSmall.copy(
+        platformStyle = PlatformTextStyle(includeFontPadding = false),
+    )
+    val clampedOpacity = backdropOpacity.coerceIn(0.50f, 1f)
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = clampedOpacity),
+        border = if (outlined) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f)) else null,
+        modifier = modifier,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            Icon(
+                painter = painterResource(id = R.drawable.ic_sim),
+                contentDescription = stringResource(R.string.msg_sim_content_description),
+                modifier = Modifier.size(11.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = simName,
+                style = labelStyle,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+            )
+        }
     }
 }

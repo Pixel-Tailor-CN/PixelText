@@ -56,6 +56,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import vip.mystery0.pixel.text.R
@@ -66,7 +67,9 @@ import vip.mystery0.pixel.text.domain.theme.DEFAULT_BUTTON_CORNER_DP
 import vip.mystery0.pixel.text.domain.theme.DEFAULT_CARD_CORNER_DP
 import vip.mystery0.pixel.text.domain.theme.DEFAULT_CONTAINER_CORNER_DP
 import vip.mystery0.pixel.text.domain.theme.DEFAULT_INPUT_CORNER_DP
+import vip.mystery0.pixel.text.domain.theme.DEFAULT_INPUT_OPACITY
 import vip.mystery0.pixel.text.domain.theme.DEFAULT_LIST_CARD_CORNER_DP
+import vip.mystery0.pixel.text.domain.theme.DEFAULT_META_BACKDROP_OPACITY
 import vip.mystery0.pixel.text.domain.theme.DEFAULT_SMART_CARD_OPACITY
 import vip.mystery0.pixel.text.domain.theme.DEFAULT_THEME_FONT_SCALE
 import vip.mystery0.pixel.text.domain.theme.DEFAULT_THEME_LINE_HEIGHT_MULTIPLIER
@@ -78,7 +81,9 @@ import vip.mystery0.pixel.text.domain.theme.MAX_CARD_CORNER_DP
 import vip.mystery0.pixel.text.domain.theme.MAX_CONTAINER_CORNER_DP
 import vip.mystery0.pixel.text.domain.theme.MAX_CONVERSATION_INPUT_PLACEHOLDER_LENGTH
 import vip.mystery0.pixel.text.domain.theme.MAX_INPUT_CORNER_DP
+import vip.mystery0.pixel.text.domain.theme.MAX_INPUT_OPACITY
 import vip.mystery0.pixel.text.domain.theme.MAX_LIST_CARD_CORNER_DP
+import vip.mystery0.pixel.text.domain.theme.MAX_META_BACKDROP_OPACITY
 import vip.mystery0.pixel.text.domain.theme.MAX_SMART_CARD_OPACITY
 import vip.mystery0.pixel.text.domain.theme.MAX_THEME_BLUR_RADIUS_DP
 import vip.mystery0.pixel.text.domain.theme.MAX_THEME_FONT_SCALE
@@ -91,7 +96,9 @@ import vip.mystery0.pixel.text.domain.theme.MIN_BUTTON_CORNER_DP
 import vip.mystery0.pixel.text.domain.theme.MIN_CARD_CORNER_DP
 import vip.mystery0.pixel.text.domain.theme.MIN_CONTAINER_CORNER_DP
 import vip.mystery0.pixel.text.domain.theme.MIN_INPUT_CORNER_DP
+import vip.mystery0.pixel.text.domain.theme.MIN_INPUT_OPACITY
 import vip.mystery0.pixel.text.domain.theme.MIN_LIST_CARD_CORNER_DP
+import vip.mystery0.pixel.text.domain.theme.MIN_META_BACKDROP_OPACITY
 import vip.mystery0.pixel.text.domain.theme.MIN_SMART_CARD_OPACITY
 import vip.mystery0.pixel.text.domain.theme.MIN_THEME_BLUR_RADIUS_DP
 import vip.mystery0.pixel.text.domain.theme.MIN_THEME_FONT_SCALE
@@ -119,6 +126,7 @@ import vip.mystery0.pixel.text.domain.theme.ThemeFieldOverrideKind
 import vip.mystery0.pixel.text.domain.theme.ThemeListColorField
 import vip.mystery0.pixel.text.domain.theme.ThemeListDividerStyle
 import vip.mystery0.pixel.text.domain.theme.ThemeListLayoutStyle
+import vip.mystery0.pixel.text.domain.theme.ThemeMetaStyle
 import vip.mystery0.pixel.text.domain.theme.ThemeMode
 import vip.mystery0.pixel.text.domain.theme.ThemePaletteStyle
 import vip.mystery0.pixel.text.domain.theme.ThemeShapes
@@ -1093,6 +1101,34 @@ internal fun DetailEditorSectionContent(
             }
         }
 
+        EditorSectionBlock(title = stringResource(R.string.theme_detail_meta_section)) {
+            EditorGroupedItem(first = true, last = false) {
+                EditorChipGroupRow(
+                    title = stringResource(R.string.theme_detail_meta_style_title),
+                    options = listOf(
+                        ThemeMetaStyle.PLAIN to stringResource(R.string.theme_detail_meta_plain),
+                        ThemeMetaStyle.FROSTED_PILL to stringResource(R.string.theme_detail_meta_frosted),
+                        ThemeMetaStyle.OUTLINED_PILL to stringResource(R.string.theme_detail_meta_outlined),
+                    ),
+                    selected = visuals.detail.metaStyle,
+                    enabled = visualEnabled,
+                    onSelect = viewModel::setDetailMetaStyle,
+                )
+            }
+            EditorGroupedItem(first = false, last = true) {
+                EditorSliderRow(
+                    title = stringResource(R.string.theme_detail_meta_opacity_title),
+                    valueLabel = "${(visuals.detail.metaBackdropOpacity * 100f).roundToInt()}%",
+                    value = visuals.detail.metaBackdropOpacity,
+                    range = MIN_META_BACKDROP_OPACITY..MAX_META_BACKDROP_OPACITY,
+                    enabled = visualEnabled,
+                    showReset = visualEnabled && visuals.detail.metaBackdropOpacity != DEFAULT_META_BACKDROP_OPACITY,
+                    onReset = { viewModel.setDetailMetaBackdropOpacity(DEFAULT_META_BACKDROP_OPACITY) },
+                    onValueChange = viewModel::setDetailMetaBackdropOpacity,
+                )
+            }
+        }
+
         EditorSectionBlock(title = stringResource(R.string.theme_detail_input_section)) {
             EditorGroupedItem(first = true, last = false) {
                 EditorColorRow(
@@ -1103,6 +1139,18 @@ internal fun DetailEditorSectionContent(
                     enabled = visualEnabled,
                     onClick = { onOpenColorPicker(EditorColorDialogTarget.DETAIL_INPUT_BACKGROUND) },
                     onUndo = { viewModel.setDetailColor(ready.previewMode, ThemeDetailColorField.INPUT_BACKGROUND, ThemeColorInput.UseAuthorOriginal) },
+                )
+            }
+            EditorGroupedItem(first = false, last = false) {
+                EditorSliderRow(
+                    title = stringResource(R.string.theme_detail_input_opacity_title),
+                    valueLabel = "${(visuals.detail.inputBackgroundOpacity * 100f).roundToInt()}%",
+                    value = visuals.detail.inputBackgroundOpacity,
+                    range = MIN_INPUT_OPACITY..MAX_INPUT_OPACITY,
+                    enabled = visualEnabled,
+                    showReset = visualEnabled && visuals.detail.inputBackgroundOpacity != DEFAULT_INPUT_OPACITY,
+                    onReset = { viewModel.setDetailInputBackgroundOpacity(DEFAULT_INPUT_OPACITY) },
+                    onValueChange = viewModel::setDetailInputBackgroundOpacity,
                 )
             }
             EditorGroupedItem(first = false, last = false) {
@@ -1593,7 +1641,14 @@ private fun <T> EditorChipGroupRow(
                     selected = option == selected,
                     onClick = { onSelect(option) },
                     enabled = enabled,
-                    label = { Text(label) },
+                    label = {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                platformStyle = PlatformTextStyle(includeFontPadding = false),
+                            ),
+                        )
+                    },
                 )
             }
         }
@@ -1655,7 +1710,9 @@ private fun EditorSliderRow(
                 ) {
                     Text(
                         text = valueLabel,
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            platformStyle = PlatformTextStyle(includeFontPadding = false),
+                        ),
                         color = if (enabled) {
                             MaterialTheme.colorScheme.onSecondaryContainer
                         } else {
@@ -1955,7 +2012,10 @@ internal fun ModifiedBadge(text: String) {
     ) {
         Text(
             text = text,
-            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontWeight = FontWeight.SemiBold,
+                platformStyle = PlatformTextStyle(includeFontPadding = false),
+            ),
             color = MaterialTheme.colorScheme.onTertiaryContainer,
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
         )

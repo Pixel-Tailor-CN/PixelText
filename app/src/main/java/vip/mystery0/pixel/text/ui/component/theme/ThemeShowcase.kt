@@ -60,6 +60,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
@@ -95,7 +96,7 @@ object ThemeShowcaseDefaults {
     val ThumbnailShape: Shape = RoundedCornerShape(14.dp)
     val ControlsContainerShape: Shape = RoundedCornerShape(20.dp)
     val ControlsItemShape: Shape = RoundedCornerShape(16.dp)
-    val CompactPreviewHeight: Dp = 236.dp
+    val CompactPreviewHeight: Dp = 252.dp
     val LargeFontPreviewHeight: Dp = 196.dp
     val ShortViewportPreviewHeight: Dp = 156.dp
     val ThumbnailMinHeight: Dp = 84.dp
@@ -443,6 +444,7 @@ private fun ShowcaseCompactControlsRow(
                                     text = stringResource(page.labelRes()),
                                     style = MaterialTheme.typography.labelMedium.copy(
                                         fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                        platformStyle = PlatformTextStyle(includeFontPadding = false),
                                     ),
                                     color = fg,
                                     maxLines = 1,
@@ -485,7 +487,10 @@ private fun ShowcaseCompactControlsRow(
                     )
                     Text(
                         text = modeLabel,
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            platformStyle = PlatformTextStyle(includeFontPadding = false),
+                        ),
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                     )

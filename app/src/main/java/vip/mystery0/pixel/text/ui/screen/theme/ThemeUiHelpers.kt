@@ -405,12 +405,20 @@ fun computeThemeCompareChanges(
         add(ThemeCompareDiffEntry(ThemeEditorSection.DETAIL, null, ThemeCompareField.DETAIL_TINT_FROM_BG, ThemeCompareChangeKind.MODIFIED))
     }
     if ((overrides.detail.bubbleStyle != null || overrides.detail.bubbleOpacity != null ||
-            overrides.detail.bubbleDensity != null) &&
+            overrides.detail.bubbleDensity != null || overrides.detail.metaStyle != null ||
+            overrides.detail.metaBackdropOpacity != null) &&
         (original.detail.bubbleStyle != effective.detail.bubbleStyle ||
             original.detail.bubbleOpacity != effective.detail.bubbleOpacity ||
-            original.detail.bubbleDensity != effective.detail.bubbleDensity)
+            original.detail.bubbleDensity != effective.detail.bubbleDensity ||
+            original.detail.metaStyle != effective.detail.metaStyle ||
+            original.detail.metaBackdropOpacity != effective.detail.metaBackdropOpacity)
     ) {
         add(ThemeCompareDiffEntry(ThemeEditorSection.DETAIL, null, ThemeCompareField.DETAIL_BUBBLE_STYLE, ThemeCompareChangeKind.MODIFIED))
+    }
+    if (overrides.detail.inputBackgroundOpacity != null &&
+        original.detail.inputBackgroundOpacity != effective.detail.inputBackgroundOpacity
+    ) {
+        add(ThemeCompareDiffEntry(ThemeEditorSection.DETAIL, null, ThemeCompareField.DETAIL_INPUT_BACKGROUND, ThemeCompareChangeKind.MODIFIED))
     }
     if ((overrides.detail.smartCardStyle != null || overrides.detail.smartCardOpacity != null) &&
         (original.detail.smartCardStyle != effective.detail.smartCardStyle ||
