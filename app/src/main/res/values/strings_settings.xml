@@ -424,7 +424,6 @@
     <string name="settings_customization_same_bg_title">Share background across light &amp; dark</string>
     <string name="settings_customization_bg_colors_title">Dynamic colors from background</string>
     <string name="settings_customization_bg_colors_off">Follow system colors</string>
-    <string name="settings_customization_bg_colors_missing">Background file missing; using system colors</string>
     <string name="settings_customization_bg_colors_none">No valid background; using system colors</string>
     <string name="settings_customization_bg_colors_loading">Extracting colors</string>
     <string name="settings_customization_bg_colors_applied">Background colors applied</string>

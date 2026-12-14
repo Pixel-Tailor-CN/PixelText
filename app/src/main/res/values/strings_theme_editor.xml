@@ -126,7 +126,7 @@
     <string name="theme_editor_high_contrast_banner">System high-contrast text is on. Custom colors and backgrounds are paused and restore automatically when turned off. Reading preferences still apply.</string>
     <string name="theme_editor_builtin_notice">Built-in default cannot be overwritten. Changes to reading preferences save directly; visual edits save as a new theme.</string>
     <string name="theme_editor_tab_global">Global</string>
-    <string name="theme_editor_tab_list">Conversations</string>
+    <string name="theme_editor_tab_list">List</string>
     <string name="theme_editor_tab_detail">Detail</string>
     <string name="theme_editor_saved_applied">Saved and applied</string>
     <string name="theme_editor_save_as_new_title">Save as new theme</string>

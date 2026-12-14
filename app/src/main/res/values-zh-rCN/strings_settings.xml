@@ -424,7 +424,6 @@
     <string name="settings_customization_same_bg_title">日间与暗黑共用背景</string>
     <string name="settings_customization_bg_colors_title">背景取色</string>
     <string name="settings_customization_bg_colors_off">跟随系统配色</string>
-    <string name="settings_customization_bg_colors_missing">背景文件缺失，暂时使用系统颜色</string>
     <string name="settings_customization_bg_colors_none">未设置有效背景，暂时使用系统颜色</string>
     <string name="settings_customization_bg_colors_loading">正在提取配色</string>
     <string name="settings_customization_bg_colors_applied">已应用背景配色</string>
