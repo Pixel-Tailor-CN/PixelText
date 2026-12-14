@@ -90,10 +90,12 @@ import vip.mystery0.pixel.text.ui.component.theme.ConversationDetailPreviewMessa
 import vip.mystery0.pixel.text.ui.component.theme.ConversationDetailPreviewTheme
 import vip.mystery0.pixel.text.ui.component.theme.ThemeColorPickerSheet
 import vip.mystery0.pixel.text.ui.screen.mock.MockMessageFactory
+import vip.mystery0.pixel.text.ui.theme.BackgroundDynamicColorStatus
 import vip.mystery0.pixel.text.ui.theme.LocalThemeLibrary
 import vip.mystery0.pixel.text.ui.theme.rememberConversationBackgroundColorScheme
 import vip.mystery0.pixel.text.ui.theme.rememberResolvedThemeBackground
 import vip.mystery0.pixel.text.ui.theme.rememberThemeAssetScope
+import vip.mystery0.pixel.text.ui.theme.resolveBackgroundCustomizationUiStatus
 import vip.mystery0.pixel.text.ui.theme.resolveConversationDetailDefaultColors
 import vip.mystery0.pixel.text.ui.theme.resolveConversationDetailStyle
 import vip.mystery0.pixel.text.ui.theme.resolveGlobalColorScheme
@@ -196,16 +198,17 @@ fun ConversationDetailCustomizationScreen(
         )
     }
 
+    val capturedTarget = previewBackgroundTarget
     val resolvedPreviewBackground = rememberResolvedThemeBackground(
-        reference = previewBackgroundTarget?.reference,
+        reference = capturedTarget?.reference,
         repoScope = themeAssetScope,
-        revisionKey = previewBackgroundTarget,
+        revisionKey = capturedTarget,
         resolveFile = { ref ->
-            val draft = previewBackgroundTarget?.draft
-            if (draft != null) {
-                themeAssetRepository.resolve(draft)
+            if (capturedTarget == null || capturedTarget.reference != ref) {
+                null
             } else {
-                themeAssetRepository.resolve(ref)
+                capturedTarget.draft?.let(themeAssetRepository::resolve)
+                    ?: themeAssetRepository.resolve(ref)
             }
         },
     )
@@ -376,11 +379,16 @@ fun ConversationDetailCustomizationScreen(
                 val backgroundMode = module.backgroundMode(state.previewMode)
                 val appearance = module.appearance(backgroundMode)
                 val hasBackground = appearance.backgroundImage != null
-                // 由后台加载与解码统一结果判定是否丢失或损坏；加载中与高对比度禁图时不误报丢失。
-                val backgroundMissing = !state.highTextContrastEnabled &&
-                    hasBackground &&
-                    !resolvedPreviewBackground.isLoading &&
-                    !resolvedPreviewBackground.isAvailable
+                val backgroundUiStatus = resolveBackgroundCustomizationUiStatus(
+                    highTextContrastEnabled = state.highTextContrastEnabled,
+                    generateColorsFromBackgroundImage = module.generateColorsFromBackgroundImage,
+                    hasBackgroundReference = hasBackground,
+                    backgroundLoading = resolvedPreviewBackground.isLoading,
+                    backgroundAvailable = resolvedPreviewBackground.isAvailable,
+                    colorsLoading = backgroundColorsLoading,
+                    colorsApplied = backgroundColorsApplied,
+                )
+                val backgroundMissing = backgroundUiStatus.isBackgroundMissingOrInvalid
                 val backgroundCustomizationEnabled =
                     !state.highTextContrastEnabled && interactionsEnabled
                 val currentModeOwnsBackground = !module.useSameBackgroundImage ||
@@ -428,18 +436,21 @@ fun ConversationDetailCustomizationScreen(
                         supportingContent = {
                             Text(
                                 stringResource(
-                                    when {
-                                        !module.generateColorsFromBackgroundImage ->
+                                    when (backgroundUiStatus.dynamicColorStatus) {
+                                        BackgroundDynamicColorStatus.HIGH_CONTRAST_PAUSED ->
+                                            R.string.theme_customization_bg_colors_high_contrast
+                                        BackgroundDynamicColorStatus.DISABLED ->
                                             R.string.settings_customization_bg_colors_off
-                                        backgroundMissing ->
-                                            R.string.settings_customization_bg_colors_missing
-                                        !hasBackground ->
+                                        BackgroundDynamicColorStatus.NO_BACKGROUND ->
                                             R.string.settings_customization_bg_colors_none
-                                        backgroundColorsLoading ->
+                                        BackgroundDynamicColorStatus.LOADING ->
                                             R.string.settings_customization_bg_colors_loading
-                                        backgroundColorsApplied ->
+                                        BackgroundDynamicColorStatus.BACKGROUND_UNAVAILABLE ->
+                                            R.string.theme_customization_bg_colors_unavailable
+                                        BackgroundDynamicColorStatus.APPLIED ->
                                             R.string.settings_customization_bg_colors_applied
-                                        else -> R.string.settings_customization_bg_colors_failed
+                                        BackgroundDynamicColorStatus.EXTRACTION_FAILED ->
+                                            R.string.settings_customization_bg_colors_failed
                                     },
                                 ),
                             )
