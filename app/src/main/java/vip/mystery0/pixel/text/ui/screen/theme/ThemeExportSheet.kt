@@ -169,6 +169,7 @@ fun ThemeExportSheet(
                     val chooserResult = uriGateway.buildShareChooserIntent(
                         shareFile = event.shareFile,
                         displayLabel = event.displayLabel,
+                        displayName = buildSuggestedThemeExportFilename(event.displayLabel),
                         chooserTitle = resources.getString(R.string.theme_package_export_chooser_title),
                     )
                     chooserResult.fold(

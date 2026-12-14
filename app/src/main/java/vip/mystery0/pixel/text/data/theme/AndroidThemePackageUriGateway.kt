@@ -211,10 +211,11 @@ class AndroidThemePackageUriGateway(
     fun buildShareChooserIntent(
         shareFile: File,
         displayLabel: String,
+        displayName: String,
         chooserTitle: String,
     ): Result<Intent> = runCatching {
         val authority = "${BuildConfig.APPLICATION_ID}.theme.share"
-        val shareUri = FileProvider.getUriForFile(appContext, authority, shareFile)
+        val shareUri = FileProvider.getUriForFile(appContext, authority, shareFile, displayName)
         val sendIntent = Intent(Intent.ACTION_SEND).apply {
             type = THEME_PACKAGE_MIME_TYPE
             putExtra(Intent.EXTRA_STREAM, shareUri)
