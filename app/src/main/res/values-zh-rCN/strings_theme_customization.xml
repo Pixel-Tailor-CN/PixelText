@@ -1,0 +1,4 @@
+<resources>
+    <string name="theme_customization_bg_colors_high_contrast">高对比度文字已开启，背景取色已跳过</string>
+    <string name="theme_customization_bg_colors_unavailable">背景图片缺失或损坏，暂无法取色</string>
+</resources>

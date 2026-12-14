@@ -15,7 +15,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
@@ -65,7 +64,7 @@ fun rememberResolvedThemeBackground(
     val targetHeightPx = remember(displayMetrics) {
         displayMetrics.heightPixels.coerceIn(1, MAX_BACKGROUND_EDGE_PX)
     }
-    val currentResolveFile by rememberUpdatedState(resolveFile)
+    val requestResolveFile = resolveFile
     val assetId = reference?.assetId
     val requestKey = remember(repoScope, assetId, revisionKey, targetWidthPx, targetHeightPx) {
         ThemeBackgroundRequestKey(
@@ -87,7 +86,7 @@ fun rememberResolvedThemeBackground(
         value = sharedBackgroundLoader.load(
             requestKey = requestKey,
             reference = reference,
-            resolveFile = { ref -> currentResolveFile(ref) },
+            resolveFile = requestResolveFile,
             decode = ::decodeThemeBackground,
         )
     }

@@ -1,0 +1,4 @@
+<resources>
+    <string name="theme_customization_bg_colors_high_contrast">Paused while high-contrast text is on; using system colors</string>
+    <string name="theme_customization_bg_colors_unavailable">Background image missing or unreadable; using theme colors</string>
+</resources>

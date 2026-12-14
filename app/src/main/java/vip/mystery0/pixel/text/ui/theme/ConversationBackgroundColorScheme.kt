@@ -40,20 +40,54 @@ data class ConversationBackgroundColorSchemeResult(
     val isLoading: Boolean,
 )
 
-private sealed interface SeedColorState {
+internal data class SeedColorRequestKey(
+    val enabled: Boolean,
+    val waitingForBackground: Boolean,
+    val contentStamp: String?,
+)
+
+internal sealed interface SeedColorState {
     data object Disabled : SeedColorState
     data object Loading : SeedColorState
     data object Unavailable : SeedColorState
     data class Ready(val color: Int) : SeedColorState
 }
 
-private data class KeyedSeedColorState(
-    val cacheKey: String?,
+internal data class KeyedSeedColorState(
+    val requestKey: SeedColorRequestKey,
     val state: SeedColorState,
 )
 
+internal fun computeInitialSeedColorState(
+    requestKey: SeedColorRequestKey,
+    cachedSeed: Int?,
+): SeedColorState = when {
+    !requestKey.enabled -> SeedColorState.Disabled
+    requestKey.waitingForBackground -> SeedColorState.Loading
+    requestKey.contentStamp == null -> SeedColorState.Unavailable
+    cachedSeed != null -> SeedColorState.Ready(cachedSeed)
+    else -> SeedColorState.Loading
+}
+
+internal fun resolveEffectiveSeedColorResult(
+    requestKey: SeedColorRequestKey,
+    keyedState: KeyedSeedColorState,
+    cachedSeed: Int?,
+): BackgroundSeedColorResult {
+    val effectiveState = if (keyedState.requestKey == requestKey) {
+        keyedState.state
+    } else {
+        computeInitialSeedColorState(requestKey, cachedSeed)
+    }
+    return BackgroundSeedColorResult(
+        seedColor = (effectiveState as? SeedColorState.Ready)?.color,
+        isLoading = effectiveState == SeedColorState.Loading,
+    )
+}
+
 /**
  * 复用统一背景图加载结果提取主色种子，零主线程磁盘 stat，并在图失效时即时停用局部取色。
+ * 将 enabled、waitingForBackground 与 contentStamp 纳入复合键，避免同为 null 切换时残留一帧 loading。
  */
 @Composable
 fun rememberConversationBackgroundSeedColor(
@@ -64,42 +98,45 @@ fun rememberConversationBackgroundSeedColor(
         if (enabled && background.isAvailable) background.contentStamp else null
     }
     val waitingForBackground = enabled && background.isLoading
+    val activeFile = if (activeStamp != null) background.file else null
+    val requestKey = remember(enabled, waitingForBackground, activeStamp) {
+        SeedColorRequestKey(
+            enabled = enabled,
+            waitingForBackground = waitingForBackground,
+            contentStamp = activeStamp,
+        )
+    }
     val cachedSeed = remember(activeStamp) {
         activeStamp?.let(::peekCachedSeedColor)
     }
-    val initialForKey = when {
-        !enabled -> SeedColorState.Disabled
-        waitingForBackground -> SeedColorState.Loading
-        activeStamp == null -> SeedColorState.Unavailable
-        cachedSeed != null -> SeedColorState.Ready(cachedSeed)
-        else -> SeedColorState.Loading
+    val initialForKey = remember(requestKey, cachedSeed) {
+        computeInitialSeedColorState(requestKey, cachedSeed)
     }
     val keyedState by produceState(
-        initialValue = KeyedSeedColorState(activeStamp, initialForKey),
-        enabled,
-        activeStamp,
-        waitingForBackground,
+        initialValue = KeyedSeedColorState(requestKey, initialForKey),
+        requestKey,
+        activeFile,
     ) {
-        if (!enabled) {
-            value = KeyedSeedColorState(activeStamp, SeedColorState.Disabled)
+        if (!requestKey.enabled) {
+            value = KeyedSeedColorState(requestKey, SeedColorState.Disabled)
             return@produceState
         }
-        if (waitingForBackground) {
-            value = KeyedSeedColorState(activeStamp, SeedColorState.Loading)
+        if (requestKey.waitingForBackground) {
+            value = KeyedSeedColorState(requestKey, SeedColorState.Loading)
             return@produceState
         }
-        val stamp = activeStamp
-        val file = background.file
+        val stamp = requestKey.contentStamp
+        val file = activeFile
         if (stamp == null || file == null) {
-            value = KeyedSeedColorState(activeStamp, SeedColorState.Unavailable)
+            value = KeyedSeedColorState(requestKey, SeedColorState.Unavailable)
             return@produceState
         }
         val hit = peekCachedSeedColor(stamp)
         if (hit != null) {
-            value = KeyedSeedColorState(stamp, SeedColorState.Ready(hit))
+            value = KeyedSeedColorState(requestKey, SeedColorState.Ready(hit))
             return@produceState
         }
-        value = KeyedSeedColorState(stamp, SeedColorState.Loading)
+        value = KeyedSeedColorState(requestKey, SeedColorState.Loading)
         val extracted = withContext(Dispatchers.IO) {
             coroutineContext.ensureActive()
             extractSeedColor(file).also {
@@ -108,19 +145,15 @@ fun rememberConversationBackgroundSeedColor(
         }
         value = if (extracted != null) {
             putCachedSeedColor(stamp, extracted)
-            KeyedSeedColorState(stamp, SeedColorState.Ready(extracted))
+            KeyedSeedColorState(requestKey, SeedColorState.Ready(extracted))
         } else {
-            KeyedSeedColorState(stamp, SeedColorState.Unavailable)
+            KeyedSeedColorState(requestKey, SeedColorState.Unavailable)
         }
     }
-    val effectiveState = if (keyedState.cacheKey == activeStamp) {
-        keyedState.state
-    } else {
-        initialForKey
-    }
-    return BackgroundSeedColorResult(
-        seedColor = (effectiveState as? SeedColorState.Ready)?.color,
-        isLoading = effectiveState == SeedColorState.Loading,
+    return resolveEffectiveSeedColorResult(
+        requestKey = requestKey,
+        keyedState = keyedState,
+        cachedSeed = cachedSeed,
     )
 }
 
