@@ -223,5 +223,59 @@ class ConversationBackgroundStatusTest {
         )
         assertFalse(waitToCachedReady.isLoading)
         assertEquals(0xFF1A73E8.toInt(), waitToCachedReady.seedColor)
+
+        // 5. 同键采纳（Ready 且无缓存）：异步提取完成后，即使未命中内存缓存也必须直接采用 keyedState.state
+        val committedReadyState = KeyedSeedColorState(
+            requestKey = readyKey,
+            state = SeedColorState.Ready(0xFF2E7D32.toInt()),
+        )
+        val sameKeyReady = resolveEffectiveSeedColorResult(
+            requestKey = readyKey,
+            keyedState = committedReadyState,
+            cachedSeed = null,
+        )
+        assertFalse(sameKeyReady.isLoading)
+        assertEquals(0xFF2E7D32.toInt(), sameKeyReady.seedColor)
+
+        // 6. 同键采纳（Unavailable 且无缓存，如全透明图取色失败）：不得退回 computeInitialSeedColorState -> Loading
+        val committedUnavailableState = KeyedSeedColorState(
+            requestKey = readyKey,
+            state = SeedColorState.Unavailable,
+        )
+        val sameKeyUnavailable = resolveEffectiveSeedColorResult(
+            requestKey = readyKey,
+            keyedState = committedUnavailableState,
+            cachedSeed = null,
+        )
+        assertFalse(sameKeyUnavailable.isLoading)
+        assertNull(sameKeyUnavailable.seedColor)
+
+        // 7. 同一内容戳但新构造的等值键（不同键对象与不同 String 实例）且无缓存时，仍保留实际完成结果
+        val rebuiltSameStampKey = SeedColorRequestKey(
+            enabled = true,
+            waitingForBackground = false,
+            contentStamp = buildString { append("stamp_valid") },
+        )
+        val sameStampNewInstanceReady = resolveEffectiveSeedColorResult(
+            requestKey = rebuiltSameStampKey,
+            keyedState = committedReadyState,
+            cachedSeed = null,
+        )
+        assertFalse(sameStampNewInstanceReady.isLoading)
+        assertEquals(0xFF2E7D32.toInt(), sameStampNewInstanceReady.seedColor)
+
+        // 8. 失配反对照：原图 A 的 Ready 状态配新图 B（不同内容戳）且无缓存时，回到 isLoading = true、seedColor = null
+        val differentStampKey = SeedColorRequestKey(
+            enabled = true,
+            waitingForBackground = false,
+            contentStamp = "stamp_other",
+        )
+        val differentStampFallback = resolveEffectiveSeedColorResult(
+            requestKey = differentStampKey,
+            keyedState = committedReadyState,
+            cachedSeed = null,
+        )
+        assertTrue(differentStampFallback.isLoading)
+        assertNull(differentStampFallback.seedColor)
     }
 }
