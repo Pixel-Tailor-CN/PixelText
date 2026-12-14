@@ -3,12 +3,12 @@ package vip.mystery0.pixel.text.ui.message.cards
 import android.content.Intent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -21,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.LinkAnnotation
@@ -34,6 +35,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import vip.mystery0.pixel.text.R
+import vip.mystery0.pixel.text.domain.theme.ThemeBubbleStyle
+import vip.mystery0.pixel.text.domain.theme.ThemeBubbleTailStyle
+import vip.mystery0.pixel.text.domain.theme.ThemeDensity
+import vip.mystery0.pixel.text.ui.theme.LocalResolvedThemeRenderState
+import vip.mystery0.pixel.text.ui.theme.ResolvedOriginalMessageStyle
+import vip.mystery0.pixel.text.ui.theme.ResolvedThemeShapes
 import vip.mystery0.pixel.text.ui.theme.readableLinkColor
 
 private const val DefaultOriginalTextScale = 1f
@@ -47,19 +54,62 @@ fun OriginalTextCard(
     textScale: Float = DefaultOriginalTextScale,
     backgroundColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
     textColor: Color = MaterialTheme.colorScheme.onSurface,
+    messageStyle: ResolvedOriginalMessageStyle? = null,
+    shapesOverride: ResolvedThemeShapes? = null,
 ) {
     val colorScheme = MaterialTheme.colorScheme
-    val resolvedBackgroundTarget =
-        if (isSelected) colorScheme.inverseSurface else backgroundColor
+    val shapes = shapesOverride ?: LocalResolvedThemeRenderState.current?.shapes ?: ResolvedThemeShapes()
+    val bubbleStyle = messageStyle?.bubbleStyle ?: ThemeBubbleStyle.FILLED
+    val bubbleOpacity = (messageStyle?.bubbleOpacity ?: 1f).coerceIn(0.65f, 1f)
+    val bubbleDensity = messageStyle?.bubbleDensity ?: ThemeDensity.STANDARD
+    val lineHeightMultiplier = messageStyle?.lineHeightMultiplier ?: 1f
+
+    val effectiveBaseBackground = when {
+        isSelected -> colorScheme.inverseSurface
+        bubbleStyle == ThemeBubbleStyle.OUTLINED_TRANSLUCENT -> backgroundColor.copy(alpha = (bubbleOpacity * 0.55f).coerceIn(0.18f, 0.72f))
+        bubbleStyle == ThemeBubbleStyle.FLAT_MINIMAL -> backgroundColor.copy(alpha = (bubbleOpacity * 0.85f).coerceIn(0.60f, 1f))
+        else -> backgroundColor.copy(alpha = bubbleOpacity)
+    }
+    val resolvedBackgroundTarget = effectiveBaseBackground
     val resolvedTextTarget =
         if (isSelected) colorScheme.inverseOnSurface else textColor
-    val preferredLink =
-        if (isSelected) colorScheme.inversePrimary else colorScheme.primary
+    val preferredLink = when {
+        isSelected -> colorScheme.inversePrimary
+        messageStyle?.linkColor != null -> messageStyle.linkColor
+        else -> colorScheme.primary
+    }
     val resolvedLinkTarget = readableLinkColor(
         preferred = preferredLink,
         textColor = resolvedTextTarget,
-        backgroundColor = resolvedBackgroundTarget,
+        backgroundColor = if (resolvedBackgroundTarget.alpha < 0.7f) colorScheme.surface else resolvedBackgroundTarget,
     )
+    val explicitBorder = if (isReceived) messageStyle?.receivedBubbleBorderColor else messageStyle?.sentBubbleBorderColor
+    val resolvedBorder: BorderStroke? = when {
+        isSelected -> null
+        bubbleStyle == ThemeBubbleStyle.FILLED_OUTLINED -> BorderStroke(
+            width = 1.dp,
+            color = explicitBorder ?: colorScheme.outlineVariant,
+        )
+        bubbleStyle == ThemeBubbleStyle.OUTLINED_TRANSLUCENT -> BorderStroke(
+            width = 1.25.dp,
+            color = explicitBorder ?: colorScheme.outline.copy(alpha = 0.75f),
+        )
+        explicitBorder != null -> BorderStroke(1.dp, explicitBorder)
+        else -> null
+    }
+    val bubbleShape: Shape = shapes.bubbleShape(isReceived)
+    val horizontalPad = when (bubbleDensity) {
+        ThemeDensity.COMPACT -> 10.dp
+        ThemeDensity.STANDARD -> 12.dp
+        ThemeDensity.COMFORTABLE -> 16.dp
+    }
+    val verticalPad = when (bubbleDensity) {
+        ThemeDensity.COMPACT -> 8.dp
+        ThemeDensity.STANDARD -> 11.dp
+        ThemeDensity.COMFORTABLE -> 14.dp
+    }
+    val tailExtraStart = if (shapes.bubbleTailStyle == ThemeBubbleTailStyle.SPEECH_TAIL && isReceived) 6.dp else 0.dp
+    val tailExtraEnd = if (shapes.bubbleTailStyle == ThemeBubbleTailStyle.SPEECH_TAIL && !isReceived) 6.dp else 0.dp
 
     val resolvedBackground by animateColorAsState(
         targetValue = resolvedBackgroundTarget,
@@ -140,15 +190,19 @@ fun OriginalTextCard(
     }
 
     Surface(
-        shape = if (isReceived) {
-            RoundedCornerShape(16.dp, 16.dp, 16.dp, 4.dp)
-        } else {
-            RoundedCornerShape(16.dp, 16.dp, 4.dp, 16.dp)
-        },
+        shape = bubbleShape,
         color = resolvedBackground,
+        border = resolvedBorder,
         modifier = Modifier.widthIn(max = 320.dp)
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
+        Column(
+            modifier = Modifier.padding(
+                start = horizontalPad + tailExtraStart,
+                end = horizontalPad + tailExtraEnd,
+                top = verticalPad,
+                bottom = verticalPad,
+            ),
+        ) {
             if (!subject.isNullOrBlank()) {
                 Text(
                     text = subject,
@@ -156,7 +210,7 @@ fun OriginalTextCard(
                         color = resolvedText,
                         fontWeight = FontWeight.Bold,
                         fontSize = scaledSubjectFontSize,
-                        lineHeight = MaterialTheme.typography.titleMedium.lineHeight.scaledBy(textScale),
+                        lineHeight = MaterialTheme.typography.titleMedium.lineHeight.scaledBy(textScale * lineHeightMultiplier),
                     )
                 )
                 if (content.isNotBlank()) {
@@ -169,7 +223,7 @@ fun OriginalTextCard(
                     style = MaterialTheme.typography.bodyLarge.copy(
                         color = resolvedText,
                         fontSize = scaledBodyFontSize,
-                        lineHeight = MaterialTheme.typography.bodyLarge.lineHeight.scaledBy(textScale),
+                        lineHeight = MaterialTheme.typography.bodyLarge.lineHeight.scaledBy(textScale * lineHeightMultiplier),
                     )
                 )
             }

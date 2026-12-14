@@ -62,11 +62,18 @@ data class InitialThemeColorPickerSelection(
 
 enum class ThemeCompareField {
     COLOR_SOURCE,
+    PALETTE_STYLE,
+    CONTRAST_LEVEL,
+    AMOLED_DARK,
     COLOR_SHARED,
     LIGHT_SEED,
     DARK_SEED,
+    SHAPES_CORNERS,
+    TYPOGRAPHY,
+    CHROME,
     GLOBAL_BACKGROUND,
     GLOBAL_BACKGROUND_SHARING,
+    LIST_LAYOUT,
     LIST_BACKGROUND,
     LIST_BACKGROUND_SHARING,
     LIST_ROW_BACKGROUND,
@@ -75,9 +82,13 @@ enum class ThemeCompareField {
     LIST_SUMMARY,
     LIST_TIME,
     LIST_UNREAD,
+    LIST_SELECTED_ROW,
     DETAIL_BACKGROUND,
     DETAIL_BACKGROUND_SHARING,
     DETAIL_TINT_FROM_BG,
+    DETAIL_BUBBLE_STYLE,
+    DETAIL_SMART_CARD,
+    DETAIL_PLACEHOLDER,
     DETAIL_RECEIVED_TEXT,
     DETAIL_SENT_TEXT,
     DETAIL_RECEIVED_BUBBLE,
@@ -238,6 +249,24 @@ fun computeThemeCompareChanges(
     if (overrides.colorSource.kind != null && original.colorSource.kind != effective.colorSource.kind) {
         add(ThemeCompareDiffEntry(ThemeEditorSection.GLOBAL, null, ThemeCompareField.COLOR_SOURCE, ThemeCompareChangeKind.MODIFIED))
     }
+    if (overrides.colorSource.paletteStyle != null && original.colorSource.paletteStyle != effective.colorSource.paletteStyle) {
+        add(ThemeCompareDiffEntry(ThemeEditorSection.GLOBAL, null, ThemeCompareField.PALETTE_STYLE, ThemeCompareChangeKind.MODIFIED))
+    }
+    if (overrides.colorSource.contrastLevel != null && original.colorSource.contrastLevel != effective.colorSource.contrastLevel) {
+        add(ThemeCompareDiffEntry(ThemeEditorSection.GLOBAL, null, ThemeCompareField.CONTRAST_LEVEL, ThemeCompareChangeKind.MODIFIED))
+    }
+    if (overrides.colorSource.amoledDark != ThemeToggleOverride.UNSET && original.colorSource.amoledDark != effective.colorSource.amoledDark) {
+        add(ThemeCompareDiffEntry(ThemeEditorSection.GLOBAL, null, ThemeCompareField.AMOLED_DARK, ThemeCompareChangeKind.MODIFIED))
+    }
+    if (!overrides.shapes.isEmpty() && original.shapes != effective.shapes) {
+        add(ThemeCompareDiffEntry(ThemeEditorSection.SHAPES_TYPOGRAPHY, null, ThemeCompareField.SHAPES_CORNERS, ThemeCompareChangeKind.MODIFIED))
+    }
+    if (!overrides.typography.isEmpty() && original.typography != effective.typography) {
+        add(ThemeCompareDiffEntry(ThemeEditorSection.SHAPES_TYPOGRAPHY, null, ThemeCompareField.TYPOGRAPHY, ThemeCompareChangeKind.MODIFIED))
+    }
+    if (!overrides.chrome.isEmpty() && original.chrome != effective.chrome) {
+        add(ThemeCompareDiffEntry(ThemeEditorSection.SHAPES_TYPOGRAPHY, null, ThemeCompareField.CHROME, ThemeCompareChangeKind.MODIFIED))
+    }
     if (overrides.colorSource.useSameSeed != ThemeToggleOverride.UNSET &&
         original.colorSource.useSameSeed != effective.colorSource.useSameSeed
     ) {
@@ -293,6 +322,7 @@ fun computeThemeCompareChanges(
         addColorDiffIfChanged(ThemeEditorSection.LIST, mode, ThemeCompareField.LIST_SUMMARY, ov.summaryColor, origApp.summaryColor != effApp.summaryColor)
         addColorDiffIfChanged(ThemeEditorSection.LIST, mode, ThemeCompareField.LIST_TIME, ov.timestampColor, origApp.timestampColor != effApp.timestampColor)
         addColorDiffIfChanged(ThemeEditorSection.LIST, mode, ThemeCompareField.LIST_UNREAD, ov.unreadIndicatorColor, origApp.unreadIndicatorColor != effApp.unreadIndicatorColor)
+        addColorDiffIfChanged(ThemeEditorSection.LIST, mode, ThemeCompareField.LIST_SELECTED_ROW, ov.selectedRowBackgroundColor, origApp.selectedRowBackgroundColor != effApp.selectedRowBackgroundColor)
     }
 
     addListModeDiffs(
@@ -316,6 +346,15 @@ fun computeThemeCompareChanges(
             original.list.backgrounds.sharedBackgroundImageMode != effective.list.backgrounds.sharedBackgroundImageMode)
     ) {
         add(ThemeCompareDiffEntry(ThemeEditorSection.LIST, null, ThemeCompareField.LIST_BACKGROUND_SHARING, ThemeCompareChangeKind.MODIFIED))
+    }
+    if ((overrides.list.layoutStyle != null || overrides.list.cardCornerDp != null ||
+            overrides.list.density != null || overrides.list.dividerStyle != null) &&
+        (original.list.layoutStyle != effective.list.layoutStyle ||
+            original.list.cardCornerDp != effective.list.cardCornerDp ||
+            original.list.density != effective.list.density ||
+            original.list.dividerStyle != effective.list.dividerStyle)
+    ) {
+        add(ThemeCompareDiffEntry(ThemeEditorSection.LIST, null, ThemeCompareField.LIST_LAYOUT, ThemeCompareChangeKind.MODIFIED))
     }
 
     fun addDetailModeDiffs(
@@ -365,6 +404,23 @@ fun computeThemeCompareChanges(
     ) {
         add(ThemeCompareDiffEntry(ThemeEditorSection.DETAIL, null, ThemeCompareField.DETAIL_TINT_FROM_BG, ThemeCompareChangeKind.MODIFIED))
     }
+    if ((overrides.detail.bubbleStyle != null || overrides.detail.bubbleOpacity != null ||
+            overrides.detail.bubbleDensity != null) &&
+        (original.detail.bubbleStyle != effective.detail.bubbleStyle ||
+            original.detail.bubbleOpacity != effective.detail.bubbleOpacity ||
+            original.detail.bubbleDensity != effective.detail.bubbleDensity)
+    ) {
+        add(ThemeCompareDiffEntry(ThemeEditorSection.DETAIL, null, ThemeCompareField.DETAIL_BUBBLE_STYLE, ThemeCompareChangeKind.MODIFIED))
+    }
+    if ((overrides.detail.smartCardStyle != null || overrides.detail.smartCardOpacity != null) &&
+        (original.detail.smartCardStyle != effective.detail.smartCardStyle ||
+            original.detail.smartCardOpacity != effective.detail.smartCardOpacity)
+    ) {
+        add(ThemeCompareDiffEntry(ThemeEditorSection.DETAIL, null, ThemeCompareField.DETAIL_SMART_CARD, ThemeCompareChangeKind.MODIFIED))
+    }
+    if (overrides.detail.inputPlaceholder != null && original.detail.inputPlaceholder != effective.detail.inputPlaceholder) {
+        add(ThemeCompareDiffEntry(ThemeEditorSection.DETAIL, null, ThemeCompareField.DETAIL_PLACEHOLDER, ThemeCompareChangeKind.MODIFIED))
+    }
 }
 
 private fun MutableList<ThemeCompareDiffEntry>.addColorDiffIfChanged(
@@ -386,7 +442,9 @@ private fun vip.mystery0.pixel.text.domain.theme.ThemeBackground.toCompareKind()
     when (kind) {
         ThemeBackgroundKind.INHERIT -> ThemeCompareChangeKind.INHERIT_GLOBAL
         ThemeBackgroundKind.NONE -> ThemeCompareChangeKind.NO_IMAGE
-        ThemeBackgroundKind.IMAGE -> ThemeCompareChangeKind.MODIFIED
+        ThemeBackgroundKind.IMAGE,
+        ThemeBackgroundKind.GRADIENT,
+        -> ThemeCompareChangeKind.MODIFIED
     }
 
 fun effectiveBackgroundSlotMode(

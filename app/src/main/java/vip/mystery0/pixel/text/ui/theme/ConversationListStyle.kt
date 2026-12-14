@@ -3,11 +3,17 @@ package vip.mystery0.pixel.text.ui.theme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import vip.mystery0.pixel.text.domain.settings.ConversationSwipeAction
+import vip.mystery0.pixel.text.domain.theme.DEFAULT_LIST_CARD_CORNER_DP
 import vip.mystery0.pixel.text.domain.theme.ThemeBackgroundOrigin
 import vip.mystery0.pixel.text.domain.theme.ThemeBackgroundScope
+import vip.mystery0.pixel.text.domain.theme.ThemeDensity
 import vip.mystery0.pixel.text.domain.theme.ThemeImageReference
+import vip.mystery0.pixel.text.domain.theme.ThemeListDividerStyle
+import vip.mystery0.pixel.text.domain.theme.ThemeListLayoutStyle
 import vip.mystery0.pixel.text.domain.theme.ThemeMode
 import vip.mystery0.pixel.text.domain.theme.ThemeVisuals
 import vip.mystery0.pixel.text.domain.theme.normalizeConversationListRowOpacity
@@ -16,7 +22,7 @@ private const val SWIPE_ACTIVE_THRESHOLD_PX = 1f
 
 /**
  * 会话列表系列（首页、归档、垃圾短信）与预览共用的已解析行样式及背景契约。
- * 无背景图时行底色强制保持不透明；多选态与拖拽前景行也提供实色保障。
+ * 无背景时行底色强制保持不透明；多选态与拖拽前景行也提供实色保障。
  */
 @Immutable
 data class ResolvedConversationListStyle(
@@ -33,6 +39,10 @@ data class ResolvedConversationListStyle(
     val unreadIndicatorColor: Color,
     val background: ResolvedConversationBackgroundStyle,
     val hasBackgroundImage: Boolean,
+    val layoutStyle: ThemeListLayoutStyle = ThemeListLayoutStyle.EDGE_TO_EDGE,
+    val cardCornerDp: Dp = DEFAULT_LIST_CARD_CORNER_DP.dp,
+    val density: ThemeDensity = ThemeDensity.STANDARD,
+    val dividerStyle: ThemeListDividerStyle = ThemeListDividerStyle.NONE,
     val customizationSuppressed: Boolean,
 )
 
@@ -57,10 +67,10 @@ fun resolveConversationListStyle(
     highTextContrastEnabled: Boolean,
     isAssetAvailable: (ThemeImageReference) -> Boolean = { true },
 ): ResolvedConversationListStyle {
-    val selectedRowBackgroundColor = colorScheme.secondaryContainer
+    val defaultSelectedBg = colorScheme.secondaryContainer
         .compositeOver(colorScheme.surface)
         .copy(alpha = 1f)
-    val selectedRowContentColor = colorScheme.onSecondaryContainer
+    val defaultSelectedContent = colorScheme.onSecondaryContainer
 
     if (highTextContrastEnabled) {
         val surface = colorScheme.surface.copy(alpha = 1f)
@@ -68,8 +78,8 @@ fun resolveConversationListStyle(
             rowBackgroundColor = surface,
             opaqueRowBackgroundColor = surface,
             rowBackgroundOpacity = 1f,
-            selectedRowBackgroundColor = selectedRowBackgroundColor,
-            selectedRowContentColor = selectedRowContentColor,
+            selectedRowBackgroundColor = defaultSelectedBg,
+            selectedRowContentColor = defaultSelectedContent,
             senderColor = colorScheme.onSurface,
             unreadSummaryColor = colorScheme.onSurface,
             readSummaryColor = colorScheme.onSurface,
@@ -81,6 +91,10 @@ fun resolveConversationListStyle(
                 origin = ThemeBackgroundOrigin.NONE,
             ),
             hasBackgroundImage = false,
+            layoutStyle = visuals.list.layoutStyle,
+            cardCornerDp = visuals.list.cardCornerDp.dp,
+            density = visuals.list.density,
+            dividerStyle = visuals.list.dividerStyle,
             customizationSuppressed = true,
         )
     }
@@ -94,27 +108,46 @@ fun resolveConversationListStyle(
         scope = ThemeBackgroundScope.LIST,
         mode = mode,
         isAssetAvailable = isAssetAvailable,
-    )
-    val hasBackgroundImage = resolvedBg.image != null
-    val baseRowColor = appearance.rowBackgroundColor.resolveOr(colorScheme, colorScheme.surface)
+    ).toUiBackgroundStyle(colorScheme)
+    val hasVisualBackdrop = resolvedBg.hasVisualBackdrop
+    val defaultRowSurface = if (visuals.list.layoutStyle == ThemeListLayoutStyle.EDGE_TO_EDGE) {
+        colorScheme.surface
+    } else {
+        colorScheme.surfaceContainerLow
+    }
+    val baseRowColor = appearance.rowBackgroundColor.resolveOr(colorScheme, defaultRowSurface)
     val opaqueRowColor = baseRowColor.compositeOver(colorScheme.surface).copy(alpha = 1f)
-    val effectiveOpacity = if (hasBackgroundImage) {
+    val effectiveOpacity = if (hasVisualBackdrop) {
         normalizeConversationListRowOpacity(appearance.rowBackgroundOpacity)
     } else {
         1f
     }
-    val effectiveRowColor = if (hasBackgroundImage) {
+    val effectiveRowColor = if (hasVisualBackdrop) {
         opaqueRowColor.copy(alpha = effectiveOpacity)
     } else {
         opaqueRowColor
+    }
+    val selectedRowBg = appearance.selectedRowBackgroundColor
+        .resolveOrNull(colorScheme)
+        ?.compositeOver(colorScheme.surface)
+        ?.copy(alpha = 1f)
+        ?: defaultSelectedBg
+    val selectedRowContent = if (appearance.selectedRowBackgroundColor != null) {
+        if (contrastRatio(colorScheme.onSurface, selectedRowBg) >= contrastRatio(colorScheme.surface, selectedRowBg)) {
+            colorScheme.onSurface
+        } else {
+            colorScheme.surface
+        }
+    } else {
+        defaultSelectedContent
     }
 
     return ResolvedConversationListStyle(
         rowBackgroundColor = effectiveRowColor,
         opaqueRowBackgroundColor = opaqueRowColor,
         rowBackgroundOpacity = effectiveOpacity,
-        selectedRowBackgroundColor = selectedRowBackgroundColor,
-        selectedRowContentColor = selectedRowContentColor,
+        selectedRowBackgroundColor = selectedRowBg,
+        selectedRowContentColor = selectedRowContent,
         senderColor = appearance.senderColor.resolveOr(colorScheme, colorScheme.onSurface),
         unreadSummaryColor = appearance.summaryColor.resolveOr(colorScheme, colorScheme.onSurface),
         readSummaryColor = appearance.summaryColor.resolveOr(
@@ -130,11 +163,12 @@ fun resolveConversationListStyle(
             colorScheme,
             colorScheme.error,
         ),
-        background = ResolvedConversationBackgroundStyle(
-            image = resolvedBg.image,
-            origin = resolvedBg.origin,
-        ),
-        hasBackgroundImage = hasBackgroundImage,
+        background = resolvedBg,
+        hasBackgroundImage = hasVisualBackdrop,
+        layoutStyle = visuals.list.layoutStyle,
+        cardCornerDp = visuals.list.cardCornerDp.dp,
+        density = visuals.list.density,
+        dividerStyle = visuals.list.dividerStyle,
         customizationSuppressed = false,
     )
 }

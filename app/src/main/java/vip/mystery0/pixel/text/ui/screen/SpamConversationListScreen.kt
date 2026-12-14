@@ -51,7 +51,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
 import org.koin.androidx.compose.koinViewModel
 import vip.mystery0.pixel.text.R
-import vip.mystery0.pixel.text.ui.theme.ThemeBackgroundImage
+import vip.mystery0.pixel.text.ui.theme.ThemeBackgroundLayer
 import vip.mystery0.pixel.text.ui.theme.ThemedBackdropOverlay
 import vip.mystery0.pixel.text.ui.theme.rememberResolvedListRenderState
 import vip.mystery0.pixel.text.viewmodel.HistorySpamScanPhase
@@ -144,8 +144,9 @@ fun SpamConversationListScreen(
 
             Box(modifier = Modifier.weight(1f)) {
                 if (listStyle.hasBackgroundImage) {
-                    ThemeBackgroundImage(
-                        background = loadedBackground,
+                    ThemeBackgroundLayer(
+                        backgroundStyle = listStyle.background,
+                        loadedImage = loadedBackground,
                         modifier = Modifier.matchParentSize(),
                     )
                 }

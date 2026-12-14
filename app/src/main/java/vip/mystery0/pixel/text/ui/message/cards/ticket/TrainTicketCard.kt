@@ -31,6 +31,7 @@ import vip.mystery0.pixel.text.domain.model.ParsedResult
 import vip.mystery0.pixel.text.ui.message.cards.CardHeader
 import vip.mystery0.pixel.text.ui.message.cards.DashedDivider
 import vip.mystery0.pixel.text.ui.message.cards.smartCardContainerColor
+import vip.mystery0.pixel.text.ui.message.cards.themeSmartCardShape
 
 @Composable
 fun TrainTicketCard(result: ParsedResult.Ticket.TrainTicket, isSelected: Boolean = false) {
@@ -61,7 +62,7 @@ fun TrainTicketCard(result: ParsedResult.Ticket.TrainTicket, isSelected: Boolean
     )
 
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = themeSmartCardShape(),
         color = containerColor,
         border = BorderStroke(1.dp, if (isSelected) containerColor else baseThemeColor.copy(alpha = 0.15f)),
         modifier = Modifier.fillMaxWidth()

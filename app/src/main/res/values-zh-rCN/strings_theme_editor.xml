@@ -9,7 +9,6 @@
     <string name="theme_badge_modified_inherit">已改 · 跟随</string>
     <string name="theme_badge_modified_none">已改 · 无图</string>
     <string name="theme_badge_recommended">推荐</string>
-    <string name="theme_badge_shared_all">所有主题共用</string>
     <string name="theme_badge_missing_image">缺图</string>
     <string name="theme_section_installed">已安装</string>
     <string name="theme_section_installed_count">已安装（%1$d）</string>
@@ -22,8 +21,8 @@
     <string name="theme_action_create">创建</string>
     <string name="theme_action_import">导入</string>
     <string name="theme_action_edit">编辑</string>
-    <string name="theme_action_reading_prefs">阅读偏好</string>
-    <string name="theme_action_reading_prefs_full">个人阅读偏好</string>
+    <string name="theme_action_customize">基于默认定制</string>
+    <string name="theme_action_clear">清除</string>
     <string name="theme_action_create_from_builtin">基于默认创建</string>
     <string name="theme_action_edit_more">进一步编辑</string>
     <string name="theme_action_view_original">查看原版</string>
@@ -56,7 +55,7 @@
     <string name="theme_rename_title">重命名主题</string>
     <string name="theme_rename_label">显示名称</string>
     <string name="theme_restore_confirm_title">恢复为原版？</string>
-    <string name="theme_restore_confirm_body">将清除「%1$s」在日间与暗黑模式下的个人视觉修改，保留显示名称和个人阅读偏好。</string>
+    <string name="theme_restore_confirm_body">将清除「%1$s」在日间与暗黑模式下的个人修改，保留显示名称。</string>
     <string name="theme_delete_confirm_title">删除主题？</string>
     <string name="theme_delete_confirm_body">将删除「%1$s」及其个人定制，其他主题和已导出文件不受影响。</string>
     <string name="theme_delete_active_extra">当前正在使用此主题，删除后将切回 Pixel Text 默认。</string>
@@ -117,16 +116,20 @@
     <string name="theme_action_apply_suggestion">采用</string>
     <string name="theme_action_save_only">仅保存</string>
     <string name="theme_action_save_and_apply">保存并应用</string>
+    <string name="theme_save_apply_immediately">保存后立即应用</string>
 
     <!-- 编辑器外壳与高对比度 -->
     <plurals name="theme_editor_unsaved_count">
         <item quantity="other">%1$d 项未保存</item>
     </plurals>
-    <string name="theme_editor_high_contrast_banner">系统高对比度文字已开启，自定义颜色和背景已暂停，关闭后自动恢复。个人阅读偏好仍正常生效。</string>
-    <string name="theme_editor_builtin_notice">内置默认主题不可覆盖。仅调整个人阅读偏好可直接保存；若修改颜色或背景将保存为新主题。</string>
-    <string name="theme_editor_tab_global">全局</string>
+    <string name="theme_editor_high_contrast_banner">系统高对比度文字已开启，自定义颜色和背景已暂停，关闭后自动恢复。</string>
+    <string name="theme_editor_builtin_notice">内置默认主题不可覆盖，保存修改将创建为新主题。</string>
+    <string name="theme_editor_tab_global">色彩背景</string>
+    <string name="theme_editor_tab_shapes">形状排版</string>
     <string name="theme_editor_tab_list">会话列表</string>
     <string name="theme_editor_tab_detail">会话详情</string>
+    <string name="theme_editor_collapse_preview">收起预览</string>
+    <string name="theme_editor_expand_preview">展开预览</string>
     <string name="theme_editor_saved_applied">已保存并应用</string>
     <string name="theme_editor_save_as_new_title">保存为新主题</string>
 
@@ -139,41 +142,135 @@
     <string name="theme_global_same_seed">日间与暗黑共用同一配色</string>
     <string name="theme_global_seed_color_title">主题主色</string>
     <string name="theme_global_seed_unset">未指定（跟随系统色）</string>
+    <string name="theme_palette_atmosphere_section">色彩风格与暗黑基底</string>
+    <string name="theme_palette_style_title">配色风格</string>
+    <string name="theme_palette_tonal_spot">标准柔和</string>
+    <string name="theme_palette_vibrant">鲜明活力</string>
+    <string name="theme_palette_expressive">表现力</string>
+    <string name="theme_palette_neutral">中性克制</string>
+    <string name="theme_palette_monochrome">极简黑白</string>
+    <string name="theme_palette_fidelity">忠实原色</string>
+    <string name="theme_contrast_level_title">对比度倾向</string>
+    <string name="theme_contrast_standard">标准</string>
+    <string name="theme_contrast_medium">偏高</string>
+    <string name="theme_contrast_high">高</string>
+    <string name="theme_amoled_dark_title">纯黑暗黑模式</string>
+    <string name="theme_amoled_dark_sub">暗黑模式使用纯黑背景以适配 OLED 屏幕</string>
     <string name="theme_global_bg_section">全局背景</string>
     <string name="theme_global_bg_scope">仅作用于会话列表与会话详情的内容区</string>
     <string name="theme_global_bg_active">已设置背景图片</string>
     <string name="theme_global_bg_none">不使用图片</string>
     <string name="theme_global_bg_missing">全局背景图片缺失或损坏</string>
+    <string name="theme_bg_mode_gradient">渐变底色</string>
+    <string name="theme_bg_gradient_presets">渐变配色</string>
+    <string name="theme_bg_blur_title">背景模糊度</string>
+    <string name="theme_bg_scrim_title">遮罩柔和度</string>
+
+    <!-- 形状、圆角与排版分区 -->
+    <string name="theme_shape_presets_section">造型预设</string>
+    <string name="theme_shape_preset_sharp">方正锐利</string>
+    <string name="theme_shape_preset_standard">标准</string>
+    <string name="theme_shape_preset_soft">柔和圆润</string>
+    <string name="theme_shape_preset_pill">胶囊果冻</string>
+    <string name="theme_bubble_corners_section">气泡造型与圆角</string>
+    <string name="theme_bubble_tail_style_title">气泡尾角样式</string>
+    <string name="theme_bubble_tail_corner">经典小角</string>
+    <string name="theme_bubble_tail_symmetric">四角对称</string>
+    <string name="theme_bubble_tail_speech">尖尾气泡</string>
+    <string name="theme_bubble_tail_sharp">锐利方角</string>
+    <string name="theme_bubble_corner_radius_title">气泡圆角大小</string>
+    <string name="theme_bubble_tail_corner_title">尾角圆角大小</string>
+    <string name="theme_element_corners_section">元素圆角与头像</string>
+    <string name="theme_card_corner_radius_title">智能卡片圆角</string>
+    <string name="theme_input_corner_radius_title">输入框圆角</string>
+    <string name="theme_container_corner_radius_title">弹窗与容器圆角</string>
+    <string name="theme_button_corner_radius_title">按钮与标签圆角</string>
+    <string name="theme_avatar_shape_title">联系人头像形状</string>
+    <string name="theme_avatar_circle">圆形</string>
+    <string name="theme_avatar_rounded_square">圆角方形</string>
+    <string name="theme_avatar_soft_square">柔和方形</string>
+    <string name="theme_typography_section">字体与行距</string>
+    <string name="theme_font_scale_title">主题字体字号</string>
+    <string name="theme_line_height_title">自定义行距</string>
+    <string name="theme_chrome_section">导航与悬浮按钮</string>
+    <string name="theme_fab_shape_title">新建按钮形状</string>
+    <string name="theme_fab_shape_rounded">圆角矩形</string>
+    <string name="theme_fab_shape_pill">胶囊</string>
+    <string name="theme_fab_shape_circle">圆形</string>
+    <string name="theme_fab_color_role_title">新建按钮配色</string>
+    <string name="theme_fab_role_tertiary">第三容器</string>
+    <string name="theme_fab_role_primary_container">主容器</string>
+    <string name="theme_fab_role_primary">主强调色</string>
+    <string name="theme_fab_role_secondary">次容器</string>
+    <string name="theme_surface_blend_title">导航栏融合</string>
+    <string name="theme_surface_blend_standard">标准分层</string>
+    <string name="theme_surface_blend_seamless">无缝融合</string>
 
     <!-- 会话列表分区 -->
+    <string name="theme_list_layout_section">列表样式与密度</string>
+    <string name="theme_list_layout_style_title">列表排版</string>
+    <string name="theme_list_layout_edge">通栏贴边</string>
+    <string name="theme_list_layout_cards">悬浮卡片</string>
+    <string name="theme_list_layout_grouped">分组卡片</string>
+    <string name="theme_list_card_corner_title">列表卡片圆角</string>
+    <string name="theme_density_title">列表密度</string>
+    <string name="theme_density_compact">紧凑</string>
+    <string name="theme_density_standard">标准</string>
+    <string name="theme_density_comfortable">舒展</string>
+    <string name="theme_list_divider_title">分割与描边</string>
+    <string name="theme_list_divider_none">无</string>
+    <string name="theme_list_divider_hairline">细分割线</string>
+    <string name="theme_list_divider_border">卡片描边</string>
     <string name="theme_list_bg_section">列表背景</string>
     <string name="theme_bg_mode_inherit">继承全局</string>
     <string name="theme_bg_mode_custom">独立图片</string>
     <string name="theme_bg_mode_none">不使用图片</string>
-    <string name="theme_bg_inherit_summary">自动沿用全局背景图</string>
-    <string name="theme_bg_none_summary">已屏蔽背景图，随时可恢复原版</string>
+    <string name="theme_bg_inherit_summary">自动沿用全局背景</string>
+    <string name="theme_bg_none_summary">已屏蔽背景，随时可恢复原版</string>
     <string name="theme_bg_custom_ready">已设置独立背景图</string>
     <string name="theme_bg_custom_empty">尚未选择独立图片</string>
     <string name="theme_bg_missing_inline">背景图片缺失或损坏，请重新选图或切换背景来源。</string>
     <string name="theme_bg_controlled_by">由%1$s模式控制</string>
-    <string name="theme_bg_controlled_note">当前开启了日夜共用图片，请切换至%1$s模式调整图片</string>
+    <string name="theme_bg_controlled_note">当前开启了日夜共用背景，请切换至%1$s模式调整</string>
     <string name="theme_list_rows_section">列表行与文字</string>
     <string name="theme_list_row_color">行保护底色</string>
     <string name="theme_list_row_opacity">行底色不透明度</string>
     <string name="theme_list_row_opacity_value">%1$d%%</string>
-    <string name="theme_list_row_opacity_disabled">启用背景图后生效</string>
+    <string name="theme_list_row_opacity_disabled">启用背景后生效</string>
     <string name="theme_list_sender_color">发件人颜色</string>
     <string name="theme_list_snippet_color">摘要颜色</string>
     <string name="theme_list_time_color">时间颜色</string>
     <string name="theme_list_unread_color">未读提示颜色</string>
+    <string name="theme_list_selected_row_color">选中态底色</string>
 
-    <!-- 会话详情分区与阅读偏好 -->
+    <!-- 会话详情分区 -->
     <string name="theme_detail_bg_section">详情背景</string>
     <string name="theme_detail_bg_scope">仅覆盖消息内容区，并优先于全局背景</string>
-    <string name="theme_detail_appearance_section">详情外观</string>
-    <string name="theme_reading_prefs_title">个人阅读偏好</string>
-    <string name="theme_reading_prefs_note">不随恢复原版重置，不进入分享文件</string>
-    <string name="theme_reading_prefs_reset">恢复阅读默认值</string>
+    <string name="theme_bubble_style_section">气泡外观与质感</string>
+    <string name="theme_bubble_fill_style_title">填充风格</string>
+    <string name="theme_bubble_style_filled">实色填充</string>
+    <string name="theme_bubble_style_outlined_fill">轻描边填充</string>
+    <string name="theme_bubble_style_translucent">通透描边</string>
+    <string name="theme_bubble_style_flat">极简平铺</string>
+    <string name="theme_bubble_opacity_title">气泡不透明度</string>
+    <string name="theme_bubble_density_title">气泡间距与边距</string>
+    <string name="theme_detail_appearance_section">消息与气泡颜色</string>
+    <string name="theme_detail_received_border_color">接收气泡边框色</string>
+    <string name="theme_detail_sent_border_color">发送气泡边框色</string>
+    <string name="theme_detail_link_color">链接高亮颜色</string>
+    <string name="theme_detail_meta_color">时间与状态文字色</string>
+    <string name="theme_detail_input_section">输入区与提示语</string>
+    <string name="theme_detail_send_btn_color">发送按钮颜色</string>
+    <string name="theme_detail_input_border_title">显示输入框边框</string>
+    <string name="theme_detail_input_placeholder_title">主题自定义输入提示语</string>
+    <string name="theme_detail_input_placeholder_sub">可选，留空则沿用个人设置或默认提示</string>
+    <string name="theme_detail_input_placeholder_hint">输入专属提示语（选填）</string>
+    <string name="theme_smart_card_section">智能卡片外观</string>
+    <string name="theme_smart_card_style_title">卡片风格</string>
+    <string name="theme_smart_card_tinted">柔和染色</string>
+    <string name="theme_smart_card_clean">纯净表面</string>
+    <string name="theme_smart_card_outlined">清晰描边</string>
+    <string name="theme_smart_card_opacity_title">卡片不透明度</string>
 
     <!-- 颜色标签与四态选色器 -->
     <string name="theme_color_use_original">使用作者原版</string>
@@ -187,13 +284,14 @@
     <string name="theme_restore_section_title">恢复原版</string>
     <string name="theme_restore_mode_global">恢复全局%1$s为原版</string>
     <string name="theme_restore_shared_global">恢复全局共用项为原版</string>
+    <string name="theme_restore_shapes_typography">恢复形状与排版为原版</string>
     <string name="theme_restore_mode_list">恢复列表%1$s为原版</string>
     <string name="theme_restore_shared_list">恢复列表共用项为原版</string>
     <string name="theme_restore_mode_detail">恢复详情%1$s为原版</string>
     <string name="theme_restore_shared_detail">恢复详情共用项为原版</string>
     <string name="theme_restore_all_draft">恢复整个主题为原版</string>
-    <string name="theme_restore_all_draft_summary">仅清空当前草稿的视觉修改，保留显示名与阅读偏好</string>
-    <string name="theme_restore_all_draft_confirm_body">将清除当前草稿中日间与暗黑模式的全部视觉修改，保留显示名称和个人阅读偏好。点击「保存」后生效。</string>
+    <string name="theme_restore_all_draft_summary">清空当前草稿的全部视觉修改，保留显示名称</string>
+    <string name="theme_restore_all_draft_confirm_body">将清除当前草稿中日间与暗黑模式的全部修改，保留显示名称。点击「保存」后生效。</string>
 
     <!-- 查看原版对照 -->
     <string name="theme_compare_title">对照原版 · %1$s</string>
@@ -232,6 +330,7 @@
     <!-- 退出、冲突与目标删除弹窗 -->
     <string name="theme_unsaved_title">有未保存的修改</string>
     <string name="theme_unsaved_body">离开编辑器前是否保存当前修改？</string>
+    <string name="theme_unsaved_body_count">你有 %1$d 项未保存的修改，离开前是否保存？</string>
     <string name="theme_unsaved_save_exit">保存并退出</string>
     <string name="theme_unsaved_discard">放弃修改</string>
     <string name="theme_unsaved_keep_editing">继续编辑</string>

@@ -28,39 +28,81 @@ import vip.mystery0.pixel.text.domain.theme.ConversationDetailAppearanceOverride
 import vip.mystery0.pixel.text.domain.theme.ConversationDetailColors
 import vip.mystery0.pixel.text.domain.theme.ConversationListAppearance
 import vip.mystery0.pixel.text.domain.theme.ConversationListAppearanceOverrides
+import vip.mystery0.pixel.text.domain.theme.DEFAULT_BUBBLE_OPACITY
 import vip.mystery0.pixel.text.domain.theme.DEFAULT_CONVERSATION_DETAIL_TEXT_SCALE
 import vip.mystery0.pixel.text.domain.theme.DEFAULT_CONVERSATION_LIST_ROW_BACKGROUND_OPACITY
+import vip.mystery0.pixel.text.domain.theme.DEFAULT_SMART_CARD_OPACITY
 import vip.mystery0.pixel.text.domain.theme.InstalledTheme
+import vip.mystery0.pixel.text.domain.theme.MAX_BUBBLE_CORNER_DP
+import vip.mystery0.pixel.text.domain.theme.MAX_BUBBLE_OPACITY
+import vip.mystery0.pixel.text.domain.theme.MAX_BUBBLE_TAIL_CORNER_DP
+import vip.mystery0.pixel.text.domain.theme.MAX_BUTTON_CORNER_DP
+import vip.mystery0.pixel.text.domain.theme.MAX_CARD_CORNER_DP
+import vip.mystery0.pixel.text.domain.theme.MAX_CONTAINER_CORNER_DP
 import vip.mystery0.pixel.text.domain.theme.MAX_CONVERSATION_DETAIL_TEXT_SCALE
 import vip.mystery0.pixel.text.domain.theme.MAX_CONVERSATION_INPUT_PLACEHOLDER_LENGTH
+import vip.mystery0.pixel.text.domain.theme.MAX_INPUT_CORNER_DP
+import vip.mystery0.pixel.text.domain.theme.MAX_LIST_CARD_CORNER_DP
+import vip.mystery0.pixel.text.domain.theme.MAX_SMART_CARD_OPACITY
+import vip.mystery0.pixel.text.domain.theme.MAX_THEME_FONT_SCALE
+import vip.mystery0.pixel.text.domain.theme.MAX_THEME_LINE_HEIGHT_MULTIPLIER
+import vip.mystery0.pixel.text.domain.theme.MIN_BUBBLE_CORNER_DP
+import vip.mystery0.pixel.text.domain.theme.MIN_BUBBLE_OPACITY
+import vip.mystery0.pixel.text.domain.theme.MIN_BUBBLE_TAIL_CORNER_DP
+import vip.mystery0.pixel.text.domain.theme.MIN_BUTTON_CORNER_DP
+import vip.mystery0.pixel.text.domain.theme.MIN_CARD_CORNER_DP
+import vip.mystery0.pixel.text.domain.theme.MIN_CONTAINER_CORNER_DP
 import vip.mystery0.pixel.text.domain.theme.MIN_CONVERSATION_DETAIL_TEXT_SCALE
+import vip.mystery0.pixel.text.domain.theme.MIN_INPUT_CORNER_DP
+import vip.mystery0.pixel.text.domain.theme.MIN_LIST_CARD_CORNER_DP
+import vip.mystery0.pixel.text.domain.theme.MIN_SMART_CARD_OPACITY
+import vip.mystery0.pixel.text.domain.theme.MIN_THEME_FONT_SCALE
+import vip.mystery0.pixel.text.domain.theme.MIN_THEME_LINE_HEIGHT_MULTIPLIER
 import vip.mystery0.pixel.text.domain.theme.ReadingPreferences
 import vip.mystery0.pixel.text.domain.theme.ThemeAssetRepository
+import vip.mystery0.pixel.text.domain.theme.ThemeAvatarShape
 import vip.mystery0.pixel.text.domain.theme.ThemeBackground
+import vip.mystery0.pixel.text.domain.theme.ThemeBackgroundKind
 import vip.mystery0.pixel.text.domain.theme.ThemeBackgroundScope
 import vip.mystery0.pixel.text.domain.theme.ThemeBackgroundSharingOverride
 import vip.mystery0.pixel.text.domain.theme.ThemeBackgrounds
+import vip.mystery0.pixel.text.domain.theme.ThemeBubbleStyle
+import vip.mystery0.pixel.text.domain.theme.ThemeBubbleTailStyle
+import vip.mystery0.pixel.text.domain.theme.ThemeChromeOverrides
 import vip.mystery0.pixel.text.domain.theme.ThemeColorInput
 import vip.mystery0.pixel.text.domain.theme.ThemeColorReference
 import vip.mystery0.pixel.text.domain.theme.ThemeColorSelection
 import vip.mystery0.pixel.text.domain.theme.ThemeColorSourceKind
 import vip.mystery0.pixel.text.domain.theme.ThemeColorType
+import vip.mystery0.pixel.text.domain.theme.ThemeContrastLevel
+import vip.mystery0.pixel.text.domain.theme.ThemeDensity
 import vip.mystery0.pixel.text.domain.theme.ThemeDetailColorField
 import vip.mystery0.pixel.text.domain.theme.ThemeEditorSection
+import vip.mystery0.pixel.text.domain.theme.ThemeFabColorRole
+import vip.mystery0.pixel.text.domain.theme.ThemeFabShape
 import vip.mystery0.pixel.text.domain.theme.ThemeImageDraft
 import vip.mystery0.pixel.text.domain.theme.ThemeImageReference
 import vip.mystery0.pixel.text.domain.theme.ThemeLibrary
 import vip.mystery0.pixel.text.domain.theme.ThemeLibraryLoadState
 import vip.mystery0.pixel.text.domain.theme.ThemeLibraryRepository
 import vip.mystery0.pixel.text.domain.theme.ThemeListColorField
+import vip.mystery0.pixel.text.domain.theme.ThemeListDividerStyle
+import vip.mystery0.pixel.text.domain.theme.ThemeListLayoutStyle
 import vip.mystery0.pixel.text.domain.theme.ThemeMode
 import vip.mystery0.pixel.text.domain.theme.ThemeOverrides
 import vip.mystery0.pixel.text.domain.theme.ThemeOverridesMergeResult
+import vip.mystery0.pixel.text.domain.theme.ThemePaletteStyle
 import vip.mystery0.pixel.text.domain.theme.ThemePreviewPage
 import vip.mystery0.pixel.text.domain.theme.ThemePublicInfo
 import vip.mystery0.pixel.text.domain.theme.ThemeSaveConflictField
+import vip.mystery0.pixel.text.domain.theme.ThemeShapes
+import vip.mystery0.pixel.text.domain.theme.ThemeShapesOverrides
+import vip.mystery0.pixel.text.domain.theme.ThemeSmartCardStyle
 import vip.mystery0.pixel.text.domain.theme.ThemeSource
+import vip.mystery0.pixel.text.domain.theme.ThemeSurfaceBlend
+import vip.mystery0.pixel.text.domain.theme.ThemeTextOverride
 import vip.mystery0.pixel.text.domain.theme.ThemeToggleOverride
+import vip.mystery0.pixel.text.domain.theme.ThemeTypographyOverrides
 import vip.mystery0.pixel.text.domain.theme.ThemeVisuals
 import vip.mystery0.pixel.text.domain.theme.allSlotImageReferences
 import vip.mystery0.pixel.text.domain.theme.countOverrideChanges
@@ -69,6 +111,11 @@ import vip.mystery0.pixel.text.domain.theme.countVisualChanges
 import vip.mystery0.pixel.text.domain.theme.effectiveVisuals
 import vip.mystery0.pixel.text.domain.theme.mergeReadingPreferences
 import vip.mystery0.pixel.text.domain.theme.normalizeArgbString
+import vip.mystery0.pixel.text.domain.theme.normalizeBlurRadiusDp
+import vip.mystery0.pixel.text.domain.theme.normalizeGradientAngle
+import vip.mystery0.pixel.text.domain.theme.normalizeScrimOpacity
+import vip.mystery0.pixel.text.domain.theme.normalizeThemeInputPlaceholder
+import vip.mystery0.pixel.text.domain.theme.normalizedOrNull
 import vip.mystery0.pixel.text.domain.theme.replacingBackgroundAssets
 import vip.mystery0.pixel.text.domain.theme.suggestDuplicateThemeName
 import vip.mystery0.pixel.text.domain.theme.takeUnicodeCodePoints
@@ -930,28 +977,525 @@ class ThemeEditorViewModel : ViewModel {
 
     // region 全局配色、背景与分区字段编辑
 
-    fun setColorSourceKind(kind: ThemeColorSourceKind) {
+    fun setColorSourceKind(
+        kind: ThemeColorSourceKind,
+        defaultSeedColor: Int = DEFAULT_FIXED_SEED_COLOR,
+    ) {
         val current = editableSessionOrNull() ?: return
+        val existingCs = current.effectiveVisuals().colorSource
+        val needsInitialSeed = kind == ThemeColorSourceKind.FIXED_SEED &&
+            existingCs.lightSeedColor == null &&
+            existingCs.darkSeedColor == null
         when (val m = current.mode) {
             is SessionMode.Creation -> {
+                val cs = m.draftVisuals.colorSource
                 m.draftVisuals = m.draftVisuals.copy(
-                    colorSource = m.draftVisuals.colorSource.copy(kind = kind),
+                    colorSource = cs.copy(
+                        kind = kind,
+                        lightSeedColor = if (needsInitialSeed) defaultSeedColor else cs.lightSeedColor,
+                    ),
                 )
             }
             is SessionMode.EditBuiltin -> {
+                val cs = m.draftVisuals.colorSource
                 m.draftVisuals = m.draftVisuals.copy(
-                    colorSource = m.draftVisuals.colorSource.copy(kind = kind),
+                    colorSource = cs.copy(
+                        kind = kind,
+                        lightSeedColor = if (needsInitialSeed) defaultSeedColor else cs.lightSeedColor,
+                    ),
                 )
             }
             is SessionMode.EditExisting -> {
-                val nextKind = if (kind == m.original.colorSource.kind) null else kind
+                val orig = m.original.colorSource
+                val cur = m.draftOverrides.colorSource
+                val nextKind = if (kind == orig.kind) null else kind
+                val nextLightSeed = if (needsInitialSeed) {
+                    if (defaultSeedColor == orig.lightSeedColor) null else defaultSeedColor
+                } else {
+                    cur.lightSeedColor
+                }
                 m.draftOverrides = m.draftOverrides.copy(
-                    colorSource = m.draftOverrides.colorSource.copy(kind = nextKind),
+                    colorSource = cur.copy(
+                        kind = nextKind,
+                        lightSeedColor = nextLightSeed,
+                    ),
                 )
             }
         }
         publishReadyState()
     }
+
+    fun setPaletteStyle(style: ThemePaletteStyle) {
+        val current = editableSessionOrNull() ?: return
+        when (val m = current.mode) {
+            is SessionMode.Creation -> {
+                m.draftVisuals = m.draftVisuals.copy(colorSource = m.draftVisuals.colorSource.copy(paletteStyle = style))
+            }
+            is SessionMode.EditBuiltin -> {
+                m.draftVisuals = m.draftVisuals.copy(colorSource = m.draftVisuals.colorSource.copy(paletteStyle = style))
+            }
+            is SessionMode.EditExisting -> {
+                val next = if (style == m.original.colorSource.paletteStyle) null else style
+                m.draftOverrides = m.draftOverrides.copy(colorSource = m.draftOverrides.colorSource.copy(paletteStyle = next))
+            }
+        }
+        publishReadyState()
+    }
+
+    fun setContrastLevel(level: ThemeContrastLevel) {
+        val current = editableSessionOrNull() ?: return
+        when (val m = current.mode) {
+            is SessionMode.Creation -> {
+                m.draftVisuals = m.draftVisuals.copy(colorSource = m.draftVisuals.colorSource.copy(contrastLevel = level))
+            }
+            is SessionMode.EditBuiltin -> {
+                m.draftVisuals = m.draftVisuals.copy(colorSource = m.draftVisuals.colorSource.copy(contrastLevel = level))
+            }
+            is SessionMode.EditExisting -> {
+                val next = if (level == m.original.colorSource.contrastLevel) null else level
+                m.draftOverrides = m.draftOverrides.copy(colorSource = m.draftOverrides.colorSource.copy(contrastLevel = next))
+            }
+        }
+        publishReadyState()
+    }
+
+    fun setAmoledDark(enabled: Boolean) {
+        val current = editableSessionOrNull() ?: return
+        when (val m = current.mode) {
+            is SessionMode.Creation -> {
+                m.draftVisuals = m.draftVisuals.copy(colorSource = m.draftVisuals.colorSource.copy(amoledDark = enabled))
+            }
+            is SessionMode.EditBuiltin -> {
+                m.draftVisuals = m.draftVisuals.copy(colorSource = m.draftVisuals.colorSource.copy(amoledDark = enabled))
+            }
+            is SessionMode.EditExisting -> {
+                val toggle = toggleOverrideFor(enabled, m.original.colorSource.amoledDark)
+                m.draftOverrides = m.draftOverrides.copy(colorSource = m.draftOverrides.colorSource.copy(amoledDark = toggle))
+            }
+        }
+        publishReadyState()
+    }
+
+    fun setBackgroundGradient(
+        scope: ThemeBackgroundScope,
+        mode: ThemeMode,
+        startColor: ThemeColorReference,
+        endColor: ThemeColorReference? = null,
+        angle: Int = 135,
+    ) {
+        val current = editableSessionOrNull() ?: return
+        if (!canEditBackgroundSlot(current, scope, mode)) return
+        cancelPick(PickSlotKey.Background(scope, mode))
+        val existingScrim = currentBackgroundSlot(current, scope, mode).scrimOpacity
+        val bg = ThemeBackground.gradient(
+            startColor = startColor,
+            endColor = endColor,
+            angle = normalizeGradientAngle(angle),
+            scrimOpacity = existingScrim,
+        )
+        applyBackgroundUpdate(current, scope, mode, bg)
+        discardUnusedDraftImages(current.allReferencedImageRefs())
+        publishReadyState()
+    }
+
+    fun setBackgroundBlurRadius(scope: ThemeBackgroundScope, mode: ThemeMode, blurRadiusDp: Float) {
+        val current = editableSessionOrNull() ?: return
+        if (!canEditBackgroundSlot(current, scope, mode)) return
+        val existing = currentBackgroundSlot(current, scope, mode)
+        if (existing.kind != ThemeBackgroundKind.IMAGE) return
+        applyBackgroundUpdate(current, scope, mode, existing.copy(blurRadiusDp = normalizeBlurRadiusDp(blurRadiusDp)))
+        publishReadyState()
+    }
+
+    fun setBackgroundScrimOpacity(scope: ThemeBackgroundScope, mode: ThemeMode, scrimOpacity: Float) {
+        val current = editableSessionOrNull() ?: return
+        if (!canEditBackgroundSlot(current, scope, mode)) return
+        val existing = currentBackgroundSlot(current, scope, mode)
+        if (existing.kind != ThemeBackgroundKind.IMAGE && existing.kind != ThemeBackgroundKind.GRADIENT) return
+        applyBackgroundUpdate(current, scope, mode, existing.copy(scrimOpacity = normalizeScrimOpacity(scrimOpacity)))
+        publishReadyState()
+    }
+
+    // region 形状、排版与壳层编辑
+
+    fun applyShapePreset(preset: ThemeShapes) {
+        val current = editableSessionOrNull() ?: return
+        when (val m = current.mode) {
+            is SessionMode.Creation -> m.draftVisuals = m.draftVisuals.copy(shapes = preset)
+            is SessionMode.EditBuiltin -> m.draftVisuals = m.draftVisuals.copy(shapes = preset)
+            is SessionMode.EditExisting -> {
+                val orig = m.original.shapes
+                m.draftOverrides = m.draftOverrides.copy(
+                    shapes = ThemeShapesOverrides(
+                        bubbleCornerDp = if (preset.bubbleCornerDp == orig.bubbleCornerDp) null else preset.bubbleCornerDp,
+                        bubbleTailStyle = if (preset.bubbleTailStyle == orig.bubbleTailStyle) null else preset.bubbleTailStyle,
+                        bubbleTailCornerDp = if (preset.bubbleTailCornerDp == orig.bubbleTailCornerDp) null else preset.bubbleTailCornerDp,
+                        cardCornerDp = if (preset.cardCornerDp == orig.cardCornerDp) null else preset.cardCornerDp,
+                        inputCornerDp = if (preset.inputCornerDp == orig.inputCornerDp) null else preset.inputCornerDp,
+                        containerCornerDp = if (preset.containerCornerDp == orig.containerCornerDp) null else preset.containerCornerDp,
+                        buttonCornerDp = if (preset.buttonCornerDp == orig.buttonCornerDp) null else preset.buttonCornerDp,
+                        avatarShape = if (preset.avatarShape == orig.avatarShape) null else preset.avatarShape,
+                    ),
+                )
+            }
+        }
+        publishReadyState()
+    }
+
+    fun setBubbleCornerDp(value: Float) {
+        val clamped = value.takeIf { it.isFinite() }?.coerceIn(MIN_BUBBLE_CORNER_DP, MAX_BUBBLE_CORNER_DP) ?: return
+        updateShapesField(
+            direct = { it.copy(bubbleCornerDp = clamped) },
+            override = { orig, cur -> cur.copy(bubbleCornerDp = if (clamped == orig.bubbleCornerDp) null else clamped) },
+        )
+    }
+
+    fun setBubbleTailStyle(style: ThemeBubbleTailStyle) {
+        updateShapesField(
+            direct = { it.copy(bubbleTailStyle = style) },
+            override = { orig, cur -> cur.copy(bubbleTailStyle = if (style == orig.bubbleTailStyle) null else style) },
+        )
+    }
+
+    fun setBubbleTailCornerDp(value: Float) {
+        val clamped = value.takeIf { it.isFinite() }?.coerceIn(MIN_BUBBLE_TAIL_CORNER_DP, MAX_BUBBLE_TAIL_CORNER_DP) ?: return
+        updateShapesField(
+            direct = { it.copy(bubbleTailCornerDp = clamped) },
+            override = { orig, cur -> cur.copy(bubbleTailCornerDp = if (clamped == orig.bubbleTailCornerDp) null else clamped) },
+        )
+    }
+
+    fun setCardCornerDp(value: Float) {
+        val clamped = value.takeIf { it.isFinite() }?.coerceIn(MIN_CARD_CORNER_DP, MAX_CARD_CORNER_DP) ?: return
+        updateShapesField(
+            direct = { it.copy(cardCornerDp = clamped) },
+            override = { orig, cur -> cur.copy(cardCornerDp = if (clamped == orig.cardCornerDp) null else clamped) },
+        )
+    }
+
+    fun setInputCornerDp(value: Float) {
+        val clamped = value.takeIf { it.isFinite() }?.coerceIn(MIN_INPUT_CORNER_DP, MAX_INPUT_CORNER_DP) ?: return
+        updateShapesField(
+            direct = { it.copy(inputCornerDp = clamped) },
+            override = { orig, cur -> cur.copy(inputCornerDp = if (clamped == orig.inputCornerDp) null else clamped) },
+        )
+    }
+
+    fun setContainerCornerDp(value: Float) {
+        val clamped = value.takeIf { it.isFinite() }?.coerceIn(MIN_CONTAINER_CORNER_DP, MAX_CONTAINER_CORNER_DP) ?: return
+        updateShapesField(
+            direct = { it.copy(containerCornerDp = clamped) },
+            override = { orig, cur -> cur.copy(containerCornerDp = if (clamped == orig.containerCornerDp) null else clamped) },
+        )
+    }
+
+    fun setButtonCornerDp(value: Float) {
+        val clamped = value.takeIf { it.isFinite() }?.coerceIn(MIN_BUTTON_CORNER_DP, MAX_BUTTON_CORNER_DP) ?: return
+        updateShapesField(
+            direct = { it.copy(buttonCornerDp = clamped) },
+            override = { orig, cur -> cur.copy(buttonCornerDp = if (clamped == orig.buttonCornerDp) null else clamped) },
+        )
+    }
+
+    fun setAvatarShape(shape: ThemeAvatarShape) {
+        updateShapesField(
+            direct = { it.copy(avatarShape = shape) },
+            override = { orig, cur -> cur.copy(avatarShape = if (shape == orig.avatarShape) null else shape) },
+        )
+    }
+
+    fun setThemeFontScale(scale: Float) {
+        val clamped = scale.takeIf { it.isFinite() }?.coerceIn(MIN_THEME_FONT_SCALE, MAX_THEME_FONT_SCALE) ?: return
+        val current = editableSessionOrNull() ?: return
+        when (val m = current.mode) {
+            is SessionMode.Creation -> m.draftVisuals = m.draftVisuals.copy(typography = m.draftVisuals.typography.copy(fontScale = clamped))
+            is SessionMode.EditBuiltin -> m.draftVisuals = m.draftVisuals.copy(typography = m.draftVisuals.typography.copy(fontScale = clamped))
+            is SessionMode.EditExisting -> {
+                val next = if (clamped == m.original.typography.fontScale) null else clamped
+                m.draftOverrides = m.draftOverrides.copy(typography = m.draftOverrides.typography.copy(fontScale = next))
+            }
+        }
+        publishReadyState()
+    }
+
+    fun setThemeLineHeightMultiplier(multiplier: Float) {
+        val clamped = multiplier.takeIf { it.isFinite() }?.coerceIn(MIN_THEME_LINE_HEIGHT_MULTIPLIER, MAX_THEME_LINE_HEIGHT_MULTIPLIER) ?: return
+        val current = editableSessionOrNull() ?: return
+        when (val m = current.mode) {
+            is SessionMode.Creation -> m.draftVisuals = m.draftVisuals.copy(typography = m.draftVisuals.typography.copy(lineHeightMultiplier = clamped))
+            is SessionMode.EditBuiltin -> m.draftVisuals = m.draftVisuals.copy(typography = m.draftVisuals.typography.copy(lineHeightMultiplier = clamped))
+            is SessionMode.EditExisting -> {
+                val next = if (clamped == m.original.typography.lineHeightMultiplier) null else clamped
+                m.draftOverrides = m.draftOverrides.copy(typography = m.draftOverrides.typography.copy(lineHeightMultiplier = next))
+            }
+        }
+        publishReadyState()
+    }
+
+    fun setFabShape(shape: ThemeFabShape) {
+        val current = editableSessionOrNull() ?: return
+        when (val m = current.mode) {
+            is SessionMode.Creation -> m.draftVisuals = m.draftVisuals.copy(chrome = m.draftVisuals.chrome.copy(fabShape = shape))
+            is SessionMode.EditBuiltin -> m.draftVisuals = m.draftVisuals.copy(chrome = m.draftVisuals.chrome.copy(fabShape = shape))
+            is SessionMode.EditExisting -> {
+                val next = if (shape == m.original.chrome.fabShape) null else shape
+                m.draftOverrides = m.draftOverrides.copy(chrome = m.draftOverrides.chrome.copy(fabShape = next))
+            }
+        }
+        publishReadyState()
+    }
+
+    fun setFabColorRole(role: ThemeFabColorRole) {
+        val current = editableSessionOrNull() ?: return
+        when (val m = current.mode) {
+            is SessionMode.Creation -> m.draftVisuals = m.draftVisuals.copy(chrome = m.draftVisuals.chrome.copy(fabColorRole = role))
+            is SessionMode.EditBuiltin -> m.draftVisuals = m.draftVisuals.copy(chrome = m.draftVisuals.chrome.copy(fabColorRole = role))
+            is SessionMode.EditExisting -> {
+                val next = if (role == m.original.chrome.fabColorRole) null else role
+                m.draftOverrides = m.draftOverrides.copy(chrome = m.draftOverrides.chrome.copy(fabColorRole = next))
+            }
+        }
+        publishReadyState()
+    }
+
+    fun setSurfaceBlend(blend: ThemeSurfaceBlend) {
+        val current = editableSessionOrNull() ?: return
+        when (val m = current.mode) {
+            is SessionMode.Creation -> m.draftVisuals = m.draftVisuals.copy(chrome = m.draftVisuals.chrome.copy(surfaceBlend = blend))
+            is SessionMode.EditBuiltin -> m.draftVisuals = m.draftVisuals.copy(chrome = m.draftVisuals.chrome.copy(surfaceBlend = blend))
+            is SessionMode.EditExisting -> {
+                val next = if (blend == m.original.chrome.surfaceBlend) null else blend
+                m.draftOverrides = m.draftOverrides.copy(chrome = m.draftOverrides.chrome.copy(surfaceBlend = next))
+            }
+        }
+        publishReadyState()
+    }
+
+    fun setListLayoutStyle(style: ThemeListLayoutStyle) {
+        val current = editableSessionOrNull() ?: return
+        when (val m = current.mode) {
+            is SessionMode.Creation -> m.draftVisuals = m.draftVisuals.copy(list = m.draftVisuals.list.copy(layoutStyle = style))
+            is SessionMode.EditBuiltin -> m.draftVisuals = m.draftVisuals.copy(list = m.draftVisuals.list.copy(layoutStyle = style))
+            is SessionMode.EditExisting -> {
+                val next = if (style == m.original.list.layoutStyle) null else style
+                m.draftOverrides = m.draftOverrides.copy(list = m.draftOverrides.list.copy(layoutStyle = next))
+            }
+        }
+        publishReadyState()
+    }
+
+    fun setListCardCornerDp(value: Float) {
+        val clamped = value.takeIf { it.isFinite() }?.coerceIn(MIN_LIST_CARD_CORNER_DP, MAX_LIST_CARD_CORNER_DP) ?: return
+        val current = editableSessionOrNull() ?: return
+        when (val m = current.mode) {
+            is SessionMode.Creation -> m.draftVisuals = m.draftVisuals.copy(list = m.draftVisuals.list.copy(cardCornerDp = clamped))
+            is SessionMode.EditBuiltin -> m.draftVisuals = m.draftVisuals.copy(list = m.draftVisuals.list.copy(cardCornerDp = clamped))
+            is SessionMode.EditExisting -> {
+                val next = if (clamped == m.original.list.cardCornerDp) null else clamped
+                m.draftOverrides = m.draftOverrides.copy(list = m.draftOverrides.list.copy(cardCornerDp = next))
+            }
+        }
+        publishReadyState()
+    }
+
+    fun setListDensity(density: ThemeDensity) {
+        val current = editableSessionOrNull() ?: return
+        when (val m = current.mode) {
+            is SessionMode.Creation -> m.draftVisuals = m.draftVisuals.copy(list = m.draftVisuals.list.copy(density = density))
+            is SessionMode.EditBuiltin -> m.draftVisuals = m.draftVisuals.copy(list = m.draftVisuals.list.copy(density = density))
+            is SessionMode.EditExisting -> {
+                val next = if (density == m.original.list.density) null else density
+                m.draftOverrides = m.draftOverrides.copy(list = m.draftOverrides.list.copy(density = next))
+            }
+        }
+        publishReadyState()
+    }
+
+    fun setListDividerStyle(dividerStyle: ThemeListDividerStyle) {
+        val current = editableSessionOrNull() ?: return
+        when (val m = current.mode) {
+            is SessionMode.Creation -> m.draftVisuals = m.draftVisuals.copy(list = m.draftVisuals.list.copy(dividerStyle = dividerStyle))
+            is SessionMode.EditBuiltin -> m.draftVisuals = m.draftVisuals.copy(list = m.draftVisuals.list.copy(dividerStyle = dividerStyle))
+            is SessionMode.EditExisting -> {
+                val next = if (dividerStyle == m.original.list.dividerStyle) null else dividerStyle
+                m.draftOverrides = m.draftOverrides.copy(list = m.draftOverrides.list.copy(dividerStyle = next))
+            }
+        }
+        publishReadyState()
+    }
+
+    fun setDetailBubbleStyle(style: ThemeBubbleStyle) {
+        val current = editableSessionOrNull() ?: return
+        when (val m = current.mode) {
+            is SessionMode.Creation -> m.draftVisuals = m.draftVisuals.copy(detail = m.draftVisuals.detail.copy(bubbleStyle = style))
+            is SessionMode.EditBuiltin -> m.draftVisuals = m.draftVisuals.copy(detail = m.draftVisuals.detail.copy(bubbleStyle = style))
+            is SessionMode.EditExisting -> {
+                val next = if (style == m.original.detail.bubbleStyle) null else style
+                m.draftOverrides = m.draftOverrides.copy(detail = m.draftOverrides.detail.copy(bubbleStyle = next))
+            }
+        }
+        publishReadyState()
+    }
+
+    fun setDetailBubbleOpacity(opacity: Float) {
+        val clamped = opacity.takeIf { it.isFinite() }?.coerceIn(MIN_BUBBLE_OPACITY, MAX_BUBBLE_OPACITY) ?: DEFAULT_BUBBLE_OPACITY
+        val current = editableSessionOrNull() ?: return
+        when (val m = current.mode) {
+            is SessionMode.Creation -> m.draftVisuals = m.draftVisuals.copy(detail = m.draftVisuals.detail.copy(bubbleOpacity = clamped))
+            is SessionMode.EditBuiltin -> m.draftVisuals = m.draftVisuals.copy(detail = m.draftVisuals.detail.copy(bubbleOpacity = clamped))
+            is SessionMode.EditExisting -> {
+                val next = if (clamped == m.original.detail.bubbleOpacity) null else clamped
+                m.draftOverrides = m.draftOverrides.copy(detail = m.draftOverrides.detail.copy(bubbleOpacity = next))
+            }
+        }
+        publishReadyState()
+    }
+
+    fun setDetailBubbleDensity(density: ThemeDensity) {
+        val current = editableSessionOrNull() ?: return
+        when (val m = current.mode) {
+            is SessionMode.Creation -> m.draftVisuals = m.draftVisuals.copy(detail = m.draftVisuals.detail.copy(bubbleDensity = density))
+            is SessionMode.EditBuiltin -> m.draftVisuals = m.draftVisuals.copy(detail = m.draftVisuals.detail.copy(bubbleDensity = density))
+            is SessionMode.EditExisting -> {
+                val next = if (density == m.original.detail.bubbleDensity) null else density
+                m.draftOverrides = m.draftOverrides.copy(detail = m.draftOverrides.detail.copy(bubbleDensity = next))
+            }
+        }
+        publishReadyState()
+    }
+
+    fun setDetailInputBorderEnabled(enabled: Boolean) {
+        val current = editableSessionOrNull() ?: return
+        when (val m = current.mode) {
+            is SessionMode.Creation -> m.draftVisuals = m.draftVisuals.copy(detail = m.draftVisuals.detail.copy(inputBorderEnabled = enabled))
+            is SessionMode.EditBuiltin -> m.draftVisuals = m.draftVisuals.copy(detail = m.draftVisuals.detail.copy(inputBorderEnabled = enabled))
+            is SessionMode.EditExisting -> {
+                val toggle = toggleOverrideFor(enabled, m.original.detail.inputBorderEnabled)
+                m.draftOverrides = m.draftOverrides.copy(detail = m.draftOverrides.detail.copy(inputBorderEnabled = toggle))
+            }
+        }
+        publishReadyState()
+    }
+
+    fun setDetailSmartCardStyle(style: ThemeSmartCardStyle) {
+        val current = editableSessionOrNull() ?: return
+        when (val m = current.mode) {
+            is SessionMode.Creation -> m.draftVisuals = m.draftVisuals.copy(detail = m.draftVisuals.detail.copy(smartCardStyle = style))
+            is SessionMode.EditBuiltin -> m.draftVisuals = m.draftVisuals.copy(detail = m.draftVisuals.detail.copy(smartCardStyle = style))
+            is SessionMode.EditExisting -> {
+                val next = if (style == m.original.detail.smartCardStyle) null else style
+                m.draftOverrides = m.draftOverrides.copy(detail = m.draftOverrides.detail.copy(smartCardStyle = next))
+            }
+        }
+        publishReadyState()
+    }
+
+    fun setDetailSmartCardOpacity(opacity: Float) {
+        val clamped = opacity.takeIf { it.isFinite() }?.coerceIn(MIN_SMART_CARD_OPACITY, MAX_SMART_CARD_OPACITY) ?: DEFAULT_SMART_CARD_OPACITY
+        val current = editableSessionOrNull() ?: return
+        when (val m = current.mode) {
+            is SessionMode.Creation -> m.draftVisuals = m.draftVisuals.copy(detail = m.draftVisuals.detail.copy(smartCardOpacity = clamped))
+            is SessionMode.EditBuiltin -> m.draftVisuals = m.draftVisuals.copy(detail = m.draftVisuals.detail.copy(smartCardOpacity = clamped))
+            is SessionMode.EditExisting -> {
+                val next = if (clamped == m.original.detail.smartCardOpacity) null else clamped
+                m.draftOverrides = m.draftOverrides.copy(detail = m.draftOverrides.detail.copy(smartCardOpacity = next))
+            }
+        }
+        publishReadyState()
+    }
+
+    fun setDetailThemeInputPlaceholder(raw: String) {
+        val current = editableSessionOrNull() ?: return
+        val normalized = normalizeThemeInputPlaceholder(raw)
+        when (val m = current.mode) {
+            is SessionMode.Creation -> m.draftVisuals = m.draftVisuals.copy(detail = m.draftVisuals.detail.copy(inputPlaceholder = normalized))
+            is SessionMode.EditBuiltin -> m.draftVisuals = m.draftVisuals.copy(detail = m.draftVisuals.detail.copy(inputPlaceholder = normalized))
+            is SessionMode.EditExisting -> {
+                val orig = m.original.detail.inputPlaceholder
+                val next = when {
+                    normalized == orig -> null
+                    normalized == null -> ThemeTextOverride.clear()
+                    else -> ThemeTextOverride.custom(normalized)
+                }
+                m.draftOverrides = m.draftOverrides.copy(detail = m.draftOverrides.detail.copy(inputPlaceholder = next))
+            }
+        }
+        publishReadyState()
+    }
+
+    fun restoreDetailThemeInputPlaceholder() {
+        val current = editableSessionOrNull() ?: return
+        when (val m = current.mode) {
+            is SessionMode.Creation -> m.draftVisuals = m.draftVisuals.copy(detail = m.draftVisuals.detail.copy(inputPlaceholder = m.initialTemplate.detail.inputPlaceholder))
+            is SessionMode.EditBuiltin -> m.draftVisuals = m.draftVisuals.copy(detail = m.draftVisuals.detail.copy(inputPlaceholder = null))
+            is SessionMode.EditExisting -> m.draftOverrides = m.draftOverrides.copy(detail = m.draftOverrides.detail.copy(inputPlaceholder = null))
+        }
+        publishReadyState()
+    }
+
+    fun restoreShapesAndTypography() {
+        val current = editableSessionOrNull() ?: return
+        when (val m = current.mode) {
+            is SessionMode.Creation -> {
+                m.draftVisuals = m.draftVisuals.copy(
+                    shapes = m.initialTemplate.shapes,
+                    typography = m.initialTemplate.typography,
+                    chrome = m.initialTemplate.chrome,
+                )
+            }
+            is SessionMode.EditBuiltin -> {
+                m.draftVisuals = m.draftVisuals.copy(
+                    shapes = m.baseVisuals.shapes,
+                    typography = m.baseVisuals.typography,
+                    chrome = m.baseVisuals.chrome,
+                )
+            }
+            is SessionMode.EditExisting -> {
+                m.draftOverrides = m.draftOverrides.copy(
+                    shapes = ThemeShapesOverrides(),
+                    typography = ThemeTypographyOverrides(),
+                    chrome = ThemeChromeOverrides(),
+                )
+            }
+        }
+        publishReadyState()
+    }
+
+    private fun updateShapesField(
+        direct: (ThemeShapes) -> ThemeShapes,
+        override: (ThemeShapes, ThemeShapesOverrides) -> ThemeShapesOverrides,
+    ) {
+        val current = editableSessionOrNull() ?: return
+        when (val m = current.mode) {
+            is SessionMode.Creation -> m.draftVisuals = m.draftVisuals.copy(shapes = direct(m.draftVisuals.shapes))
+            is SessionMode.EditBuiltin -> m.draftVisuals = m.draftVisuals.copy(shapes = direct(m.draftVisuals.shapes))
+            is SessionMode.EditExisting -> {
+                m.draftOverrides = m.draftOverrides.copy(shapes = override(m.original.shapes, m.draftOverrides.shapes))
+            }
+        }
+        publishReadyState()
+    }
+
+    private fun currentBackgroundSlot(
+        current: InternalSession,
+        scope: ThemeBackgroundScope,
+        mode: ThemeMode,
+    ): ThemeBackground {
+        val bgs = when (scope) {
+            ThemeBackgroundScope.GLOBAL -> current.effectiveVisuals().globalBackground
+            ThemeBackgroundScope.LIST -> current.effectiveVisuals().list.backgrounds
+            ThemeBackgroundScope.DETAIL -> current.effectiveVisuals().detail.backgrounds
+        }
+        return if (mode == ThemeMode.LIGHT) bgs.light else bgs.dark
+    }
+
+    private fun toggleOverrideFor(value: Boolean, original: Boolean): ThemeToggleOverride = when {
+        value == original -> ThemeToggleOverride.UNSET
+        value -> ThemeToggleOverride.ON
+        else -> ThemeToggleOverride.OFF
+    }
+
+    // endregion
 
     fun setUseSameSeed(useSame: Boolean) {
         val current = editableSessionOrNull() ?: return
@@ -1335,6 +1879,9 @@ class ThemeEditorViewModel : ViewModel {
                 m.draftVisuals = m.draftVisuals.copy(
                     colorSource = m.draftVisuals.colorSource.copy(
                         kind = baseCs.kind,
+                        paletteStyle = baseCs.paletteStyle,
+                        contrastLevel = baseCs.contrastLevel,
+                        amoledDark = baseCs.amoledDark,
                         useSameSeed = baseCs.useSameSeed,
                     ),
                     globalBackground = m.draftVisuals.globalBackground.copy(
@@ -1349,6 +1896,9 @@ class ThemeEditorViewModel : ViewModel {
                 m.draftVisuals = m.draftVisuals.copy(
                     colorSource = m.draftVisuals.colorSource.copy(
                         kind = baseCs.kind,
+                        paletteStyle = baseCs.paletteStyle,
+                        contrastLevel = baseCs.contrastLevel,
+                        amoledDark = baseCs.amoledDark,
                         useSameSeed = baseCs.useSameSeed,
                     ),
                     globalBackground = m.draftVisuals.globalBackground.copy(
@@ -1361,6 +1911,9 @@ class ThemeEditorViewModel : ViewModel {
                 m.draftOverrides = m.draftOverrides.copy(
                     colorSource = m.draftOverrides.colorSource.copy(
                         kind = null,
+                        paletteStyle = null,
+                        contrastLevel = null,
+                        amoledDark = ThemeToggleOverride.UNSET,
                         useSameSeed = ThemeToggleOverride.UNSET,
                     ),
                     globalBackground = m.draftOverrides.globalBackground.copy(sharing = null),
@@ -1421,30 +1974,44 @@ class ThemeEditorViewModel : ViewModel {
         val current = editableSessionOrNull() ?: return
         when (val m = current.mode) {
             is SessionMode.Creation -> {
-                val base = m.initialTemplate.list.backgrounds
+                val base = m.initialTemplate.list
                 m.draftVisuals = m.draftVisuals.copy(
                     list = m.draftVisuals.list.copy(
                         backgrounds = m.draftVisuals.list.backgrounds.copy(
-                            useSameBackgroundImage = base.useSameBackgroundImage,
-                            sharedBackgroundImageMode = base.sharedBackgroundImageMode,
+                            useSameBackgroundImage = base.backgrounds.useSameBackgroundImage,
+                            sharedBackgroundImageMode = base.backgrounds.sharedBackgroundImageMode,
                         ),
+                        layoutStyle = base.layoutStyle,
+                        cardCornerDp = base.cardCornerDp,
+                        density = base.density,
+                        dividerStyle = base.dividerStyle,
                     ),
                 )
             }
             is SessionMode.EditBuiltin -> {
-                val base = m.baseVisuals.list.backgrounds
+                val base = m.baseVisuals.list
                 m.draftVisuals = m.draftVisuals.copy(
                     list = m.draftVisuals.list.copy(
                         backgrounds = m.draftVisuals.list.backgrounds.copy(
-                            useSameBackgroundImage = base.useSameBackgroundImage,
-                            sharedBackgroundImageMode = base.sharedBackgroundImageMode,
+                            useSameBackgroundImage = base.backgrounds.useSameBackgroundImage,
+                            sharedBackgroundImageMode = base.backgrounds.sharedBackgroundImageMode,
                         ),
+                        layoutStyle = base.layoutStyle,
+                        cardCornerDp = base.cardCornerDp,
+                        density = base.density,
+                        dividerStyle = base.dividerStyle,
                     ),
                 )
             }
             is SessionMode.EditExisting -> {
                 m.draftOverrides = m.draftOverrides.copy(
-                    list = m.draftOverrides.list.copy(backgroundSharing = null),
+                    list = m.draftOverrides.list.copy(
+                        backgroundSharing = null,
+                        layoutStyle = null,
+                        cardCornerDp = null,
+                        density = null,
+                        dividerStyle = null,
+                    ),
                 )
             }
         }
@@ -1510,6 +2077,13 @@ class ThemeEditorViewModel : ViewModel {
                             sharedBackgroundImageMode = base.backgrounds.sharedBackgroundImageMode,
                         ),
                         tintFromBackgroundImage = base.tintFromBackgroundImage,
+                        bubbleStyle = base.bubbleStyle,
+                        bubbleOpacity = base.bubbleOpacity,
+                        bubbleDensity = base.bubbleDensity,
+                        inputBorderEnabled = base.inputBorderEnabled,
+                        smartCardStyle = base.smartCardStyle,
+                        smartCardOpacity = base.smartCardOpacity,
+                        inputPlaceholder = base.inputPlaceholder,
                     ),
                 )
             }
@@ -1522,6 +2096,13 @@ class ThemeEditorViewModel : ViewModel {
                             sharedBackgroundImageMode = base.backgrounds.sharedBackgroundImageMode,
                         ),
                         tintFromBackgroundImage = base.tintFromBackgroundImage,
+                        bubbleStyle = base.bubbleStyle,
+                        bubbleOpacity = base.bubbleOpacity,
+                        bubbleDensity = base.bubbleDensity,
+                        inputBorderEnabled = base.inputBorderEnabled,
+                        smartCardStyle = base.smartCardStyle,
+                        smartCardOpacity = base.smartCardOpacity,
+                        inputPlaceholder = base.inputPlaceholder,
                     ),
                 )
             }
@@ -1530,6 +2111,13 @@ class ThemeEditorViewModel : ViewModel {
                     detail = m.draftOverrides.detail.copy(
                         backgroundSharing = null,
                         tintFromBackgroundImage = ThemeToggleOverride.UNSET,
+                        bubbleStyle = null,
+                        bubbleOpacity = null,
+                        bubbleDensity = null,
+                        inputBorderEnabled = ThemeToggleOverride.UNSET,
+                        smartCardStyle = null,
+                        smartCardOpacity = null,
+                        inputPlaceholder = null,
                     ),
                 )
             }
@@ -2355,7 +2943,9 @@ class ThemeEditorViewModel : ViewModel {
     }
 
     private fun scopeForSection(section: ThemeEditorSection): ThemeBackgroundScope = when (section) {
-        ThemeEditorSection.GLOBAL -> ThemeBackgroundScope.GLOBAL
+        ThemeEditorSection.GLOBAL,
+        ThemeEditorSection.SHAPES_TYPOGRAPHY,
+        -> ThemeBackgroundScope.GLOBAL
         ThemeEditorSection.LIST -> ThemeBackgroundScope.LIST
         ThemeEditorSection.DETAIL -> ThemeBackgroundScope.DETAIL
     }
@@ -2575,7 +3165,7 @@ class ThemeEditorViewModel : ViewModel {
         }
         val visualChanges = current.hasVisualChanges()
         val readingChanges = current.hasReadingChanges()
-        val listBgActive = preview.resolveBackground(ThemeBackgroundScope.LIST, current.previewMode).image != null
+        val listBgActive = preview.resolveBackground(ThemeBackgroundScope.LIST, current.previewMode).hasVisualBackdrop
 
         _uiState.value = ThemeEditorUiState.Ready(
             isCreationFlow = current.mode is SessionMode.Creation,
@@ -2966,6 +3556,8 @@ private fun ThemeOverrides.updateDetailAppearanceOverride(
     },
 )
 
+private const val DEFAULT_FIXED_SEED_COLOR = 0xFF3B6090.toInt()
+
 private fun ConversationListAppearance.getColor(field: ThemeListColorField): ThemeColorReference? =
     when (field) {
         ThemeListColorField.ROW_BACKGROUND -> rowBackgroundColor
@@ -2973,6 +3565,7 @@ private fun ConversationListAppearance.getColor(field: ThemeListColorField): The
         ThemeListColorField.SUMMARY -> summaryColor
         ThemeListColorField.TIMESTAMP -> timestampColor
         ThemeListColorField.UNREAD_INDICATOR -> unreadIndicatorColor
+        ThemeListColorField.SELECTED_ROW_BACKGROUND -> selectedRowBackgroundColor
     }
 
 private fun ConversationListAppearance.withColor(
@@ -2984,6 +3577,7 @@ private fun ConversationListAppearance.withColor(
     ThemeListColorField.SUMMARY -> copy(summaryColor = color)
     ThemeListColorField.TIMESTAMP -> copy(timestampColor = color)
     ThemeListColorField.UNREAD_INDICATOR -> copy(unreadIndicatorColor = color)
+    ThemeListColorField.SELECTED_ROW_BACKGROUND -> copy(selectedRowBackgroundColor = color)
 }
 
 private fun ConversationListAppearanceOverrides.withSelection(
@@ -2995,6 +3589,7 @@ private fun ConversationListAppearanceOverrides.withSelection(
     ThemeListColorField.SUMMARY -> copy(summaryColor = selection)
     ThemeListColorField.TIMESTAMP -> copy(timestampColor = selection)
     ThemeListColorField.UNREAD_INDICATOR -> copy(unreadIndicatorColor = selection)
+    ThemeListColorField.SELECTED_ROW_BACKGROUND -> copy(selectedRowBackgroundColor = selection)
 }
 
 private fun ConversationDetailColors.getColor(field: ThemeDetailColorField): ThemeColorReference? =
@@ -3003,7 +3598,12 @@ private fun ConversationDetailColors.getColor(field: ThemeDetailColorField): The
         ThemeDetailColorField.SENT_TEXT -> sentTextColor
         ThemeDetailColorField.RECEIVED_BUBBLE -> receivedBubbleColor
         ThemeDetailColorField.SENT_BUBBLE -> sentBubbleColor
+        ThemeDetailColorField.RECEIVED_BUBBLE_BORDER -> receivedBubbleBorderColor
+        ThemeDetailColorField.SENT_BUBBLE_BORDER -> sentBubbleBorderColor
+        ThemeDetailColorField.LINK -> linkColor
+        ThemeDetailColorField.META_TEXT -> metaTextColor
         ThemeDetailColorField.INPUT_BACKGROUND -> inputBackgroundColor
+        ThemeDetailColorField.SEND_BUTTON -> sendButtonColor
     }
 
 private fun ConversationDetailColors.withColor(
@@ -3014,7 +3614,12 @@ private fun ConversationDetailColors.withColor(
     ThemeDetailColorField.SENT_TEXT -> copy(sentTextColor = color)
     ThemeDetailColorField.RECEIVED_BUBBLE -> copy(receivedBubbleColor = color)
     ThemeDetailColorField.SENT_BUBBLE -> copy(sentBubbleColor = color)
+    ThemeDetailColorField.RECEIVED_BUBBLE_BORDER -> copy(receivedBubbleBorderColor = color)
+    ThemeDetailColorField.SENT_BUBBLE_BORDER -> copy(sentBubbleBorderColor = color)
+    ThemeDetailColorField.LINK -> copy(linkColor = color)
+    ThemeDetailColorField.META_TEXT -> copy(metaTextColor = color)
     ThemeDetailColorField.INPUT_BACKGROUND -> copy(inputBackgroundColor = color)
+    ThemeDetailColorField.SEND_BUTTON -> copy(sendButtonColor = color)
 }
 
 private fun ConversationDetailAppearanceOverrides.withSelection(
@@ -3025,5 +3630,10 @@ private fun ConversationDetailAppearanceOverrides.withSelection(
     ThemeDetailColorField.SENT_TEXT -> copy(sentTextColor = selection)
     ThemeDetailColorField.RECEIVED_BUBBLE -> copy(receivedBubbleColor = selection)
     ThemeDetailColorField.SENT_BUBBLE -> copy(sentBubbleColor = selection)
+    ThemeDetailColorField.RECEIVED_BUBBLE_BORDER -> copy(receivedBubbleBorderColor = selection)
+    ThemeDetailColorField.SENT_BUBBLE_BORDER -> copy(sentBubbleBorderColor = selection)
+    ThemeDetailColorField.LINK -> copy(linkColor = selection)
+    ThemeDetailColorField.META_TEXT -> copy(metaTextColor = selection)
     ThemeDetailColorField.INPUT_BACKGROUND -> copy(inputBackgroundColor = selection)
+    ThemeDetailColorField.SEND_BUTTON -> copy(sendButtonColor = selection)
 }

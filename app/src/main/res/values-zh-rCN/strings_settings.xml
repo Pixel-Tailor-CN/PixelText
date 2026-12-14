@@ -15,6 +15,7 @@
     <string name="settings_action_done">完成</string>
     <string name="settings_action_grant">授权</string>
     <string name="settings_action_customize">自定义</string>
+    <string name="settings_action_reset_default">恢复默认</string>
     <string name="settings_action_more_options">更多选项</string>
     <string name="settings_open_external_cd">打开外部页面</string>
     <string name="settings_selected_cd">已选择</string>
@@ -152,6 +153,11 @@
     <string name="settings_sample_time_pattern">yyyy年M月d日 HH:mm:ss</string>
     <string name="settings_swipe_actions_title">滑动操作</string>
     <string name="settings_swipe_actions_summary">右滑：%1$s；左滑：%2$s</string>
+    <string name="settings_default_input_placeholder_title">默认输入提示语</string>
+    <string name="settings_default_input_placeholder_desc">当主题未单独设置提示语时使用</string>
+    <string name="settings_detail_text_scale_title">会话详情文字缩放</string>
+    <string name="settings_detail_text_scale_summary">%1$sx</string>
+    <string name="settings_detail_text_scale_hint">在会话详情页双指捏合也会同步调整此缩放</string>
     <string name="settings_section_display_notifications">短信通知</string>
     <string name="settings_notification_icon_title">短信通知图标</string>
     <string name="settings_notification_actions_title">通知快捷操作</string>

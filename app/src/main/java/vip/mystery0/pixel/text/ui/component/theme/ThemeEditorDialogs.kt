@@ -3,6 +3,7 @@ package vip.mystery0.pixel.text.ui.component.theme
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -10,10 +11,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
@@ -22,13 +25,20 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.DriveFileRenameOutline
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.Save
+import androidx.compose.material.icons.rounded.SaveAs
+import androidx.compose.material.icons.rounded.SyncProblem
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -36,12 +46,13 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -127,7 +138,7 @@ fun <T> ThemeSegmentedSelector(
             modifier = Modifier
                 .fillMaxWidth()
                 .semantics { contentDescription = groupDescription },
-            shape = ThemeShowcaseDefaults.ControlsContainerShape,
+            shape = RoundedCornerShape(16.dp),
             color = MaterialTheme.colorScheme.surfaceContainerLow,
         ) {
             if (useFlow) {
@@ -135,9 +146,9 @@ fun <T> ThemeSegmentedSelector(
                     modifier = Modifier
                         .fillMaxWidth()
                         .selectableGroup()
-                        .padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                        .padding(3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
                     options.forEach { (option, label) ->
                         SegmentedOptionPill(
@@ -156,8 +167,8 @@ fun <T> ThemeSegmentedSelector(
                     modifier = Modifier
                         .fillMaxWidth()
                         .selectableGroup()
-                        .padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        .padding(3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     options.forEach { (option, label) ->
@@ -208,7 +219,8 @@ private fun SegmentedOptionPill(
 
     Box(
         modifier = modifier
-            .heightIn(min = 48.dp)
+            .heightIn(min = 40.dp)
+            .clip(RoundedCornerShape(13.dp))
             .selectable(
                 selected = isSelected,
                 enabled = enabled,
@@ -220,12 +232,12 @@ private fun SegmentedOptionPill(
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 40.dp),
-            shape = ThemeShowcaseDefaults.ControlsItemShape,
+                .heightIn(min = 36.dp),
+            shape = RoundedCornerShape(13.dp),
             color = containerColor,
         ) {
             Box(
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -277,6 +289,7 @@ fun ThemeRenameDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Rounded.DriveFileRenameOutline, contentDescription = null) },
         title = { Text(stringResource(R.string.theme_rename_title)) },
         text = {
             Column(
@@ -311,16 +324,12 @@ fun ThemeRenameDialog(
                         onConfirm(validName)
                     }
                 },
-                modifier = Modifier.heightIn(min = 48.dp),
             ) {
                 Text(stringResource(R.string.settings_action_confirm))
             }
         },
         dismissButton = {
-            TextButton(
-                onClick = onDismiss,
-                modifier = Modifier.heightIn(min = 48.dp),
-            ) {
+            TextButton(onClick = onDismiss) {
                 Text(stringResource(R.string.settings_action_cancel))
             }
         },
@@ -336,21 +345,16 @@ fun ThemeRestoreOriginalConfirmDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Rounded.RestartAlt, contentDescription = null) },
         title = { Text(stringResource(R.string.theme_restore_confirm_title)) },
         text = { Text(confirmBody, modifier = Modifier.verticalScroll(rememberScrollState())) },
         confirmButton = {
-            Button(
-                onClick = onConfirm,
-                modifier = Modifier.heightIn(min = 48.dp),
-            ) {
+            Button(onClick = onConfirm) {
                 Text(stringResource(R.string.theme_action_restore_original))
             }
         },
         dismissButton = {
-            TextButton(
-                onClick = onDismiss,
-                modifier = Modifier.heightIn(min = 48.dp),
-            ) {
+            TextButton(onClick = onDismiss) {
                 Text(stringResource(R.string.settings_action_cancel))
             }
         },
@@ -366,6 +370,13 @@ fun ThemeDeleteConfirmDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
+        icon = {
+            Icon(
+                Icons.Rounded.DeleteOutline,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.error,
+            )
+        },
         title = { Text(stringResource(R.string.theme_delete_confirm_title)) },
         text = {
             Column(
@@ -374,11 +385,17 @@ fun ThemeDeleteConfirmDialog(
             ) {
                 Text(stringResource(R.string.theme_delete_confirm_body, themeName))
                 if (isActive) {
-                    Text(
-                        text = stringResource(R.string.theme_delete_active_extra),
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.errorContainer,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.theme_delete_active_extra),
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        )
+                    }
                 }
             }
         },
@@ -389,55 +406,78 @@ fun ThemeDeleteConfirmDialog(
                     containerColor = MaterialTheme.colorScheme.error,
                     contentColor = MaterialTheme.colorScheme.onError,
                 ),
-                modifier = Modifier.heightIn(min = 48.dp),
             ) {
                 Text(stringResource(R.string.theme_action_delete))
             }
         },
         dismissButton = {
-            TextButton(
-                onClick = onDismiss,
-                modifier = Modifier.heightIn(min = 48.dp),
-            ) {
+            TextButton(onClick = onDismiss) {
                 Text(stringResource(R.string.settings_action_cancel))
             }
         },
     )
 }
 
+/**
+ * 标准 Material 3 未保存退出确认弹窗：顶部语义图标 + 清晰正文 + 底部主次分明的操作栏。
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ThemeUnsavedExitDialog(
     canSaveDirectly: Boolean,
     onSaveAndExit: () -> Unit,
     onDiscardAndExit: () -> Unit,
     onKeepEditing: () -> Unit,
+    unsavedCount: Int = 0,
 ) {
     AlertDialog(
         onDismissRequest = onKeepEditing,
+        icon = {
+            Icon(
+                imageVector = Icons.Rounded.Save,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+            )
+        },
         title = { Text(stringResource(R.string.theme_unsaved_title)) },
         text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+            Text(
+                text = if (unsavedCount > 0) {
+                    stringResource(R.string.theme_unsaved_body_count, unsavedCount)
+                } else {
+                    stringResource(R.string.theme_unsaved_body)
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        },
+        confirmButton = {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Text(stringResource(R.string.theme_unsaved_body))
+                TextButton(
+                    onClick = onDiscardAndExit,
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error,
+                    ),
+                ) {
+                    Text(stringResource(R.string.theme_unsaved_discard))
+                }
+                TextButton(onClick = onKeepEditing) {
+                    Text(stringResource(R.string.theme_unsaved_keep_editing))
+                }
                 if (canSaveDirectly) {
-                    Button(onClick = onSaveAndExit, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                    Button(onClick = onSaveAndExit) {
                         Text(stringResource(R.string.theme_unsaved_save_exit))
                     }
                 }
-                OutlinedButton(onClick = onDiscardAndExit, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                    Text(stringResource(R.string.theme_unsaved_discard))
-                }
-                TextButton(onClick = onKeepEditing, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                    Text(stringResource(R.string.theme_unsaved_keep_editing))
-                }
             }
         },
-        confirmButton = {},
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ThemeSaveConflictDialog(
     conflict: ThemeEditorConflictState,
@@ -447,16 +487,25 @@ fun ThemeSaveConflictDialog(
     onDismiss: () -> Unit,
 ) {
     val hasReadingConflict = conflict.conflictingFields.any { it is ThemeSaveConflictField.Reading }
-    val fontScale = LocalDensity.current.fontScale
     AlertDialog(
         onDismissRequest = onDismiss,
+        icon = {
+            Icon(
+                imageVector = Icons.Rounded.SyncProblem,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+            )
+        },
         title = { Text(stringResource(R.string.theme_conflict_title)) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text(stringResource(R.string.theme_conflict_body))
+                Text(
+                    text = stringResource(R.string.theme_conflict_body),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
                 if (hasReadingConflict) {
                     Surface(
                         shape = RoundedCornerShape(12.dp),
@@ -470,59 +519,23 @@ fun ThemeSaveConflictDialog(
                         )
                     }
                 }
-                if (fontScale >= 1.3f) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (canReload) {
-                            Button(
-                                onClick = onReloadLatest,
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                            ) {
-                                Text(stringResource(R.string.theme_conflict_reload))
-                            }
-                        }
-                        OutlinedButton(
-                            onClick = onSaveAsNew,
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                        ) {
-                            Text(stringResource(R.string.theme_conflict_save_copy))
-                        }
-                        TextButton(
-                            onClick = onDismiss,
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                        ) {
-                            Text(stringResource(R.string.settings_action_cancel))
-                        }
-                    }
-                }
             }
         },
         confirmButton = {
-            if (fontScale < 1.3f) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (canReload) {
-                        OutlinedButton(
-                            onClick = onReloadLatest,
-                            modifier = Modifier.heightIn(min = 48.dp),
-                        ) {
-                            Text(stringResource(R.string.theme_conflict_reload))
-                        }
-                    }
-                    Button(
-                        onClick = onSaveAsNew,
-                        modifier = Modifier.heightIn(min = 48.dp),
-                    ) {
-                        Text(stringResource(R.string.theme_conflict_save_copy))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                TextButton(onClick = onDismiss) {
+                    Text(stringResource(R.string.settings_action_cancel))
+                }
+                if (canReload) {
+                    TextButton(onClick = onReloadLatest) {
+                        Text(stringResource(R.string.theme_conflict_reload))
                     }
                 }
-            }
-        },
-        dismissButton = {
-            if (fontScale < 1.3f) {
-                TextButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.heightIn(min = 48.dp),
-                ) {
-                    Text(stringResource(R.string.settings_action_cancel))
+                Button(onClick = onSaveAsNew) {
+                    Text(stringResource(R.string.theme_conflict_save_copy))
                 }
             }
         },
@@ -534,57 +547,41 @@ fun ThemeTargetDeletedDialog(
     onSaveAsNew: () -> Unit,
     onDiscardAndExit: () -> Unit,
 ) {
-    val fontScale = LocalDensity.current.fontScale
     AlertDialog(
         onDismissRequest = {},
+        icon = {
+            Icon(
+                imageVector = Icons.Rounded.WarningAmber,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.error,
+            )
+        },
         title = { Text(stringResource(R.string.theme_deleted_elsewhere_title)) },
         text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text(stringResource(R.string.theme_deleted_elsewhere_body))
-                if (fontScale >= 1.3f) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(
-                            onClick = onSaveAsNew,
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                        ) {
-                            Text(stringResource(R.string.theme_conflict_save_copy))
-                        }
-                        OutlinedButton(
-                            onClick = onDiscardAndExit,
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                        ) {
-                            Text(stringResource(R.string.theme_deleted_elsewhere_discard))
-                        }
-                    }
-                }
-            }
+            Text(
+                text = stringResource(R.string.theme_deleted_elsewhere_body),
+                style = MaterialTheme.typography.bodyMedium,
+            )
         },
         confirmButton = {
-            if (fontScale < 1.3f) {
-                Button(
-                    onClick = onSaveAsNew,
-                    modifier = Modifier.heightIn(min = 48.dp),
-                ) {
-                    Text(stringResource(R.string.theme_conflict_save_copy))
-                }
+            Button(onClick = onSaveAsNew) {
+                Text(stringResource(R.string.theme_conflict_save_copy))
             }
         },
         dismissButton = {
-            if (fontScale < 1.3f) {
-                TextButton(
-                    onClick = onDiscardAndExit,
-                    modifier = Modifier.heightIn(min = 48.dp),
-                ) {
-                    Text(stringResource(R.string.theme_deleted_elsewhere_discard))
-                }
+            TextButton(
+                onClick = onDiscardAndExit,
+                colors = ButtonDefaults.textButtonColors(
+                    contentColor = MaterialTheme.colorScheme.error,
+                ),
+            ) {
+                Text(stringResource(R.string.theme_deleted_elsewhere_discard))
             }
         },
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ThemeSaveAsNewDialog(
     initialName: String,
@@ -597,6 +594,7 @@ fun ThemeSaveAsNewDialog(
     var name by rememberSaveable(initialName) { mutableStateOf(initialName) }
     var author by rememberSaveable(initialAuthor) { mutableStateOf(initialAuthor) }
     var description by rememberSaveable(initialDescription) { mutableStateOf(initialDescription) }
+    var applyImmediately by rememberSaveable { mutableStateOf(true) }
     var submitAttempted by rememberSaveable { mutableStateOf(false) }
 
     val validation = validateThemeMetadata(name, author, description)
@@ -605,7 +603,7 @@ fun ThemeSaveAsNewDialog(
     val descErr = if (submitAttempted) validation.descriptionError else null
     var focusRequest by remember { mutableStateOf<MetadataFocusRequest?>(null) }
 
-    fun submit(applyTheme: Boolean) {
+    fun submit() {
         submitAttempted = true
         val field = when {
             validation.nameError != null -> ThemeEditorErrorReason.INVALID_NAME
@@ -614,7 +612,7 @@ fun ThemeSaveAsNewDialog(
             else -> null
         }
         if (field == null) {
-            onConfirm(name, author, description, applyTheme)
+            onConfirm(name, author, description, applyImmediately)
         } else {
             focusRequest = MetadataFocusRequest(field)
         }
@@ -622,6 +620,7 @@ fun ThemeSaveAsNewDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Rounded.SaveAs, contentDescription = null) },
         title = { Text(stringResource(R.string.theme_editor_save_as_new_title)) },
         text = {
             Column(
@@ -654,7 +653,7 @@ fun ThemeSaveAsNewDialog(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -664,10 +663,7 @@ fun ThemeSaveAsNewDialog(
                                 color = MaterialTheme.colorScheme.onTertiaryContainer,
                                 modifier = Modifier.weight(1f),
                             )
-                            TextButton(
-                                onClick = { name = suggestedDuplicateName },
-                                modifier = Modifier.heightIn(min = 48.dp),
-                            ) {
+                            TextButton(onClick = { name = suggestedDuplicateName }) {
                                 Text(stringResource(R.string.theme_action_apply_suggestion))
                             }
                         }
@@ -724,26 +720,40 @@ fun ThemeSaveAsNewDialog(
                     modifier = Modifier.fillMaxWidth()
                         .focusOnValidationError(focusRequest?.takeIf { it.reason == ThemeEditorErrorReason.INVALID_DESCRIPTION }),
                 )
-                Button(
-                    onClick = { submit(true) },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { applyImmediately = !applyImmediately }
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(stringResource(R.string.theme_action_save_and_apply))
-                }
-                OutlinedButton(
-                    onClick = { submit(false) },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                ) {
-                    Text(stringResource(R.string.theme_action_save_only))
-                }
-                TextButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                ) {
-                    Text(stringResource(R.string.settings_action_cancel))
+                    Checkbox(
+                        checked = applyImmediately,
+                        onCheckedChange = { applyImmediately = it },
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = stringResource(R.string.theme_save_apply_immediately),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
                 }
             }
         },
-        confirmButton = {},
+        confirmButton = {
+            Button(onClick = ::submit) {
+                Text(
+                    stringResource(
+                        if (applyImmediately) R.string.theme_action_save_and_apply
+                        else R.string.theme_action_save_only,
+                    ),
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.settings_action_cancel))
+            }
+        },
     )
 }

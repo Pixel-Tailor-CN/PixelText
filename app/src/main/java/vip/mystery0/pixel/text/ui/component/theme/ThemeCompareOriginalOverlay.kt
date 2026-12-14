@@ -471,15 +471,22 @@ private fun CompareDiffRow(
 @StringRes
 private fun ThemeCompareField.labelRes(): Int = when (this) {
     ThemeCompareField.COLOR_SOURCE -> R.string.theme_compare_field_color_source
+    ThemeCompareField.PALETTE_STYLE -> R.string.theme_palette_style_title
+    ThemeCompareField.CONTRAST_LEVEL -> R.string.theme_contrast_level_title
+    ThemeCompareField.AMOLED_DARK -> R.string.theme_amoled_dark_title
     ThemeCompareField.COLOR_SHARED -> R.string.theme_compare_field_color_shared
     ThemeCompareField.LIGHT_SEED,
     ThemeCompareField.DARK_SEED,
     -> R.string.theme_compare_field_seed_color
+    ThemeCompareField.SHAPES_CORNERS -> R.string.theme_editor_tab_shapes
+    ThemeCompareField.TYPOGRAPHY -> R.string.theme_typography_section
+    ThemeCompareField.CHROME -> R.string.theme_chrome_section
     ThemeCompareField.GLOBAL_BACKGROUND -> R.string.theme_compare_field_global_bg
     ThemeCompareField.GLOBAL_BACKGROUND_SHARING,
     ThemeCompareField.LIST_BACKGROUND_SHARING,
     ThemeCompareField.DETAIL_BACKGROUND_SHARING,
     -> R.string.theme_compare_field_bg_sharing
+    ThemeCompareField.LIST_LAYOUT -> R.string.theme_list_layout_section
     ThemeCompareField.LIST_BACKGROUND -> R.string.theme_compare_field_list_bg
     ThemeCompareField.LIST_ROW_BACKGROUND -> R.string.theme_compare_field_list_row_bg
     ThemeCompareField.LIST_ROW_OPACITY -> R.string.theme_compare_field_list_row_opacity
@@ -487,8 +494,12 @@ private fun ThemeCompareField.labelRes(): Int = when (this) {
     ThemeCompareField.LIST_SUMMARY -> R.string.theme_compare_field_list_summary
     ThemeCompareField.LIST_TIME -> R.string.theme_compare_field_list_time
     ThemeCompareField.LIST_UNREAD -> R.string.theme_compare_field_list_unread
+    ThemeCompareField.LIST_SELECTED_ROW -> R.string.theme_list_selected_row_color
     ThemeCompareField.DETAIL_BACKGROUND -> R.string.theme_compare_field_detail_bg
     ThemeCompareField.DETAIL_TINT_FROM_BG -> R.string.theme_compare_field_detail_tint
+    ThemeCompareField.DETAIL_BUBBLE_STYLE -> R.string.theme_bubble_style_section
+    ThemeCompareField.DETAIL_SMART_CARD -> R.string.theme_smart_card_section
+    ThemeCompareField.DETAIL_PLACEHOLDER -> R.string.theme_detail_input_placeholder_title
     ThemeCompareField.DETAIL_RECEIVED_TEXT -> R.string.theme_compare_field_detail_received_text
     ThemeCompareField.DETAIL_SENT_TEXT -> R.string.theme_compare_field_detail_sent_text
     ThemeCompareField.DETAIL_RECEIVED_BUBBLE -> R.string.theme_compare_field_detail_received_bubble

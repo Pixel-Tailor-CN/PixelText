@@ -6,25 +6,34 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import com.google.android.material.color.utilities.DynamicColor
+import com.google.android.material.color.utilities.DynamicScheme
 import com.google.android.material.color.utilities.Hct
 import com.google.android.material.color.utilities.MaterialDynamicColors
+import com.google.android.material.color.utilities.SchemeExpressive
+import com.google.android.material.color.utilities.SchemeFidelity
+import com.google.android.material.color.utilities.SchemeMonochrome
+import com.google.android.material.color.utilities.SchemeNeutral
 import com.google.android.material.color.utilities.SchemeTonalSpot
+import com.google.android.material.color.utilities.SchemeVibrant
 import vip.mystery0.pixel.text.domain.theme.ReadingPreferences
 import vip.mystery0.pixel.text.domain.theme.ResolvedThemeBackground
+import vip.mystery0.pixel.text.domain.theme.ThemeBackgroundKind
 import vip.mystery0.pixel.text.domain.theme.ThemeBackgroundOrigin
 import vip.mystery0.pixel.text.domain.theme.ThemeBackgroundScope
 import vip.mystery0.pixel.text.domain.theme.ThemeColorSourceKind
+import vip.mystery0.pixel.text.domain.theme.ThemeContrastLevel
 import vip.mystery0.pixel.text.domain.theme.ThemeImageReference
 import vip.mystery0.pixel.text.domain.theme.ThemeLibrary
 import vip.mystery0.pixel.text.domain.theme.ThemeMode
 import vip.mystery0.pixel.text.domain.theme.ThemeModePreference
+import vip.mystery0.pixel.text.domain.theme.ThemePaletteStyle
 import vip.mystery0.pixel.text.domain.theme.ThemeVisuals
 import vip.mystery0.pixel.text.domain.theme.effectiveVisuals
 
 private val materialDynamicColors = MaterialDynamicColors()
 
 /**
- * 一次解析出的完整页面渲染状态，供真实页面及后续编辑器/导入预览共用。
+ * 一次解析出的完整页面渲染状态，供真实页面及编辑器/导入预览共用。
  */
 @Immutable
 data class ResolvedThemeRenderState(
@@ -33,6 +42,9 @@ data class ResolvedThemeRenderState(
     val detailColorScheme: ColorScheme,
     val listStyle: ResolvedConversationListStyle,
     val detailStyle: ResolvedConversationDetailStyle,
+    val shapes: ResolvedThemeShapes = ResolvedThemeShapes(),
+    val typography: ResolvedThemeTypography = ResolvedThemeTypography(),
+    val chrome: ResolvedThemeChrome = ResolvedThemeChrome(),
     val highTextContrastEnabled: Boolean,
 )
 
@@ -47,16 +59,33 @@ fun resolveThemeMode(
 }
 
 /**
- * 基于固定种子和目标明暗模式生成完整 Material 3 [ColorScheme]（填充全部 48 个颜色角色）。
+ * 基于固定种子、配色算法风格、对比度、纯黑基底和目标明暗模式生成完整 Material 3 [ColorScheme]。
  */
 fun generateMaterialColorScheme(
     seedColor: Int,
     mode: ThemeMode,
     fallback: ColorScheme,
+    paletteStyle: ThemePaletteStyle = ThemePaletteStyle.TONAL_SPOT,
+    contrastLevel: ThemeContrastLevel = ThemeContrastLevel.STANDARD,
+    amoledDark: Boolean = false,
 ): ColorScheme {
-    val scheme = SchemeTonalSpot(Hct.fromInt(seedColor), mode == ThemeMode.DARK, 0.0)
+    val isDark = mode == ThemeMode.DARK
+    val contrast = when (contrastLevel) {
+        ThemeContrastLevel.STANDARD -> 0.0
+        ThemeContrastLevel.MEDIUM -> 0.5
+        ThemeContrastLevel.HIGH -> 1.0
+    }
+    val hct = Hct.fromInt(seedColor)
+    val scheme: DynamicScheme = when (paletteStyle) {
+        ThemePaletteStyle.TONAL_SPOT -> SchemeTonalSpot(hct, isDark, contrast)
+        ThemePaletteStyle.VIBRANT -> SchemeVibrant(hct, isDark, contrast)
+        ThemePaletteStyle.EXPRESSIVE -> SchemeExpressive(hct, isDark, contrast)
+        ThemePaletteStyle.NEUTRAL -> SchemeNeutral(hct, isDark, contrast)
+        ThemePaletteStyle.MONOCHROME -> SchemeMonochrome(hct, isDark, contrast)
+        ThemePaletteStyle.FIDELITY -> SchemeFidelity(hct, isDark, contrast)
+    }
     fun color(role: DynamicColor): Color = Color(role.getArgb(scheme))
-    return fallback.copy(
+    val base = fallback.copy(
         primary = color(materialDynamicColors.primary()),
         onPrimary = color(materialDynamicColors.onPrimary()),
         primaryContainer = color(materialDynamicColors.primaryContainer()),
@@ -106,9 +135,21 @@ fun generateMaterialColorScheme(
         onTertiaryFixed = color(materialDynamicColors.onTertiaryFixed()),
         onTertiaryFixedVariant = color(materialDynamicColors.onTertiaryFixedVariant()),
     )
+    return if (isDark && amoledDark) base.applyAmoledDarkSurface() else base
 }
 
-/** 解析全局色系：高对比度优先使用系统色；否则按主题配色来源使用系统动态色或固定种子色。 */
+private fun ColorScheme.applyAmoledDarkSurface(): ColorScheme = copy(
+    background = Color.Black,
+    surface = Color.Black,
+    surfaceDim = Color.Black,
+    surfaceContainerLowest = Color.Black,
+    surfaceContainerLow = Color(0xFF0A0A0C),
+    surfaceContainer = Color(0xFF111216),
+    surfaceContainerHigh = Color(0xFF1A1B20),
+    surfaceContainerHighest = Color(0xFF23252C),
+)
+
+/** 解析全局色系：高对比度优先使用系统色；否则按主题配色来源、风格与纯黑基底解析。 */
 fun resolveGlobalColorScheme(
     visuals: ThemeVisuals,
     mode: ThemeMode,
@@ -118,15 +159,53 @@ fun resolveGlobalColorScheme(
     if (highTextContrastEnabled) {
         return systemColorScheme
     }
-    if (visuals.colorSource.kind != ThemeColorSourceKind.FIXED_SEED) {
-        return systemColorScheme
+    val cs = visuals.colorSource
+    if (cs.kind != ThemeColorSourceKind.FIXED_SEED) {
+        val base = if (cs.paletteStyle != ThemePaletteStyle.TONAL_SPOT ||
+            cs.contrastLevel != ThemeContrastLevel.STANDARD
+        ) {
+            generateMaterialColorScheme(
+                seedColor = systemColorScheme.primary.toArgbInt(),
+                mode = mode,
+                fallback = systemColorScheme,
+                paletteStyle = cs.paletteStyle,
+                contrastLevel = cs.contrastLevel,
+                amoledDark = cs.amoledDark,
+            )
+        } else {
+            if (mode == ThemeMode.DARK && cs.amoledDark) {
+                systemColorScheme.applyAmoledDarkSurface()
+            } else {
+                systemColorScheme
+            }
+        }
+        return base
     }
-    val seedColor = visuals.colorSource.seedFor(mode) ?: return systemColorScheme
-    return generateMaterialColorScheme(seedColor, mode, systemColorScheme)
+    val seedColor = cs.seedFor(mode) ?: return if (mode == ThemeMode.DARK && cs.amoledDark) {
+        systemColorScheme.applyAmoledDarkSurface()
+    } else {
+        systemColorScheme
+    }
+    return generateMaterialColorScheme(
+        seedColor = seedColor,
+        mode = mode,
+        fallback = systemColorScheme,
+        paletteStyle = cs.paletteStyle,
+        contrastLevel = cs.contrastLevel,
+        amoledDark = cs.amoledDark,
+    )
+}
+
+private fun Color.toArgbInt(): Int {
+    val a = (alpha * 255f + 0.5f).toInt().coerceIn(0, 255)
+    val r = (red * 255f + 0.5f).toInt().coerceIn(0, 255)
+    val g = (green * 255f + 0.5f).toInt().coerceIn(0, 255)
+    val b = (blue * 255f + 0.5f).toInt().coerceIn(0, 255)
+    return (a shl 24) or (r shl 16) or (g shl 8) or b
 }
 
 /**
- * 解析指定作用域实际可用的背景图；当文件缺失或不可用时局部回退为无图，避免列表透底或详情取色误命中。
+ * 解析指定作用域实际可用的背景；当图片文件缺失时局部回退为无背景，渐变直接返回。
  */
 fun resolveAvailableBackground(
     visuals: ThemeVisuals,
@@ -135,15 +214,29 @@ fun resolveAvailableBackground(
     isAssetAvailable: (ThemeImageReference) -> Boolean = { true },
 ): ResolvedThemeBackground {
     val resolved = visuals.resolveBackground(scope, mode)
-    val image = resolved.image ?: return ResolvedThemeBackground(null, ThemeBackgroundOrigin.NONE)
-    return if (isAssetAvailable(image)) {
-        resolved
-    } else {
-        ResolvedThemeBackground(null, ThemeBackgroundOrigin.NONE)
+    return when (resolved.kind) {
+        ThemeBackgroundKind.IMAGE -> {
+            val image = resolved.image ?: return ResolvedThemeBackground(null, ThemeBackgroundOrigin.NONE)
+            if (isAssetAvailable(image)) {
+                resolved
+            } else {
+                ResolvedThemeBackground(null, ThemeBackgroundOrigin.NONE)
+            }
+        }
+        ThemeBackgroundKind.GRADIENT -> {
+            if (resolved.gradientStartColor != null) {
+                resolved
+            } else {
+                ResolvedThemeBackground(null, ThemeBackgroundOrigin.NONE)
+            }
+        }
+        ThemeBackgroundKind.INHERIT,
+        ThemeBackgroundKind.NONE,
+        -> ResolvedThemeBackground(null, ThemeBackgroundOrigin.NONE)
     }
 }
 
-/** 解析会话详情局部色系：仅在非高对比度、开启背景取色且有效背景和种子均可用时覆盖全局色系。 */
+/** 解析会话详情局部色系：仅在非高对比度、开启背景取色且有效背景图片和种子均可用时覆盖全局色系。 */
 fun resolveDetailColorScheme(
     visuals: ThemeVisuals,
     mode: ThemeMode,
@@ -168,7 +261,14 @@ fun resolveDetailColorScheme(
     if (detailBackground.image == null) {
         return globalColorScheme
     }
-    return generateMaterialColorScheme(detailBackgroundSeedColor, mode, globalColorScheme)
+    return generateMaterialColorScheme(
+        seedColor = detailBackgroundSeedColor,
+        mode = mode,
+        fallback = globalColorScheme,
+        paletteStyle = visuals.colorSource.paletteStyle,
+        contrastLevel = visuals.colorSource.contrastLevel,
+        amoledDark = visuals.colorSource.amoledDark,
+    )
 }
 
 /**
@@ -199,6 +299,9 @@ fun resolveThemeRenderState(
         detailBackgroundSeedColor = detailBackgroundSeedColor,
         isAssetAvailable = isAssetAvailable,
     )
+    val resolvedShapes = resolveThemeShapes(visuals.shapes)
+    val resolvedTypography = resolveThemeTypography(visuals.typography)
+    val resolvedChrome = resolveThemeChrome(visuals.chrome)
     val listStyle = resolveConversationListStyle(
         visuals = visuals,
         mode = mode,
@@ -221,6 +324,9 @@ fun resolveThemeRenderState(
         detailColorScheme = detailColorScheme,
         listStyle = listStyle,
         detailStyle = detailStyle,
+        shapes = resolvedShapes,
+        typography = resolvedTypography,
+        chrome = resolvedChrome,
         highTextContrastEnabled = highTextContrastEnabled,
     )
 }

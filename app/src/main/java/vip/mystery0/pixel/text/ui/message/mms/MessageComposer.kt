@@ -16,9 +16,12 @@ import android.telephony.SubscriptionManager
 import android.util.Size
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
@@ -82,6 +85,9 @@ fun MessageComposer(
     showRecipient: Boolean = false,
     sessionKey: String = recipient,
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainer,
+    cornerRadiusDp: Dp = 28.dp,
+    borderEnabled: Boolean = false,
+    sendButtonColor: Color? = null,
     placeholder: String? = null,
     resetOnSubmission: Boolean = true,
     onSubmitted: () -> Unit = {},
@@ -178,7 +184,11 @@ fun MessageComposer(
                 modifier = Modifier.fillMaxWidth(),
             )
         }
-        Surface(shape = RoundedCornerShape(28.dp), color = containerColor) {
+        Surface(
+            shape = RoundedCornerShape(cornerRadiusDp),
+            color = containerColor,
+            border = if (borderEnabled) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null,
+        ) {
             Column(Modifier.fillMaxWidth().padding(6.dp)) {
                 if (draft != null && draft.attachments.isNotEmpty()) {
                     LazyRow(
@@ -246,7 +256,22 @@ fun MessageComposer(
                                 }
                             },
                         )
-                        FilledIconButton(onClick = ::submit, enabled = canSend, modifier = Modifier.size(48.dp)) {
+                        val sendButtonColors = if (sendButtonColor != null) {
+                            IconButtonDefaults.filledIconButtonColors(
+                                containerColor = sendButtonColor,
+                                contentColor = if (vip.mystery0.pixel.text.ui.theme.contrastRatio(Color.White, sendButtonColor) >=
+                                    vip.mystery0.pixel.text.ui.theme.contrastRatio(Color.Black, sendButtonColor)
+                                ) Color.White else Color.Black,
+                            )
+                        } else {
+                            IconButtonDefaults.filledIconButtonColors()
+                        }
+                        FilledIconButton(
+                            onClick = ::submit,
+                            enabled = canSend,
+                            colors = sendButtonColors,
+                            modifier = Modifier.size(48.dp),
+                        ) {
                             if (state.busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                             else Icon(
                                 Icons.AutoMirrored.Filled.Send,

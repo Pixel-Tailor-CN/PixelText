@@ -40,6 +40,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -49,17 +50,19 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.CompareArrows
-import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.BrightnessAuto
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DriveFileRenameOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.RestartAlt
@@ -69,7 +72,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -78,19 +81,24 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SheetValue
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -220,6 +228,10 @@ fun ThemeLibraryScreen(
         val widthClass = resolveThemeWindowWidthClass(maxWidth.value)
         val shortViewport = isShortViewport(maxHeight.value)
         val isExpanded = widthClass == ThemeWindowWidthClass.EXPANDED
+        val gridState = rememberLazyGridState()
+        val fabExpanded by remember {
+            derivedStateOf { gridState.firstVisibleItemIndex == 0 && gridState.firstVisibleItemScrollOffset < 80 }
+        }
 
         Scaffold(
             topBar = {
@@ -235,45 +247,19 @@ fun ThemeLibraryScreen(
                     title = {
                         Text(
                             text = stringResource(R.string.theme_library_title),
-                            style = MaterialTheme.typography.titleMedium,
+                            style = MaterialTheme.typography.titleLarge,
                         )
                     },
                     actions = {
                         if (readyState != null) {
-                            FilledTonalButton(
+                            IconButton(
                                 onClick = onImport,
                                 enabled = !readyState.isMutating,
-                                modifier = Modifier
-                                    .padding(end = if (isExpanded) 8.dp else 12.dp)
-                                    .heightIn(min = 48.dp),
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.FileDownload,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
+                                    contentDescription = stringResource(R.string.theme_action_import),
                                 )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(stringResource(R.string.theme_action_import))
-                            }
-                            if (isExpanded) {
-                                Button(
-                                    onClick = {
-                                        createSheetStep = CreateSheetStep.METHODS
-                                        showCreateSheet = true
-                                    },
-                                    enabled = !readyState.isMutating,
-                                    modifier = Modifier
-                                        .padding(end = 12.dp)
-                                        .heightIn(min = 48.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Add,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(stringResource(R.string.theme_action_create))
-                                }
                             }
                         }
                     },
@@ -281,6 +267,26 @@ fun ThemeLibraryScreen(
                         containerColor = MaterialTheme.colorScheme.background,
                     ),
                 )
+            },
+            floatingActionButton = {
+                if (readyState != null) {
+                    ExtendedFloatingActionButton(
+                        onClick = {
+                            if (!readyState.isMutating) {
+                                createSheetStep = CreateSheetStep.METHODS
+                                showCreateSheet = true
+                            }
+                        },
+                        expanded = fabExpanded,
+                        icon = {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = null,
+                            )
+                        },
+                        text = { Text(stringResource(R.string.theme_action_create)) },
+                    )
+                }
             },
             snackbarHost = { SnackbarHost(snackbarHostState) },
             containerColor = MaterialTheme.colorScheme.background,
@@ -305,10 +311,6 @@ fun ThemeLibraryScreen(
                     is ThemeLibraryUiState.Ready -> {
                         val effectivePreviewMode = state.previewModeOverride
                             ?: resolveThemeMode(state.appearanceMode, systemDark)
-                        val onOpenCreate = {
-                            createSheetStep = CreateSheetStep.METHODS
-                            showCreateSheet = true
-                        }
                         if (isExpanded) {
                             ThemeLibraryExpandedContent(
                                 ready = state,
@@ -324,10 +326,10 @@ fun ThemeLibraryScreen(
                                 widthClass = widthClass,
                                 shortViewport = shortViewport,
                                 previewMode = effectivePreviewMode,
+                                gridState = gridState,
                                 viewModel = viewModel,
                                 onOpenEditor = onOpenEditor,
                                 onImport = onImport,
-                                onOpenCreate = onOpenCreate,
                                 onOpenCardMenu = { menuThemeId = it.id },
                             )
                         }
@@ -363,10 +365,6 @@ fun ThemeLibraryScreen(
         ThemeCardActionsBottomSheet(
             item = menuTarget,
             onDismiss = { menuThemeId = null },
-            onOpenReadingPrefs = {
-                menuThemeId = null
-                onOpenEditor(ThemeEditorLaunchSpec.EditInstalled(BUILTIN_THEME_ID, ThemeEditorSection.DETAIL))
-            },
             onCreateFromBuiltin = {
                 menuThemeId = null
                 onOpenEditor(ThemeEditorLaunchSpec.CreateFromExisting(BUILTIN_THEME_ID))
@@ -576,10 +574,10 @@ private fun ThemeLibrarySinglePaneContent(
     widthClass: ThemeWindowWidthClass,
     shortViewport: Boolean,
     previewMode: ThemeMode,
+    gridState: androidx.compose.foundation.lazy.grid.LazyGridState,
     viewModel: ThemeLibraryViewModel,
     onOpenEditor: (ThemeEditorLaunchSpec) -> Unit,
     onImport: () -> Unit,
-    onOpenCreate: () -> Unit,
     onOpenCardMenu: (ThemeLibraryItem) -> Unit,
 ) {
     val fontScale = LocalDensity.current.fontScale
@@ -595,13 +593,14 @@ private fun ThemeLibrarySinglePaneContent(
         val sideInset = ((maxWidth - effectiveGridWidth) / 2f).coerceAtLeast(0.dp) + horizontalPadding
 
         LazyVerticalGrid(
+            state = gridState,
             columns = GridCells.Fixed(columns),
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 start = sideInset,
                 end = sideInset,
-                top = 8.dp,
-                bottom = 24.dp,
+                top = 4.dp,
+                bottom = 92.dp,
             ),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -618,16 +617,6 @@ private fun ThemeLibrarySinglePaneContent(
             }
 
             item(
-                key = "current_theme_bar",
-                span = { GridItemSpan(maxLineSpan) },
-            ) {
-                CurrentThemeHeaderRow(
-                    activeTheme = ready.activeTheme,
-                    onOpenEditor = onOpenEditor,
-                )
-            }
-
-            item(
                 key = "live_preview",
                 span = { GridItemSpan(maxLineSpan) },
             ) {
@@ -635,11 +624,17 @@ private fun ThemeLibrarySinglePaneContent(
                     ready = ready,
                     previewMode = previewMode,
                     viewModel = viewModel,
-                    modifier = if (shortViewport) {
-                        Modifier.fillMaxWidth()
-                    } else {
-                        Modifier.fillMaxWidth()
-                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+
+            item(
+                key = "current_theme_bar",
+                span = { GridItemSpan(maxLineSpan) },
+            ) {
+                CurrentThemeHeaderRow(
+                    activeTheme = ready.activeTheme,
+                    onOpenEditor = onOpenEditor,
                 )
             }
 
@@ -676,9 +671,6 @@ private fun ThemeLibrarySinglePaneContent(
             ) {
                 InstalledSectionHeader(
                     count = ready.themes.size,
-                    showCreateButton = true,
-                    enabled = !ready.isMutating,
-                    onCreateClick = onOpenCreate,
                     modifier = Modifier.padding(top = 6.dp),
                 )
             }
@@ -792,9 +784,6 @@ private fun ThemeLibraryExpandedContent(
                 ) {
                     InstalledSectionHeader(
                         count = ready.themes.size,
-                        showCreateButton = false,
-                        enabled = !ready.isMutating,
-                        onCreateClick = {},
                     )
                 }
 
@@ -835,61 +824,89 @@ private fun CurrentThemeHeaderRow(
     } else {
         activeTheme.displayName
     }
-    FlowRow(
+    Surface(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-        itemVerticalAlignment = Alignment.CenterVertically,
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            itemVerticalAlignment = Alignment.CenterVertically,
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = activeTitle,
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-            )
-            if (!activeTheme.isBuiltin && activeTheme.hasVisualOverrides) {
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.tertiaryContainer,
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = stringResource(R.string.theme_badge_customized),
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.onTertiaryContainer,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        text = activeTitle,
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.onSurface,
                     )
+                    if (!activeTheme.isBuiltin && activeTheme.hasVisualOverrides) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = MaterialTheme.colorScheme.tertiaryContainer,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.theme_badge_customized),
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
                 }
+                Text(
+                    text = if (activeTheme.isBuiltin) {
+                        stringResource(R.string.theme_builtin_subtitle)
+                    } else {
+                        activeTheme.publicInfo.author?.takeIf { it.isNotBlank() }
+                            ?: stringResource(R.string.theme_card_state_selected)
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
-        }
-        if (activeTheme.isBuiltin) {
-            FilledTonalButton(
-                onClick = {
-                    onOpenEditor(
-                        ThemeEditorLaunchSpec.EditInstalled(
-                            themeId = BUILTIN_THEME_ID,
-                            initialSection = ThemeEditorSection.DETAIL,
-                        ),
+            if (activeTheme.isBuiltin) {
+                TextButton(
+                    onClick = {
+                        onOpenEditor(ThemeEditorLaunchSpec.CreateFromExisting(BUILTIN_THEME_ID))
+                    },
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Edit,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
                     )
-                },
-                modifier = Modifier.heightIn(min = 48.dp),
-            ) {
-                Text(stringResource(R.string.theme_action_reading_prefs))
-            }
-        } else {
-            FilledTonalButton(
-                onClick = {
-                    onOpenEditor(
-                        ThemeEditorLaunchSpec.EditInstalled(
-                            themeId = activeTheme.id,
-                            initialSection = ThemeEditorSection.GLOBAL,
-                        ),
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(stringResource(R.string.theme_action_customize))
+                }
+            } else {
+                TextButton(
+                    onClick = {
+                        onOpenEditor(
+                            ThemeEditorLaunchSpec.EditInstalled(
+                                themeId = activeTheme.id,
+                                initialSection = ThemeEditorSection.GLOBAL,
+                            ),
+                        )
+                    },
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Edit,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
                     )
-                },
-                modifier = Modifier.heightIn(min = 48.dp),
-            ) {
-                Text(stringResource(R.string.theme_action_edit))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(stringResource(R.string.theme_action_edit))
+                }
             }
         }
     }
@@ -934,24 +951,44 @@ private fun AppearanceModeSection(
     mode: ThemeModePreference,
     onSelect: (ThemeModePreference) -> Unit,
 ) {
+    val options = listOf(
+        Triple(ThemeModePreference.FOLLOW_SYSTEM, R.string.theme_mode_system, Icons.Rounded.BrightnessAuto),
+        Triple(ThemeModePreference.LIGHT, R.string.theme_mode_light, Icons.Rounded.LightMode),
+        Triple(ThemeModePreference.DARK, R.string.theme_mode_dark, Icons.Rounded.DarkMode),
+    )
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             text = stringResource(R.string.theme_section_app_mode),
-            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.semantics { heading() },
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier
+                .padding(horizontal = 4.dp)
+                .semantics { heading() },
         )
-        ThemeSegmentedSelector(
-            options = listOf(
-                ThemeModePreference.FOLLOW_SYSTEM to stringResource(R.string.theme_mode_system),
-                ThemeModePreference.LIGHT to stringResource(R.string.theme_mode_light),
-                ThemeModePreference.DARK to stringResource(R.string.theme_mode_dark),
-            ),
-            selected = mode,
-            onSelect = onSelect,
-            groupDescription = stringResource(R.string.theme_section_app_mode),
-            usePrimaryForSelected = true,
-        )
+        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+            options.forEachIndexed { index, (option, labelRes, icon) ->
+                val selected = option == mode
+                SegmentedButton(
+                    selected = selected,
+                    onClick = { onSelect(option) },
+                    shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
+                    icon = {
+                        SegmentedButtonDefaults.Icon(active = selected) {
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = null,
+                                modifier = Modifier.size(SegmentedButtonDefaults.IconSize),
+                            )
+                        }
+                    },
+                ) {
+                    Text(
+                        text = stringResource(labelRes),
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -1047,41 +1084,21 @@ private fun FirstUseGuidanceCard(
 @Composable
 private fun InstalledSectionHeader(
     count: Int,
-    showCreateButton: Boolean,
-    enabled: Boolean,
-    onCreateClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    FlowRow(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        itemVerticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = if (count > 1) {
-                stringResource(R.string.theme_section_installed_count, count)
-            } else {
-                stringResource(R.string.theme_section_installed)
-            },
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-            modifier = Modifier.semantics { heading() },
-        )
-        if (showCreateButton) {
-            FilledTonalButton(
-                onClick = onCreateClick,
-                enabled = enabled,
-                modifier = Modifier.heightIn(min = 48.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Add,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(stringResource(R.string.theme_action_create))
-            }
-        }
-    }
+    Text(
+        text = if (count > 1) {
+            stringResource(R.string.theme_section_installed_count, count)
+        } else {
+            stringResource(R.string.theme_section_installed)
+        },
+        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+        color = MaterialTheme.colorScheme.onSurface,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp)
+            .semantics { heading() },
+    )
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -1523,7 +1540,6 @@ private fun CreateMethodOptionCard(
 private fun ThemeCardActionsBottomSheet(
     item: ThemeLibraryItem,
     onDismiss: () -> Unit,
-    onOpenReadingPrefs: () -> Unit,
     onCreateFromBuiltin: () -> Unit,
     onEdit: () -> Unit,
     onViewOriginal: () -> Unit,
@@ -1582,13 +1598,6 @@ private fun ThemeCardActionsBottomSheet(
                 }
             }
 
-            if (actions.canOpenReadingPreferences) {
-                CardMenuActionRow(
-                    icon = Icons.AutoMirrored.Rounded.MenuBook,
-                    label = stringResource(R.string.theme_action_reading_prefs_full),
-                    onClick = onOpenReadingPrefs,
-                )
-            }
             if (actions.canCreateFromBuiltin) {
                 CardMenuActionRow(
                     icon = Icons.Rounded.Add,

@@ -7,24 +7,35 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.Typography
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
@@ -63,7 +74,9 @@ import vip.mystery0.pixel.text.domain.theme.ThemeBackgroundScope
 import vip.mystery0.pixel.text.domain.theme.ThemeImageReference
 import vip.mystery0.pixel.text.domain.theme.ThemeMode
 import vip.mystery0.pixel.text.domain.theme.ThemeVisuals
+import vip.mystery0.pixel.text.ui.theme.LocalResolvedThemeRenderState
 import vip.mystery0.pixel.text.ui.theme.ProvideThemeModeConfiguration
+import vip.mystery0.pixel.text.ui.theme.ResolvedThemeRenderState
 import vip.mystery0.pixel.text.ui.theme.rememberConversationBackgroundSeedColor
 import vip.mystery0.pixel.text.ui.theme.rememberResolvedThemeBackground
 import vip.mystery0.pixel.text.ui.theme.resolveThemeRenderState
@@ -272,7 +285,20 @@ fun ThemeShowcase(
                 ),
             ) {
                 ProvideThemeModeConfiguration(mode = mode) {
-                    ShowcaseSampleTheme(animatedPreviewColorScheme, sampleDensity) {
+                    val baseTypography = MaterialTheme.typography
+                    val previewTypography = remember(renderState.typography, baseTypography) {
+                        renderState.typography.applyTo(baseTypography)
+                    }
+                    val previewShapes = remember(renderState.shapes) {
+                        renderState.shapes.toMaterialShapes()
+                    }
+                    ShowcaseSampleTheme(
+                        colorScheme = animatedPreviewColorScheme,
+                        shapes = previewShapes,
+                        typography = previewTypography,
+                        renderState = renderState,
+                        density = sampleDensity,
+                    ) {
                         AnimatedContent(
                             targetState = activePage,
                             transitionSpec = {
@@ -286,6 +312,9 @@ fun ThemeShowcase(
                                     ShowcaseConversationListPage(
                                         listStyle = renderState.listStyle,
                                         background = loadedBackground,
+                                        mode = mode,
+                                        shapes = renderState.shapes,
+                                        chrome = renderState.chrome,
                                         highTextContrastEnabled = highTextContrastEnabled,
                                     )
                                 }
@@ -293,6 +322,8 @@ fun ThemeShowcase(
                                     ShowcaseConversationDetailPage(
                                         detailStyle = renderState.detailStyle,
                                         background = loadedBackground,
+                                        mode = mode,
+                                        shapes = renderState.shapes,
                                         highTextContrastEnabled = highTextContrastEnabled,
                                     )
                                 }
@@ -308,9 +339,7 @@ fun ThemeShowcase(
             }
 
             if (hasControls) {
-                ShowcaseControlsBar(
-                    availableWidth = availableWidth,
-                    isLargeFont = isLargeFont,
+                ShowcaseCompactControlsRow(
                     activePage = activePage,
                     onPageSelect = handlePageSelected,
                     showPageSelector = showPageSelector,
@@ -325,230 +354,137 @@ fun ThemeShowcase(
 @Composable
 private fun ShowcaseSampleTheme(
     colorScheme: ColorScheme,
+    shapes: Shapes,
+    typography: Typography,
+    renderState: ResolvedThemeRenderState,
     density: Density,
     content: @Composable () -> Unit,
 ) {
-    CompositionLocalProvider(LocalDensity provides density) {
-        MaterialExpressiveTheme(colorScheme = colorScheme, content = content)
+    CompositionLocalProvider(
+        LocalDensity provides density,
+        LocalResolvedThemeRenderState provides renderState,
+    ) {
+        MaterialExpressiveTheme(
+            colorScheme = colorScheme,
+            shapes = shapes,
+            typography = typography,
+            content = content,
+        )
     }
 }
 
+/**
+ * 紧凑单行预览控制条：左侧轻量页签切换，右侧精致日/夜图标切换芯片，避免上下堆叠多条全宽药丸。
+ */
 @Composable
-private fun ShowcaseControlsBar(
-    availableWidth: Dp,
-    isLargeFont: Boolean,
+private fun ShowcaseCompactControlsRow(
     activePage: ThemeShowcasePage,
     onPageSelect: (ThemeShowcasePage) -> Unit,
     showPageSelector: Boolean,
     mode: ThemeMode,
     onModeChange: ((ThemeMode) -> Unit)?,
 ) {
-    val sideBySide = showPageSelector &&
-        onModeChange != null &&
-        !isLargeFont &&
-        availableWidth >= SIDE_BY_SIDE_CONTROLS_MIN_WIDTH_DP.dp
-
-    if (sideBySide) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ShowcasePageSegmentedBar(
-                activePage = activePage,
-                onPageSelect = onPageSelect,
-                modifier = Modifier.weight(1.75f),
-            )
-            ShowcaseModeSegmentedBar(
-                mode = mode,
-                onModeChange = onModeChange,
-                modifier = Modifier.weight(1f),
-            )
-        }
-    } else {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (showPageSelector) {
-                ShowcasePageSegmentedBar(
-                    activePage = activePage,
-                    onPageSelect = onPageSelect,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            if (onModeChange != null) {
-                ShowcaseModeSegmentedBar(
-                    mode = mode,
-                    onModeChange = onModeChange,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ShowcasePageSegmentedBar(
-    activePage: ThemeShowcasePage,
-    onPageSelect: (ThemeShowcasePage) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val groupDescription = stringResource(R.string.theme_showcase_cd_page_group)
-    val options = ThemeShowcasePage.entries.map { page ->
-        page to stringResource(page.labelRes())
-    }
-    ShowcaseSegmentedBar(
-        options = options,
-        selected = activePage,
-        onSelect = onPageSelect,
-        groupContentDescription = groupDescription,
-        selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-        selectedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-        modifier = modifier,
-    )
-}
-
-@Composable
-private fun ShowcaseModeSegmentedBar(
-    mode: ThemeMode,
-    onModeChange: (ThemeMode) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val groupDescription = stringResource(R.string.theme_showcase_cd_mode_group)
-    val options = listOf(
-        ThemeMode.LIGHT to stringResource(R.string.theme_showcase_mode_light),
-        ThemeMode.DARK to stringResource(R.string.theme_showcase_mode_dark),
-    )
-    ShowcaseSegmentedBar(
-        options = options,
-        selected = mode,
-        onSelect = onModeChange,
-        groupContentDescription = groupDescription,
-        selectedContainerColor = MaterialTheme.colorScheme.primary,
-        selectedContentColor = MaterialTheme.colorScheme.onPrimary,
-        modifier = modifier,
-    )
-}
-
-@Composable
-private fun <T> ShowcaseSegmentedBar(
-    options: List<Pair<T, String>>,
-    selected: T,
-    onSelect: (T) -> Unit,
-    groupContentDescription: String,
-    selectedContainerColor: Color,
-    selectedContentColor: Color,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        modifier = modifier.semantics {
-            contentDescription = groupContentDescription
-        },
-        shape = ThemeShowcaseDefaults.ControlsContainerShape,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxWidth()
-                .selectableGroup()
-                .padding(horizontal = 4.dp),
-        ) {
-            // 按选中态的完整标签计算等宽列数，避免中文按单字折行或切换时重排。
-            val measurer = rememberTextMeasurer()
-            val style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
-            val labelWidth = options.maxOf { (_, label) ->
-                measurer.measure(label, style, softWrap = false).size.width
-            }
-            val gap = 4.dp
-            val columns = with(LocalDensity.current) {
-                val itemWidth = maxOf(
-                    48.dp.roundToPx(),
-                    labelWidth + 2 * SEGMENT_HORIZONTAL_PADDING.roundToPx(),
-                )
-                ((constraints.maxWidth + gap.roundToPx()) / (itemWidth + gap.roundToPx()))
-                    .coerceIn(1, options.size)
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(gap)) {
-                options.chunked(columns).forEach { row ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(gap),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        row.forEach { (option, label) ->
-                            ShowcaseSegmentedItem(
-                                label = label,
-                                isSelected = option == selected,
-                                selectedContainerColor = selectedContainerColor,
-                                selectedContentColor = selectedContentColor,
-                                onClick = { onSelect(option) },
-                                modifier = Modifier.weight(1f),
-                            )
+        if (showPageSelector) {
+            val groupDescription = stringResource(R.string.theme_showcase_cd_page_group)
+            Surface(
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics { contentDescription = groupDescription },
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .selectableGroup()
+                        .padding(3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ThemeShowcasePage.entries.forEach { page ->
+                        val isSelected = page == activePage
+                        val bg by animateColorAsState(
+                            targetValue = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+                            animationSpec = tween(ThemeShowcaseDefaults.CONTROL_ANIMATION_MILLIS),
+                            label = "showcaseTabBg",
+                        )
+                        val fg by animateColorAsState(
+                            targetValue = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                            animationSpec = tween(ThemeShowcaseDefaults.CONTROL_ANIMATION_MILLIS),
+                            label = "showcaseTabFg",
+                        )
+                        Surface(
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 34.dp)
+                                .selectable(
+                                    selected = isSelected,
+                                    role = Role.Tab,
+                                    onClick = { onPageSelect(page) },
+                                ),
+                            shape = RoundedCornerShape(11.dp),
+                            color = bg,
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = stringResource(page.labelRes()),
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                    ),
+                                    color = fg,
+                                    maxLines = 1,
+                                    textAlign = TextAlign.Center,
+                                )
+                            }
                         }
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun ShowcaseSegmentedItem(
-    label: String,
-    isSelected: Boolean,
-    selectedContainerColor: Color,
-    selectedContentColor: Color,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val pillColor by animateColorAsState(
-        targetValue = if (isSelected) selectedContainerColor else Color.Transparent,
-        animationSpec = tween(ThemeShowcaseDefaults.CONTROL_ANIMATION_MILLIS),
-        label = "segmentContainer",
-    )
-    val labelColor by animateColorAsState(
-        targetValue = if (isSelected) {
-            selectedContentColor
         } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        },
-        animationSpec = tween(ThemeShowcaseDefaults.CONTROL_ANIMATION_MILLIS),
-        label = "segmentContent",
-    )
+            Spacer(modifier = Modifier.weight(1f))
+        }
 
-    // 外层保留 ≥48dp 触摸热区，内层绘制 40dp 圆角胶囊以匹配 M3 Expressive 视觉尺寸。
-    Box(
-        modifier = modifier
-            .heightIn(min = 48.dp)
-            .selectable(
-                selected = isSelected,
-                role = Role.Tab,
-                onClick = onClick,
-            )
-            .padding(vertical = 4.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 40.dp),
-            shape = ThemeShowcaseDefaults.ControlsItemShape,
-            color = pillColor,
-        ) {
-            Box(
-                modifier = Modifier.padding(horizontal = SEGMENT_HORIZONTAL_PADDING, vertical = 6.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+        if (onModeChange != null) {
+            val isDark = mode == ThemeMode.DARK
+            val nextMode = if (isDark) ThemeMode.LIGHT else ThemeMode.DARK
+            val modeLabel = stringResource(mode.labelRes())
+            Surface(
+                modifier = Modifier
+                    .heightIn(min = 40.dp)
+                    .clickable(
+                        role = Role.Button,
+                        onClick = { onModeChange(nextMode) },
                     ),
-                    color = labelColor,
-                    maxLines = 1,
-                    textAlign = TextAlign.Center,
-                )
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Icon(
+                        imageVector = if (isDark) Icons.Rounded.DarkMode else Icons.Rounded.LightMode,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = modeLabel,
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                    )
+                }
             }
         }
     }

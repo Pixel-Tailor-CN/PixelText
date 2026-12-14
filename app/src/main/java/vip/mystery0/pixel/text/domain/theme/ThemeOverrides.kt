@@ -26,6 +26,21 @@ enum class ThemeColorSelectionKind { INHERIT, CUSTOM }
 @JsonClass(generateAdapter = false)
 enum class ThemeToggleOverride { UNSET, ON, OFF }
 
+/** 可清空文本的字段级覆盖（如主题可选输入框提示语）。 */
+@JsonClass(generateAdapter = true)
+data class ThemeTextOverride(
+    val kind: ThemeTextOverrideKind = ThemeTextOverrideKind.CLEAR,
+    val value: String? = null,
+) {
+    companion object {
+        fun clear(): ThemeTextOverride = ThemeTextOverride(ThemeTextOverrideKind.CLEAR, null)
+        fun custom(value: String): ThemeTextOverride = ThemeTextOverride(ThemeTextOverrideKind.VALUE, value)
+    }
+}
+
+@JsonClass(generateAdapter = false)
+enum class ThemeTextOverrideKind { CLEAR, VALUE }
+
 /** 日夜共图开关与来源模式必须成组修改，避免开启共图后来源回退。 */
 @JsonClass(generateAdapter = true)
 data class ThemeBackgroundSharingOverride(
@@ -33,19 +48,72 @@ data class ThemeBackgroundSharingOverride(
     val sharedBackgroundImageMode: ThemeMode,
 )
 
-/** 全局配色来源的个人修改；种子按模式独立保存，共用偏好单独覆盖。 */
+/** 全局配色来源的个人修改；种子按模式独立保存，共用偏好、配色风格与纯黑暗黑单独覆盖。 */
 @JsonClass(generateAdapter = true)
 data class ThemeColorSourceOverrides(
     val kind: ThemeColorSourceKind? = null,
+    val paletteStyle: ThemePaletteStyle? = null,
+    val contrastLevel: ThemeContrastLevel? = null,
+    val amoledDark: ThemeToggleOverride = ThemeToggleOverride.UNSET,
     val useSameSeed: ThemeToggleOverride = ThemeToggleOverride.UNSET,
     val lightSeedColor: Int? = null,
     val darkSeedColor: Int? = null,
 ) {
     fun isEmpty(): Boolean =
         kind == null &&
+            paletteStyle == null &&
+            contrastLevel == null &&
+            amoledDark == ThemeToggleOverride.UNSET &&
             useSameSeed == ThemeToggleOverride.UNSET &&
             lightSeedColor == null &&
             darkSeedColor == null
+}
+
+/** 形状与圆角系统的个人修改。 */
+@JsonClass(generateAdapter = true)
+data class ThemeShapesOverrides(
+    val bubbleCornerDp: Float? = null,
+    val bubbleTailStyle: ThemeBubbleTailStyle? = null,
+    val bubbleTailCornerDp: Float? = null,
+    val cardCornerDp: Float? = null,
+    val inputCornerDp: Float? = null,
+    val containerCornerDp: Float? = null,
+    val buttonCornerDp: Float? = null,
+    val avatarShape: ThemeAvatarShape? = null,
+) {
+    fun isEmpty(): Boolean =
+        bubbleCornerDp == null &&
+            bubbleTailStyle == null &&
+            bubbleTailCornerDp == null &&
+            cardCornerDp == null &&
+            inputCornerDp == null &&
+            containerCornerDp == null &&
+            buttonCornerDp == null &&
+            avatarShape == null
+}
+
+/** 主题字体字号与行距的个人修改。 */
+@JsonClass(generateAdapter = true)
+data class ThemeTypographyOverrides(
+    val fontScale: Float? = null,
+    val lineHeightMultiplier: Float? = null,
+) {
+    fun isEmpty(): Boolean =
+        fontScale == null &&
+            lineHeightMultiplier == null
+}
+
+/** 壳层与 FAB 的个人修改。 */
+@JsonClass(generateAdapter = true)
+data class ThemeChromeOverrides(
+    val fabShape: ThemeFabShape? = null,
+    val fabColorRole: ThemeFabColorRole? = null,
+    val surfaceBlend: ThemeSurfaceBlend? = null,
+) {
+    fun isEmpty(): Boolean =
+        fabShape == null &&
+            fabColorRole == null &&
+            surfaceBlend == null
 }
 
 @JsonClass(generateAdapter = true)
@@ -67,6 +135,7 @@ data class ConversationListAppearanceOverrides(
     val summaryColor: ThemeColorSelection? = null,
     val timestampColor: ThemeColorSelection? = null,
     val unreadIndicatorColor: ThemeColorSelection? = null,
+    val selectedRowBackgroundColor: ThemeColorSelection? = null,
     val background: ThemeBackground? = null,
 ) {
     fun isEmpty(): Boolean =
@@ -76,6 +145,7 @@ data class ConversationListAppearanceOverrides(
             summaryColor == null &&
             timestampColor == null &&
             unreadIndicatorColor == null &&
+            selectedRowBackgroundColor == null &&
             background == null
 }
 
@@ -84,11 +154,19 @@ data class ConversationListOverrides(
     val light: ConversationListAppearanceOverrides = ConversationListAppearanceOverrides(),
     val dark: ConversationListAppearanceOverrides = ConversationListAppearanceOverrides(),
     val backgroundSharing: ThemeBackgroundSharingOverride? = null,
+    val layoutStyle: ThemeListLayoutStyle? = null,
+    val cardCornerDp: Float? = null,
+    val density: ThemeDensity? = null,
+    val dividerStyle: ThemeListDividerStyle? = null,
 ) {
     fun isEmpty(): Boolean =
         light.isEmpty() &&
             dark.isEmpty() &&
-            backgroundSharing == null
+            backgroundSharing == null &&
+            layoutStyle == null &&
+            cardCornerDp == null &&
+            density == null &&
+            dividerStyle == null
 }
 
 /** 详情单套模式的颜色与背景改动，null 表示沿用原版。 */
@@ -98,7 +176,12 @@ data class ConversationDetailAppearanceOverrides(
     val sentTextColor: ThemeColorSelection? = null,
     val receivedBubbleColor: ThemeColorSelection? = null,
     val sentBubbleColor: ThemeColorSelection? = null,
+    val receivedBubbleBorderColor: ThemeColorSelection? = null,
+    val sentBubbleBorderColor: ThemeColorSelection? = null,
+    val linkColor: ThemeColorSelection? = null,
+    val metaTextColor: ThemeColorSelection? = null,
     val inputBackgroundColor: ThemeColorSelection? = null,
+    val sendButtonColor: ThemeColorSelection? = null,
     val background: ThemeBackground? = null,
 ) {
     fun isEmpty(): Boolean =
@@ -106,7 +189,12 @@ data class ConversationDetailAppearanceOverrides(
             sentTextColor == null &&
             receivedBubbleColor == null &&
             sentBubbleColor == null &&
+            receivedBubbleBorderColor == null &&
+            sentBubbleBorderColor == null &&
+            linkColor == null &&
+            metaTextColor == null &&
             inputBackgroundColor == null &&
+            sendButtonColor == null &&
             background == null
 }
 
@@ -116,24 +204,44 @@ data class ConversationDetailOverrides(
     val dark: ConversationDetailAppearanceOverrides = ConversationDetailAppearanceOverrides(),
     val backgroundSharing: ThemeBackgroundSharingOverride? = null,
     val tintFromBackgroundImage: ThemeToggleOverride = ThemeToggleOverride.UNSET,
+    val bubbleStyle: ThemeBubbleStyle? = null,
+    val bubbleOpacity: Float? = null,
+    val bubbleDensity: ThemeDensity? = null,
+    val inputBorderEnabled: ThemeToggleOverride = ThemeToggleOverride.UNSET,
+    val smartCardStyle: ThemeSmartCardStyle? = null,
+    val smartCardOpacity: Float? = null,
+    val inputPlaceholder: ThemeTextOverride? = null,
 ) {
     fun isEmpty(): Boolean =
         light.isEmpty() &&
             dark.isEmpty() &&
             backgroundSharing == null &&
-            tintFromBackgroundImage == ThemeToggleOverride.UNSET
+            tintFromBackgroundImage == ThemeToggleOverride.UNSET &&
+            bubbleStyle == null &&
+            bubbleOpacity == null &&
+            bubbleDensity == null &&
+            inputBorderEnabled == ThemeToggleOverride.UNSET &&
+            smartCardStyle == null &&
+            smartCardOpacity == null &&
+            inputPlaceholder == null
 }
 
 /** 个人视觉改动；整体为空时视为未自定义，不显示恢复入口。 */
 @JsonClass(generateAdapter = true)
 data class ThemeOverrides(
     val colorSource: ThemeColorSourceOverrides = ThemeColorSourceOverrides(),
+    val shapes: ThemeShapesOverrides = ThemeShapesOverrides(),
+    val typography: ThemeTypographyOverrides = ThemeTypographyOverrides(),
+    val chrome: ThemeChromeOverrides = ThemeChromeOverrides(),
     val globalBackground: ThemeBackgroundOverrides = ThemeBackgroundOverrides(),
     val list: ConversationListOverrides = ConversationListOverrides(),
     val detail: ConversationDetailOverrides = ConversationDetailOverrides(),
 ) {
     fun isEmpty(): Boolean =
         colorSource.isEmpty() &&
+            shapes.isEmpty() &&
+            typography.isEmpty() &&
+            chrome.isEmpty() &&
             globalBackground.isEmpty() &&
             list.isEmpty() &&
             detail.isEmpty()
@@ -143,9 +251,25 @@ data class ThemeOverrides(
 @JsonClass(generateAdapter = false)
 enum class ThemeOverrideField {
     COLOR_SOURCE_KIND,
+    COLOR_SOURCE_PALETTE_STYLE,
+    COLOR_SOURCE_CONTRAST_LEVEL,
+    COLOR_SOURCE_AMOLED_DARK,
     COLOR_SOURCE_USE_SAME_SEED,
     COLOR_SOURCE_LIGHT_SEED,
     COLOR_SOURCE_DARK_SEED,
+    SHAPES_BUBBLE_CORNER,
+    SHAPES_BUBBLE_TAIL_STYLE,
+    SHAPES_BUBBLE_TAIL_CORNER,
+    SHAPES_CARD_CORNER,
+    SHAPES_INPUT_CORNER,
+    SHAPES_CONTAINER_CORNER,
+    SHAPES_BUTTON_CORNER,
+    SHAPES_AVATAR_SHAPE,
+    TYPOGRAPHY_FONT_SCALE,
+    TYPOGRAPHY_LINE_HEIGHT,
+    CHROME_FAB_SHAPE,
+    CHROME_FAB_COLOR_ROLE,
+    CHROME_SURFACE_BLEND,
     GLOBAL_BACKGROUND_LIGHT,
     GLOBAL_BACKGROUND_DARK,
     GLOBAL_BACKGROUND_SHARING,
@@ -155,6 +279,7 @@ enum class ThemeOverrideField {
     LIST_LIGHT_SUMMARY_COLOR,
     LIST_LIGHT_TIMESTAMP_COLOR,
     LIST_LIGHT_UNREAD_INDICATOR_COLOR,
+    LIST_LIGHT_SELECTED_ROW_COLOR,
     LIST_LIGHT_BACKGROUND,
     LIST_DARK_ROW_BACKGROUND_COLOR,
     LIST_DARK_ROW_BACKGROUND_OPACITY,
@@ -162,22 +287,44 @@ enum class ThemeOverrideField {
     LIST_DARK_SUMMARY_COLOR,
     LIST_DARK_TIMESTAMP_COLOR,
     LIST_DARK_UNREAD_INDICATOR_COLOR,
+    LIST_DARK_SELECTED_ROW_COLOR,
     LIST_DARK_BACKGROUND,
     LIST_BACKGROUND_SHARING,
+    LIST_LAYOUT_STYLE,
+    LIST_CARD_CORNER,
+    LIST_DENSITY,
+    LIST_DIVIDER_STYLE,
     DETAIL_LIGHT_RECEIVED_TEXT_COLOR,
     DETAIL_LIGHT_SENT_TEXT_COLOR,
     DETAIL_LIGHT_RECEIVED_BUBBLE_COLOR,
     DETAIL_LIGHT_SENT_BUBBLE_COLOR,
+    DETAIL_LIGHT_RECEIVED_BUBBLE_BORDER_COLOR,
+    DETAIL_LIGHT_SENT_BUBBLE_BORDER_COLOR,
+    DETAIL_LIGHT_LINK_COLOR,
+    DETAIL_LIGHT_META_TEXT_COLOR,
     DETAIL_LIGHT_INPUT_BACKGROUND_COLOR,
+    DETAIL_LIGHT_SEND_BUTTON_COLOR,
     DETAIL_LIGHT_BACKGROUND,
     DETAIL_DARK_RECEIVED_TEXT_COLOR,
     DETAIL_DARK_SENT_TEXT_COLOR,
     DETAIL_DARK_RECEIVED_BUBBLE_COLOR,
     DETAIL_DARK_SENT_BUBBLE_COLOR,
+    DETAIL_DARK_RECEIVED_BUBBLE_BORDER_COLOR,
+    DETAIL_DARK_SENT_BUBBLE_BORDER_COLOR,
+    DETAIL_DARK_LINK_COLOR,
+    DETAIL_DARK_META_TEXT_COLOR,
     DETAIL_DARK_INPUT_BACKGROUND_COLOR,
+    DETAIL_DARK_SEND_BUTTON_COLOR,
     DETAIL_DARK_BACKGROUND,
     DETAIL_BACKGROUND_SHARING,
     DETAIL_BACKGROUND_TINT,
+    DETAIL_BUBBLE_STYLE,
+    DETAIL_BUBBLE_OPACITY,
+    DETAIL_BUBBLE_DENSITY,
+    DETAIL_INPUT_BORDER_ENABLED,
+    DETAIL_SMART_CARD_STYLE,
+    DETAIL_SMART_CARD_OPACITY,
+    DETAIL_INPUT_PLACEHOLDER,
 }
 
 sealed interface ThemeOverridesMergeResult {
@@ -202,6 +349,9 @@ sealed interface ThemeOverridesMergeResult {
  */
 fun InstalledTheme.effectiveVisuals(): ThemeVisuals = ThemeVisuals(
     colorSource = original.colorSource.resolve(overrides.colorSource).normalized(),
+    shapes = original.shapes.resolve(overrides.shapes).normalized(),
+    typography = original.typography.resolve(overrides.typography).normalized(),
+    chrome = original.chrome.resolve(overrides.chrome),
     globalBackground = resolveBackgrounds(
         original = original.globalBackground,
         light = overrides.globalBackground.light,
@@ -217,6 +367,12 @@ fun InstalledTheme.effectiveVisuals(): ThemeVisuals = ThemeVisuals(
             dark = overrides.list.dark.background,
             sharing = overrides.list.backgroundSharing,
         ),
+        layoutStyle = overrides.list.layoutStyle ?: original.list.layoutStyle,
+        cardCornerDp = overrides.list.cardCornerDp
+            ?.let { normalizeClampedFloat(it, MIN_LIST_CARD_CORNER_DP, MAX_LIST_CARD_CORNER_DP, original.list.cardCornerDp) }
+            ?: original.list.cardCornerDp,
+        density = overrides.list.density ?: original.list.density,
+        dividerStyle = overrides.list.dividerStyle ?: original.list.dividerStyle,
     ),
     detail = ConversationDetailVisuals(
         light = original.detail.light.resolve(overrides.detail.light),
@@ -227,10 +383,23 @@ fun InstalledTheme.effectiveVisuals(): ThemeVisuals = ThemeVisuals(
             dark = overrides.detail.dark.background,
             sharing = overrides.detail.backgroundSharing,
         ),
-        tintFromBackgroundImage = when (overrides.detail.tintFromBackgroundImage) {
-            ThemeToggleOverride.UNSET -> original.detail.tintFromBackgroundImage
-            ThemeToggleOverride.ON -> true
-            ThemeToggleOverride.OFF -> false
+        tintFromBackgroundImage = overrides.detail.tintFromBackgroundImage.resolve(original.detail.tintFromBackgroundImage),
+        bubbleStyle = overrides.detail.bubbleStyle ?: original.detail.bubbleStyle,
+        bubbleOpacity = overrides.detail.bubbleOpacity
+            ?.let { normalizeClampedFloat(it, MIN_BUBBLE_OPACITY, MAX_BUBBLE_OPACITY, original.detail.bubbleOpacity) }
+            ?: original.detail.bubbleOpacity,
+        bubbleDensity = overrides.detail.bubbleDensity ?: original.detail.bubbleDensity,
+        inputBorderEnabled = overrides.detail.inputBorderEnabled.resolve(original.detail.inputBorderEnabled),
+        smartCardStyle = overrides.detail.smartCardStyle ?: original.detail.smartCardStyle,
+        smartCardOpacity = overrides.detail.smartCardOpacity
+            ?.let { normalizeClampedFloat(it, MIN_SMART_CARD_OPACITY, MAX_SMART_CARD_OPACITY, original.detail.smartCardOpacity) }
+            ?: original.detail.smartCardOpacity,
+        inputPlaceholder = when (val ph = overrides.detail.inputPlaceholder) {
+            null -> original.detail.inputPlaceholder
+            else -> when (ph.kind) {
+                ThemeTextOverrideKind.CLEAR -> null
+                ThemeTextOverrideKind.VALUE -> normalizeThemeInputPlaceholder(ph.value)
+            }
         },
     ),
 )
@@ -245,22 +414,54 @@ fun ThemeOverrides.referencedAssets(): Set<ThemeImageReference> =
         detail.referencedAssets()
 
 internal fun ThemeOverrides.normalized(): ThemeOverrides = copy(
+    shapes = shapes.normalized(),
+    typography = typography.normalized(),
     globalBackground = globalBackground.normalizedGlobal(),
     list = list.normalized(),
     detail = detail.normalized(),
 )
 
+private fun ThemeToggleOverride.resolve(original: Boolean): Boolean = when (this) {
+    ThemeToggleOverride.UNSET -> original
+    ThemeToggleOverride.ON -> true
+    ThemeToggleOverride.OFF -> false
+}
+
 private fun ThemeColorSource.resolve(overrides: ThemeColorSourceOverrides): ThemeColorSource =
     ThemeColorSource(
         kind = overrides.kind ?: kind,
         paletteVersion = paletteVersion,
-        useSameSeed = when (overrides.useSameSeed) {
-            ThemeToggleOverride.UNSET -> useSameSeed
-            ThemeToggleOverride.ON -> true
-            ThemeToggleOverride.OFF -> false
-        },
+        paletteStyle = overrides.paletteStyle ?: paletteStyle,
+        contrastLevel = overrides.contrastLevel ?: contrastLevel,
+        amoledDark = overrides.amoledDark.resolve(amoledDark),
+        useSameSeed = overrides.useSameSeed.resolve(useSameSeed),
         lightSeedColor = overrides.lightSeedColor ?: lightSeedColor,
         darkSeedColor = overrides.darkSeedColor ?: darkSeedColor,
+    )
+
+private fun ThemeShapes.resolve(overrides: ThemeShapesOverrides): ThemeShapes =
+    ThemeShapes(
+        bubbleCornerDp = overrides.bubbleCornerDp ?: bubbleCornerDp,
+        bubbleTailStyle = overrides.bubbleTailStyle ?: bubbleTailStyle,
+        bubbleTailCornerDp = overrides.bubbleTailCornerDp ?: bubbleTailCornerDp,
+        cardCornerDp = overrides.cardCornerDp ?: cardCornerDp,
+        inputCornerDp = overrides.inputCornerDp ?: inputCornerDp,
+        containerCornerDp = overrides.containerCornerDp ?: containerCornerDp,
+        buttonCornerDp = overrides.buttonCornerDp ?: buttonCornerDp,
+        avatarShape = overrides.avatarShape ?: avatarShape,
+    )
+
+private fun ThemeTypography.resolve(overrides: ThemeTypographyOverrides): ThemeTypography =
+    ThemeTypography(
+        fontScale = overrides.fontScale ?: fontScale,
+        lineHeightMultiplier = overrides.lineHeightMultiplier ?: lineHeightMultiplier,
+    )
+
+private fun ThemeChrome.resolve(overrides: ThemeChromeOverrides): ThemeChrome =
+    ThemeChrome(
+        fabShape = overrides.fabShape ?: fabShape,
+        fabColorRole = overrides.fabColorRole ?: fabColorRole,
+        surfaceBlend = overrides.surfaceBlend ?: surfaceBlend,
     )
 
 private fun resolveBackgrounds(
@@ -293,6 +494,7 @@ private fun ConversationListAppearance.resolve(
     summaryColor = overrides.summaryColor.resolve(summaryColor),
     timestampColor = overrides.timestampColor.resolve(timestampColor),
     unreadIndicatorColor = overrides.unreadIndicatorColor.resolve(unreadIndicatorColor),
+    selectedRowBackgroundColor = overrides.selectedRowBackgroundColor.resolve(selectedRowBackgroundColor),
 )
 
 private fun ConversationDetailColors.resolve(
@@ -302,7 +504,12 @@ private fun ConversationDetailColors.resolve(
     sentTextColor = overrides.sentTextColor.resolve(sentTextColor),
     receivedBubbleColor = overrides.receivedBubbleColor.resolve(receivedBubbleColor),
     sentBubbleColor = overrides.sentBubbleColor.resolve(sentBubbleColor),
+    receivedBubbleBorderColor = overrides.receivedBubbleBorderColor.resolve(receivedBubbleBorderColor),
+    sentBubbleBorderColor = overrides.sentBubbleBorderColor.resolve(sentBubbleBorderColor),
+    linkColor = overrides.linkColor.resolve(linkColor),
+    metaTextColor = overrides.metaTextColor.resolve(metaTextColor),
     inputBackgroundColor = overrides.inputBackgroundColor.resolve(inputBackgroundColor),
+    sendButtonColor = overrides.sendButtonColor.resolve(sendButtonColor),
 )
 
 private fun ThemeColorSelection?.resolve(
@@ -315,6 +522,20 @@ private fun ThemeColorSelection?.resolve(
     }
 }
 
+private fun ThemeShapesOverrides.normalized(): ThemeShapesOverrides = copy(
+    bubbleCornerDp = bubbleCornerDp?.takeIf { it.isFinite() }?.coerceIn(MIN_BUBBLE_CORNER_DP, MAX_BUBBLE_CORNER_DP),
+    bubbleTailCornerDp = bubbleTailCornerDp?.takeIf { it.isFinite() }?.coerceIn(MIN_BUBBLE_TAIL_CORNER_DP, MAX_BUBBLE_TAIL_CORNER_DP),
+    cardCornerDp = cardCornerDp?.takeIf { it.isFinite() }?.coerceIn(MIN_CARD_CORNER_DP, MAX_CARD_CORNER_DP),
+    inputCornerDp = inputCornerDp?.takeIf { it.isFinite() }?.coerceIn(MIN_INPUT_CORNER_DP, MAX_INPUT_CORNER_DP),
+    containerCornerDp = containerCornerDp?.takeIf { it.isFinite() }?.coerceIn(MIN_CONTAINER_CORNER_DP, MAX_CONTAINER_CORNER_DP),
+    buttonCornerDp = buttonCornerDp?.takeIf { it.isFinite() }?.coerceIn(MIN_BUTTON_CORNER_DP, MAX_BUTTON_CORNER_DP),
+)
+
+private fun ThemeTypographyOverrides.normalized(): ThemeTypographyOverrides = copy(
+    fontScale = fontScale?.takeIf { it.isFinite() }?.coerceIn(MIN_THEME_FONT_SCALE, MAX_THEME_FONT_SCALE),
+    lineHeightMultiplier = lineHeightMultiplier?.takeIf { it.isFinite() }?.coerceIn(MIN_THEME_LINE_HEIGHT_MULTIPLIER, MAX_THEME_LINE_HEIGHT_MULTIPLIER),
+)
+
 private fun ThemeBackgroundOverrides.normalizedGlobal(): ThemeBackgroundOverrides = copy(
     light = light.normalizedGlobalOverride(),
     dark = dark.normalizedGlobalOverride(),
@@ -325,6 +546,7 @@ private fun ConversationListOverrides.normalized(): ConversationListOverrides = 
     light = light.normalized(),
     dark = dark.normalized(),
     backgroundSharing = backgroundSharing.normalized(),
+    cardCornerDp = cardCornerDp?.takeIf { it.isFinite() }?.coerceIn(MIN_LIST_CARD_CORNER_DP, MAX_LIST_CARD_CORNER_DP),
 )
 
 private fun ConversationListAppearanceOverrides.normalized():
@@ -335,6 +557,7 @@ private fun ConversationListAppearanceOverrides.normalized():
     summaryColor = summaryColor.normalizedOverride(),
     timestampColor = timestampColor.normalizedOverride(),
     unreadIndicatorColor = unreadIndicatorColor.normalizedOverride(),
+    selectedRowBackgroundColor = selectedRowBackgroundColor.normalizedOverride(),
     background = background.normalizedOverride(),
 )
 
@@ -342,6 +565,16 @@ private fun ConversationDetailOverrides.normalized(): ConversationDetailOverride
     light = light.normalized(),
     dark = dark.normalized(),
     backgroundSharing = backgroundSharing.normalized(),
+    bubbleOpacity = bubbleOpacity?.takeIf { it.isFinite() }?.coerceIn(MIN_BUBBLE_OPACITY, MAX_BUBBLE_OPACITY),
+    smartCardOpacity = smartCardOpacity?.takeIf { it.isFinite() }?.coerceIn(MIN_SMART_CARD_OPACITY, MAX_SMART_CARD_OPACITY),
+    inputPlaceholder = inputPlaceholder?.let { ph ->
+        when (ph.kind) {
+            ThemeTextOverrideKind.CLEAR -> ThemeTextOverride.clear()
+            ThemeTextOverrideKind.VALUE -> normalizeThemeInputPlaceholder(ph.value)
+                ?.let { ThemeTextOverride.custom(it) }
+                ?: ThemeTextOverride.clear()
+        }
+    },
 )
 
 private fun ConversationDetailAppearanceOverrides.normalized():
@@ -350,7 +583,12 @@ private fun ConversationDetailAppearanceOverrides.normalized():
     sentTextColor = sentTextColor.normalizedOverride(),
     receivedBubbleColor = receivedBubbleColor.normalizedOverride(),
     sentBubbleColor = sentBubbleColor.normalizedOverride(),
+    receivedBubbleBorderColor = receivedBubbleBorderColor.normalizedOverride(),
+    sentBubbleBorderColor = sentBubbleBorderColor.normalizedOverride(),
+    linkColor = linkColor.normalizedOverride(),
+    metaTextColor = metaTextColor.normalizedOverride(),
     inputBackgroundColor = inputBackgroundColor.normalizedOverride(),
+    sendButtonColor = sendButtonColor.normalizedOverride(),
     background = background.normalizedOverride(),
 )
 
@@ -378,14 +616,30 @@ private fun Float?.normalizedOpacityOverride(): Float? =
         ?.takeIf { it.isFinite() }
         ?.coerceIn(0f, 1f)
 
-// 个人改动中的非法图片降级为未修改，保留原版可见图片。
+// 个人改动中的非法图片或非法渐变降级为未修改，保留原版可见背景。
 private fun ThemeBackground?.normalizedOverride(): ThemeBackground? {
     val background = this ?: return null
-    if (background.kind != ThemeBackgroundKind.IMAGE) {
-        return background.copy(image = null)
+    return when (background.kind) {
+        ThemeBackgroundKind.IMAGE -> {
+            val normalized = background.image.normalizedOrNull() ?: return null
+            ThemeBackground.image(
+                reference = normalized,
+                blurRadiusDp = background.blurRadiusDp,
+                scrimOpacity = background.scrimOpacity,
+            )
+        }
+        ThemeBackgroundKind.GRADIENT -> {
+            val start = background.gradientStartColor.normalizedOrNull() ?: return null
+            ThemeBackground.gradient(
+                startColor = start,
+                endColor = background.gradientEndColor.normalizedOrNull(),
+                angle = background.gradientAngle,
+                scrimOpacity = background.scrimOpacity,
+            )
+        }
+        ThemeBackgroundKind.INHERIT -> ThemeBackground.inherit()
+        ThemeBackgroundKind.NONE -> ThemeBackground.none()
     }
-    val normalized = background.image.normalizedOrNull() ?: return null
-    return ThemeBackground.image(normalized)
 }
 
 // 顶层全局背景的 INHERIT 没有上级，显式继承统一落为显式无图。

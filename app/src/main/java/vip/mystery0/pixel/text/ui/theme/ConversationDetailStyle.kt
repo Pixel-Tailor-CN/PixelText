@@ -4,20 +4,33 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import vip.mystery0.pixel.text.domain.theme.ConversationDetailAppearance
 import vip.mystery0.pixel.text.domain.theme.ConversationDetailColors
+import vip.mystery0.pixel.text.domain.theme.DEFAULT_BUBBLE_OPACITY
+import vip.mystery0.pixel.text.domain.theme.DEFAULT_CARD_CORNER_DP
+import vip.mystery0.pixel.text.domain.theme.DEFAULT_INPUT_CORNER_DP
+import vip.mystery0.pixel.text.domain.theme.DEFAULT_SMART_CARD_OPACITY
+import vip.mystery0.pixel.text.domain.theme.DEFAULT_THEME_LINE_HEIGHT_MULTIPLIER
 import vip.mystery0.pixel.text.domain.theme.MaterialColorRole
 import vip.mystery0.pixel.text.domain.theme.ReadingPreferences
+import vip.mystery0.pixel.text.domain.theme.ResolvedThemeBackground
+import vip.mystery0.pixel.text.domain.theme.ThemeBackgroundKind
 import vip.mystery0.pixel.text.domain.theme.ThemeBackgroundOrigin
 import vip.mystery0.pixel.text.domain.theme.ThemeBackgroundScope
+import vip.mystery0.pixel.text.domain.theme.ThemeBubbleStyle
 import vip.mystery0.pixel.text.domain.theme.ThemeColorReference
 import vip.mystery0.pixel.text.domain.theme.ThemeColorType
 import vip.mystery0.pixel.text.domain.theme.ThemeConfiguration
+import vip.mystery0.pixel.text.domain.theme.ThemeDensity
 import vip.mystery0.pixel.text.domain.theme.ThemeImageReference
 import vip.mystery0.pixel.text.domain.theme.ThemeMode
+import vip.mystery0.pixel.text.domain.theme.ThemeSmartCardStyle
 import vip.mystery0.pixel.text.domain.theme.ThemeVisuals
 import vip.mystery0.pixel.text.domain.theme.appearance
 import vip.mystery0.pixel.text.domain.theme.backgroundAppearance
+import vip.mystery0.pixel.text.domain.theme.normalizeThemeInputPlaceholder
 import kotlin.math.max
 
 private const val MIN_LINK_CONTRAST_RATIO = 3f
@@ -28,17 +41,48 @@ data class ResolvedOriginalMessageStyle(
     val sentTextColor: Color,
     val receivedBubbleColor: Color,
     val sentBubbleColor: Color,
+    val receivedBubbleBorderColor: Color? = null,
+    val sentBubbleBorderColor: Color? = null,
+    val linkColor: Color? = null,
+    val metaTextColor: Color? = null,
+    val bubbleStyle: ThemeBubbleStyle = ThemeBubbleStyle.FILLED,
+    val bubbleOpacity: Float = DEFAULT_BUBBLE_OPACITY,
+    val bubbleDensity: ThemeDensity = ThemeDensity.STANDARD,
+    val lineHeightMultiplier: Float = DEFAULT_THEME_LINE_HEIGHT_MULTIPLIER,
 )
 
 @Immutable
-data class ResolvedInputAreaStyle(val backgroundColor: Color)
+data class ResolvedInputAreaStyle(
+    val backgroundColor: Color,
+    val cornerDp: Dp = DEFAULT_INPUT_CORNER_DP.dp,
+    val borderEnabled: Boolean = false,
+    val sendButtonColor: Color? = null,
+)
+
+@Immutable
+data class ResolvedSmartCardStyle(
+    val style: ThemeSmartCardStyle = ThemeSmartCardStyle.TINTED,
+    val cornerDp: Dp = DEFAULT_CARD_CORNER_DP.dp,
+    val opacity: Float = DEFAULT_SMART_CARD_OPACITY,
+)
 
 @Immutable
 data class ResolvedConversationBackgroundStyle(
     val image: ThemeImageReference?,
     val origin: ThemeBackgroundOrigin =
         if (image == null) ThemeBackgroundOrigin.NONE else ThemeBackgroundOrigin.PAGE,
-)
+    val kind: ThemeBackgroundKind =
+        if (image == null) ThemeBackgroundKind.NONE else ThemeBackgroundKind.IMAGE,
+    val gradientStartColor: Color? = null,
+    val gradientEndColor: Color? = null,
+    val gradientAngle: Int = 135,
+    val blurRadiusDp: Dp = 0.dp,
+    val scrimOpacity: Float = 0f,
+) {
+    val hasVisualBackdrop: Boolean
+        get() = (kind == ThemeBackgroundKind.IMAGE && image != null) ||
+            (kind == ThemeBackgroundKind.GRADIENT && gradientStartColor != null)
+}
 
 @Immutable
 data class ConversationDetailDefaultColors(
@@ -51,6 +95,7 @@ data class ConversationDetailDefaultColors(
 data class ResolvedConversationDetailStyle(
     val originalMessage: ResolvedOriginalMessageStyle,
     val inputArea: ResolvedInputAreaStyle,
+    val smartCard: ResolvedSmartCardStyle = ResolvedSmartCardStyle(),
     val background: ResolvedConversationBackgroundStyle,
     val showSimInfo: Boolean,
     val inputPlaceholder: String,
@@ -120,6 +165,27 @@ fun ThemeColorReference?.resolveOr(
     }
 }
 
+fun ThemeColorReference?.resolveOrNull(scheme: ColorScheme): Color? {
+    val reference = this ?: return null
+    return when (reference.type) {
+        ThemeColorType.MATERIAL_ROLE -> MaterialColorRole.fromStorageValue(reference.value)?.resolve(scheme)
+        ThemeColorType.CUSTOM_ARGB -> parseCustomArgb(reference.value)
+    }
+}
+
+internal fun ResolvedThemeBackground.toUiBackgroundStyle(
+    colorScheme: ColorScheme,
+): ResolvedConversationBackgroundStyle = ResolvedConversationBackgroundStyle(
+    image = image,
+    origin = origin,
+    kind = kind,
+    gradientStartColor = gradientStartColor.resolveOrNull(colorScheme),
+    gradientEndColor = gradientEndColor.resolveOrNull(colorScheme),
+    gradientAngle = gradientAngle,
+    blurRadiusDp = blurRadiusDp.dp,
+    scrimOpacity = scrimOpacity,
+)
+
 fun resolveConversationDetailStyle(
     visuals: ThemeVisuals,
     readingPreferences: ReadingPreferences,
@@ -130,11 +196,16 @@ fun resolveConversationDetailStyle(
     isAssetAvailable: (ThemeImageReference) -> Boolean = { true },
 ): ResolvedConversationDetailStyle {
     val normalizedPrefs = readingPreferences.normalized()
-    val placeholder = normalizedPrefs.inputPlaceholder.ifBlank { defaultInputPlaceholder }
+    val themePlaceholder = normalizeThemeInputPlaceholder(visuals.detail.inputPlaceholder)
+    val placeholder = themePlaceholder ?: normalizedPrefs.inputPlaceholder.ifBlank { defaultInputPlaceholder }
     val defaults = resolveConversationDetailDefaultColors(
         colorScheme = colorScheme,
         highTextContrastEnabled = highTextContrastEnabled,
     )
+    val resolvedShapes = resolveThemeShapes(visuals.shapes)
+    val resolvedTypography = resolveThemeTypography(visuals.typography)
+    val effectiveTextScale = (normalizedPrefs.textScale * resolvedTypography.fontScale).coerceIn(0.75f, 2.2f)
+
     if (highTextContrastEnabled) {
         return ResolvedConversationDetailStyle(
             originalMessage = ResolvedOriginalMessageStyle(
@@ -142,15 +213,22 @@ fun resolveConversationDetailStyle(
                 sentTextColor = defaults.textColor,
                 receivedBubbleColor = defaults.bubbleColor,
                 sentBubbleColor = defaults.bubbleColor,
+                lineHeightMultiplier = resolvedTypography.lineHeightMultiplier,
             ),
-            inputArea = ResolvedInputAreaStyle(backgroundColor = defaults.inputBackgroundColor),
+            inputArea = ResolvedInputAreaStyle(
+                backgroundColor = defaults.inputBackgroundColor,
+                cornerDp = resolvedShapes.inputCornerDp,
+            ),
+            smartCard = ResolvedSmartCardStyle(
+                cornerDp = resolvedShapes.cardCornerDp,
+            ),
             background = ResolvedConversationBackgroundStyle(
                 image = null,
                 origin = ThemeBackgroundOrigin.NONE,
             ),
             showSimInfo = normalizedPrefs.showSimInfo,
             inputPlaceholder = placeholder,
-            textScale = normalizedPrefs.textScale,
+            textScale = effectiveTextScale,
             customizationSuppressed = true,
         )
     }
@@ -164,30 +242,56 @@ fun resolveConversationDetailStyle(
         scope = ThemeBackgroundScope.DETAIL,
         mode = mode,
         isAssetAvailable = isAssetAvailable,
-    )
+    ).toUiBackgroundStyle(colorScheme)
+
     val resolvedInputColor = colors.inputBackgroundColor
         .resolveOr(colorScheme, defaults.inputBackgroundColor)
         .compositeOver(defaults.inputBackgroundColor)
         .copy(alpha = 1f)
 
+    val baseReceivedBubble = colors.receivedBubbleColor.resolveOr(colorScheme, defaults.bubbleColor)
+    val baseSentBubble = colors.sentBubbleColor.resolveOr(colorScheme, defaults.bubbleColor)
+    val effectiveBubbleOpacity = if (background.hasVisualBackdrop || visuals.detail.bubbleStyle == ThemeBubbleStyle.OUTLINED_TRANSLUCENT) {
+        visuals.detail.bubbleOpacity.coerceIn(0.65f, 1f)
+    } else {
+        1f
+    }
+    val effectiveCardOpacity = if (background.hasVisualBackdrop) {
+        visuals.detail.smartCardOpacity.coerceIn(0.80f, 1f)
+    } else {
+        1f
+    }
+
     return ResolvedConversationDetailStyle(
         originalMessage = ResolvedOriginalMessageStyle(
             receivedTextColor = colors.receivedTextColor.resolveOr(colorScheme, defaults.textColor),
             sentTextColor = colors.sentTextColor.resolveOr(colorScheme, defaults.textColor),
-            receivedBubbleColor = colors.receivedBubbleColor.resolveOr(
-                colorScheme,
-                defaults.bubbleColor,
-            ),
-            sentBubbleColor = colors.sentBubbleColor.resolveOr(colorScheme, defaults.bubbleColor),
+            receivedBubbleColor = baseReceivedBubble,
+            sentBubbleColor = baseSentBubble,
+            receivedBubbleBorderColor = colors.receivedBubbleBorderColor.resolveOrNull(colorScheme),
+            sentBubbleBorderColor = colors.sentBubbleBorderColor.resolveOrNull(colorScheme),
+            linkColor = colors.linkColor.resolveOrNull(colorScheme),
+            metaTextColor = colors.metaTextColor.resolveOrNull(colorScheme),
+            bubbleStyle = visuals.detail.bubbleStyle,
+            bubbleOpacity = effectiveBubbleOpacity,
+            bubbleDensity = visuals.detail.bubbleDensity,
+            lineHeightMultiplier = resolvedTypography.lineHeightMultiplier,
         ),
-        inputArea = ResolvedInputAreaStyle(backgroundColor = resolvedInputColor),
-        background = ResolvedConversationBackgroundStyle(
-            image = background.image,
-            origin = background.origin,
+        inputArea = ResolvedInputAreaStyle(
+            backgroundColor = resolvedInputColor,
+            cornerDp = resolvedShapes.inputCornerDp,
+            borderEnabled = visuals.detail.inputBorderEnabled,
+            sendButtonColor = colors.sendButtonColor.resolveOrNull(colorScheme),
         ),
+        smartCard = ResolvedSmartCardStyle(
+            style = visuals.detail.smartCardStyle,
+            cornerDp = resolvedShapes.cardCornerDp,
+            opacity = effectiveCardOpacity,
+        ),
+        background = background,
         showSimInfo = normalizedPrefs.showSimInfo,
         inputPlaceholder = placeholder,
-        textScale = normalizedPrefs.textScale,
+        textScale = effectiveTextScale,
         customizationSuppressed = false,
     )
 }

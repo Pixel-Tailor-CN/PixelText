@@ -51,6 +51,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.unit.dp
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -58,6 +59,9 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import org.koin.androidx.compose.koinViewModel
 import vip.mystery0.pixel.text.R
+import vip.mystery0.pixel.text.domain.theme.ThemeSurfaceBlend
+import vip.mystery0.pixel.text.ui.theme.LocalResolvedThemeRenderState
+import vip.mystery0.pixel.text.ui.theme.ResolvedThemeChrome
 import vip.mystery0.pixel.text.viewmodel.ConversationListViewModel
 import vip.mystery0.pixel.text.viewmodel.UnreadBadgeViewModel
 
@@ -126,7 +130,14 @@ fun HomeScreen(
                     shrinkTowards = Alignment.Bottom,
                 ) + fadeOut(tween(NAVIGATION_CONTROLS_ANIMATION_DURATION_MILLIS)),
             ) {
-                NavigationBar {
+                val chrome = LocalResolvedThemeRenderState.current?.chrome ?: ResolvedThemeChrome()
+                NavigationBar(
+                    containerColor = if (chrome.surfaceBlend == ThemeSurfaceBlend.SEAMLESS) {
+                        MaterialTheme.colorScheme.background
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainer
+                    },
+                ) {
                     HomeDestination.entries.forEach { destination ->
                         val label = stringResource(destination.labelRes)
                         NavigationBarItem(
@@ -202,6 +213,10 @@ fun HomeScreen(
                     scaleOut(tween(NAVIGATION_CONTROLS_ANIMATION_DURATION_MILLIS)),
             ) {
                 val startChatLabel = stringResource(R.string.conv_start_chat)
+                val renderState = LocalResolvedThemeRenderState.current
+                val chrome = renderState?.chrome ?: ResolvedThemeChrome()
+                val (fabContainer, fabContent) = chrome.fabColors(MaterialTheme.colorScheme)
+                val fabCorner = renderState?.shapes?.buttonCornerDp ?: 16.dp
                 ExtendedFloatingActionButton(
                     modifier = Modifier.clearAndSetSemantics {
                         contentDescription = startChatLabel
@@ -212,6 +227,7 @@ fun HomeScreen(
                         }
                     },
                     expanded = true,
+                    shape = chrome.fabComposeShape(fabCorner),
                     text = { Text(startChatLabel) },
                     icon = {
                         Icon(
@@ -221,8 +237,8 @@ fun HomeScreen(
                     },
                     onClick = startChat,
                     elevation = FloatingActionButtonDefaults.loweredElevation(),
-                    containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                    containerColor = fabContainer,
+                    contentColor = fabContent,
                 )
             }
         },

@@ -47,7 +47,7 @@ import vip.mystery0.pixel.text.domain.theme.ThemeMode
 import vip.mystery0.pixel.text.domain.theme.ThemeVisuals
 import vip.mystery0.pixel.text.ui.theme.LoadedThemeBackground
 import vip.mystery0.pixel.text.ui.theme.ThemeBackgroundAssetLoader
-import vip.mystery0.pixel.text.ui.theme.ThemeBackgroundImage
+import vip.mystery0.pixel.text.ui.theme.ThemeBackgroundLayer
 import vip.mystery0.pixel.text.ui.theme.ThemeBackgroundRequestKey
 import vip.mystery0.pixel.text.ui.theme.calculateBoundedInSampleSize
 import vip.mystery0.pixel.text.ui.theme.resolveThemeRenderState
@@ -170,11 +170,22 @@ fun ThemeShowcaseThumbnail(
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             if (!listStyle.customizationSuppressed && listStyle.hasBackgroundImage) {
-                ThemeBackgroundImage(
-                    background = loadedBackground,
+                ThemeBackgroundLayer(
+                    backgroundStyle = listStyle.background,
+                    loadedImage = loadedBackground,
+                    mode = mode,
                     modifier = Modifier.matchParentSize(),
                 )
             }
+
+            val miniReceivedShape = renderState.shapes.copy(
+                bubbleCornerDp = (renderState.shapes.bubbleCornerDp * 0.55f).coerceIn(3.dp, 12.dp),
+                bubbleTailCornerDp = (renderState.shapes.bubbleTailCornerDp * 0.5f).coerceIn(1.dp, 6.dp),
+            ).bubbleShape(isReceived = true)
+            val miniSentShape = renderState.shapes.copy(
+                bubbleCornerDp = (renderState.shapes.bubbleCornerDp * 0.55f).coerceIn(3.dp, 12.dp),
+                bubbleTailCornerDp = (renderState.shapes.bubbleTailCornerDp * 0.5f).coerceIn(1.dp, 6.dp),
+            ).bubbleShape(isReceived = false)
 
             Column(
                 modifier = Modifier
@@ -182,12 +193,12 @@ fun ThemeShowcaseThumbnail(
                     .padding(horizontal = 10.dp, vertical = 9.dp),
                 verticalArrangement = Arrangement.SpaceBetween,
             ) {
-                // 左侧代表列表行保护底色与发件人/未读色
+                // 左侧代表接收气泡 / 列表行与未读标识
                 Surface(
                     modifier = Modifier
-                        .fillMaxWidth(0.62f)
-                        .height(18.dp),
-                    shape = RoundedCornerShape(9.dp),
+                        .fillMaxWidth(0.64f)
+                        .height(19.dp),
+                    shape = miniReceivedShape,
                     color = listStyle.rowBackgroundColor,
                     border = pillOutline,
                 ) {
@@ -201,7 +212,7 @@ fun ThemeShowcaseThumbnail(
                         Box(
                             modifier = Modifier
                                 .size(6.dp)
-                                .clip(CircleShape)
+                                .clip(renderState.shapes.avatarComposeShape())
                                 .background(
                                     if (highTextContrastEnabled) {
                                         globalScheme.onSurface
@@ -220,7 +231,7 @@ fun ThemeShowcaseThumbnail(
                     }
                 }
 
-                // 右侧代表主题强调色 / 发送气泡
+                // 右侧代表主题强调色 / 发送气泡造型
                 Box(
                     modifier = Modifier.fillMaxWidth(),
                     contentAlignment = Alignment.CenterEnd,
@@ -228,8 +239,8 @@ fun ThemeShowcaseThumbnail(
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth(0.58f)
-                            .height(18.dp),
-                        shape = RoundedCornerShape(9.dp),
+                            .height(19.dp),
+                        shape = miniSentShape,
                         color = accentPillColor,
                         border = pillOutline,
                     ) {

@@ -234,6 +234,7 @@ fun MessageItem(
                                         textScale = textScale,
                                         backgroundColor = bubbleColor,
                                         textColor = textColor,
+                                        messageStyle = originalMessageStyle,
                                     )
                                     Spacer(modifier = Modifier.height(4.dp))
                                     DisableSelection {
@@ -253,6 +254,7 @@ fun MessageItem(
                                         textScale = textScale,
                                         backgroundColor = bubbleColor,
                                         textColor = textColor,
+                                        messageStyle = originalMessageStyle,
                                     )
                                 }
 
@@ -273,6 +275,7 @@ fun MessageItem(
                                         textScale = textScale,
                                         backgroundColor = bubbleColor,
                                         textColor = textColor,
+                                        messageStyle = originalMessageStyle,
                                     )
                                 }
 
@@ -292,6 +295,7 @@ fun MessageItem(
                                 textScale = textScale,
                                 backgroundColor = bubbleColor,
                                 textColor = textColor,
+                                messageStyle = originalMessageStyle,
                             )
                         }
                     }
@@ -309,7 +313,8 @@ fun MessageItem(
             Text(
                 text = formatMessageTime(message.timestamp, currentTimeDisplayFormat),
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                color = originalMessageStyle.metaTextColor
+                    ?: MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                 modifier = Modifier.clickable(enabled = interactionEnabled) {
                     currentTimeDisplayFormat = currentTimeDisplayFormat.toggled()
                 }

@@ -156,6 +156,14 @@ fun PixelTextAppTheme(
         }
     }
 
+    val baseTypography = MaterialTheme.typography
+    val resolvedTypography = remember(renderState.typography, baseTypography) {
+        renderState.typography.applyTo(baseTypography)
+    }
+    val resolvedShapes = remember(renderState.shapes) {
+        renderState.shapes.toMaterialShapes()
+    }
+
     ProvideThemeModeConfiguration(mode = effectiveMode) {
         CompositionLocalProvider(
             LocalThemeLibrary provides library,
@@ -164,6 +172,8 @@ fun PixelTextAppTheme(
         ) {
             MaterialExpressiveTheme(
                 colorScheme = renderState.globalColorScheme,
+                shapes = resolvedShapes,
+                typography = resolvedTypography,
                 content = content,
             )
         }

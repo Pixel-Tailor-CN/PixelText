@@ -1,5 +1,6 @@
 package vip.mystery0.pixel.text.ui.message.cards
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -23,17 +25,52 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import vip.mystery0.pixel.text.domain.theme.ThemeSmartCardStyle
+import vip.mystery0.pixel.text.ui.theme.LocalResolvedThemeRenderState
+
+@Composable
+fun themeSmartCardShape(): Shape {
+    val cornerDp = LocalResolvedThemeRenderState.current?.shapes?.cardCornerDp ?: 16.dp
+    return RoundedCornerShape(cornerDp)
+}
+
+@Composable
+fun themeSmartCardBorder(
+    isSelected: Boolean,
+    selectedColor: Color,
+    defaultBorderColor: Color = MaterialTheme.colorScheme.outlineVariant,
+): BorderStroke {
+    if (isSelected) return BorderStroke(1.dp, selectedColor)
+    val style = LocalResolvedThemeRenderState.current?.detailStyle?.smartCard?.style
+        ?: ThemeSmartCardStyle.TINTED
+    return when (style) {
+        ThemeSmartCardStyle.TINTED -> BorderStroke(1.dp, defaultBorderColor)
+        ThemeSmartCardStyle.CLEAN_SURFACE -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+        ThemeSmartCardStyle.OUTLINED -> BorderStroke(1.25.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f))
+    }
+}
 
 @Composable
 fun smartCardContainerColor(
     accentColor: Color,
     accentAlpha: Float = SMART_CARD_CONTAINER_ACCENT_ALPHA,
-): Color = accentColor
-    .copy(alpha = accentAlpha)
-    .compositeOver(MaterialTheme.colorScheme.surfaceContainer)
+): Color {
+    val smartCard = LocalResolvedThemeRenderState.current?.detailStyle?.smartCard
+    val style = smartCard?.style ?: ThemeSmartCardStyle.TINTED
+    val opacity = (smartCard?.opacity ?: 1f).coerceIn(0.80f, 1f)
+    val base = when (style) {
+        ThemeSmartCardStyle.TINTED -> accentColor
+            .copy(alpha = accentAlpha)
+            .compositeOver(MaterialTheme.colorScheme.surfaceContainer)
+        ThemeSmartCardStyle.CLEAN_SURFACE -> MaterialTheme.colorScheme.surfaceContainerLow
+        ThemeSmartCardStyle.OUTLINED -> MaterialTheme.colorScheme.surface
+    }
+    return base.copy(alpha = opacity)
+}
 
 @Composable
 fun CardHeader(
@@ -107,8 +144,9 @@ fun InfoMapList(
 ) {
     if (details.isEmpty()) return
 
+    val innerCorner = ((LocalResolvedThemeRenderState.current?.shapes?.cardCornerDp ?: 16.dp) * 0.75f).coerceIn(4.dp, 20.dp)
     Surface(
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(innerCorner),
         color = containerColor,
         modifier = Modifier.fillMaxWidth()
     ) {

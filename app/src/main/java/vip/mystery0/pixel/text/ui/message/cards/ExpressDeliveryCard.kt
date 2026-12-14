@@ -40,9 +40,9 @@ fun ExpressDeliveryCard(result: ParsedResult.ExpressDelivery, isSelected: Boolea
     val headerBgColor = if (isSelected) MaterialTheme.colorScheme.inverseSurface else MaterialTheme.colorScheme.tertiaryContainer
 
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = themeSmartCardShape(),
         color = containerColor,
-        border = BorderStroke(1.dp, if (isSelected) containerColor else MaterialTheme.colorScheme.outlineVariant),
+        border = themeSmartCardBorder(isSelected = isSelected, selectedColor = containerColor),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column {

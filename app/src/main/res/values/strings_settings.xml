@@ -15,6 +15,7 @@
     <string name="settings_action_done">Done</string>
     <string name="settings_action_grant">Grant</string>
     <string name="settings_action_customize">Customize</string>
+    <string name="settings_action_reset_default">Reset</string>
     <string name="settings_action_more_options">More options</string>
     <string name="settings_open_external_cd">Open external page</string>
     <string name="settings_selected_cd">Selected</string>
@@ -152,6 +153,11 @@
     <string name="settings_sample_time_pattern">MMM d, yyyy HH:mm:ss</string>
     <string name="settings_swipe_actions_title">Swipe actions</string>
     <string name="settings_swipe_actions_summary">Right: %1$s; Left: %2$s</string>
+    <string name="settings_default_input_placeholder_title">Default input hint</string>
+    <string name="settings_default_input_placeholder_desc">Used when the active theme does not set its own hint</string>
+    <string name="settings_detail_text_scale_title">Message text scale</string>
+    <string name="settings_detail_text_scale_summary">%1$sx</string>
+    <string name="settings_detail_text_scale_hint">Pinching in a conversation also updates this scale</string>
     <string name="settings_section_display_notifications">Notifications</string>
     <string name="settings_notification_icon_title">Notification icon</string>
     <string name="settings_notification_actions_title">Notification quick actions</string>

@@ -48,12 +48,18 @@ import androidx.compose.material.icons.automirrored.rounded.CompareArrows
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -61,10 +67,12 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -301,7 +309,9 @@ fun ThemeEditorScreen(
             when (ready.section) {
                 ThemeEditorSection.LIST -> viewModel.setPreviewPage(ThemePreviewPage.CONVERSATIONS)
                 ThemeEditorSection.DETAIL -> viewModel.setPreviewPage(ThemePreviewPage.DETAIL)
-                ThemeEditorSection.GLOBAL -> Unit
+                ThemeEditorSection.GLOBAL,
+                ThemeEditorSection.SHAPES_TYPOGRAPHY,
+                -> Unit
             }
         }
     }
@@ -488,7 +498,9 @@ fun ThemeEditorScreen(
             val capturedAssets = state.previewAssets
             val capturedTargetId = state.targetThemeId
             val activeBgScope = when (state.section) {
-                ThemeEditorSection.GLOBAL -> ThemeBackgroundScope.GLOBAL
+                ThemeEditorSection.GLOBAL,
+                ThemeEditorSection.SHAPES_TYPOGRAPHY,
+                -> ThemeBackgroundScope.GLOBAL
                 ThemeEditorSection.LIST -> ThemeBackgroundScope.LIST
                 ThemeEditorSection.DETAIL -> ThemeBackgroundScope.DETAIL
             }
@@ -683,16 +695,28 @@ fun ThemeEditorScreen(
                                 viewModel.setListColor(state.previewMode, ThemeListColorField.TIMESTAMP, input)
                             EditorColorDialogTarget.LIST_UNREAD_INDICATOR ->
                                 viewModel.setListColor(state.previewMode, ThemeListColorField.UNREAD_INDICATOR, input)
+                            EditorColorDialogTarget.LIST_SELECTED_ROW_BACKGROUND ->
+                                viewModel.setListColor(state.previewMode, ThemeListColorField.SELECTED_ROW_BACKGROUND, input)
                             EditorColorDialogTarget.DETAIL_RECEIVED_TEXT ->
                                 viewModel.setDetailColor(state.previewMode, ThemeDetailColorField.RECEIVED_TEXT, input)
                             EditorColorDialogTarget.DETAIL_RECEIVED_BUBBLE ->
                                 viewModel.setDetailColor(state.previewMode, ThemeDetailColorField.RECEIVED_BUBBLE, input)
+                            EditorColorDialogTarget.DETAIL_RECEIVED_BUBBLE_BORDER ->
+                                viewModel.setDetailColor(state.previewMode, ThemeDetailColorField.RECEIVED_BUBBLE_BORDER, input)
                             EditorColorDialogTarget.DETAIL_SENT_TEXT ->
                                 viewModel.setDetailColor(state.previewMode, ThemeDetailColorField.SENT_TEXT, input)
                             EditorColorDialogTarget.DETAIL_SENT_BUBBLE ->
                                 viewModel.setDetailColor(state.previewMode, ThemeDetailColorField.SENT_BUBBLE, input)
+                            EditorColorDialogTarget.DETAIL_SENT_BUBBLE_BORDER ->
+                                viewModel.setDetailColor(state.previewMode, ThemeDetailColorField.SENT_BUBBLE_BORDER, input)
+                            EditorColorDialogTarget.DETAIL_LINK ->
+                                viewModel.setDetailColor(state.previewMode, ThemeDetailColorField.LINK, input)
+                            EditorColorDialogTarget.DETAIL_META_TEXT ->
+                                viewModel.setDetailColor(state.previewMode, ThemeDetailColorField.META_TEXT, input)
                             EditorColorDialogTarget.DETAIL_INPUT_BACKGROUND ->
                                 viewModel.setDetailColor(state.previewMode, ThemeDetailColorField.INPUT_BACKGROUND, input)
+                            EditorColorDialogTarget.DETAIL_SEND_BUTTON ->
+                                viewModel.setDetailColor(state.previewMode, ThemeDetailColorField.SEND_BUTTON, input)
                         }
                     },
                     selectedActsAsBackground = pickerSpec.selectedActsAsBackground,
@@ -716,6 +740,7 @@ fun ThemeEditorScreen(
                     (!state.isCreationFlow || canSubmitCreationTheme(state, manualSeedChosen))
                 ThemeUnsavedExitDialog(
                     canSaveDirectly = canSaveDirectly,
+                    unsavedCount = state.unsavedChangeCount,
                     onSaveAndExit = {
                         if (state.targetThemeId == BUILTIN_THEME_ID && state.requiresCreationNaming) {
                             viewModel.dismissExitPrompt()
@@ -1661,46 +1686,16 @@ private fun ThemeFullEditorContent(
     val canViewOriginal = !ready.isCreationFlow &&
         !isBuiltin &&
         ready.targetThemeId != null
+    val canRestore = !ready.isCreationFlow && ready.hasVisualChanges && !ready.isSaving && !ready.isTargetMissing
     val canSave = ready.hasUnsavedChanges && !ready.isSaving && !ready.isTargetMissing
+    val modeLabel = modeDisplayLabel(ready.previewMode)
+    var showOverflowMenu by remember { mutableStateOf(false) }
+    var previewExpanded by rememberSaveable { mutableStateOf(true) }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val widthClass = resolveThemeWindowWidthClass(maxWidth.value)
         val shortViewport = isShortViewport(maxHeight.value)
         val isExpanded = widthClass == ThemeWindowWidthClass.EXPANDED
-
-        val moveHeaderIntoForm = maxWidth < 480.dp || LocalDensity.current.fontScale >= 1.3f
-        // 只设首次布局的起点，后续滚动、切分区和恢复位置都交给列表自身。
-        val initialItemIndex = if (startAtReadingPreferences) {
-            var index = 2 // 分区条和详情外观
-            if (moveHeaderIntoForm) index++
-            if (!isExpanded) {
-                index += 2 // 内置主题提示和预览
-                if (ready.highTextContrastEnabled) index++
-            }
-            index
-        } else {
-            0
-        }
-        val title: @Composable () -> Unit = {
-            Column {
-                Text(
-                    text = topBarTitle,
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.semantics { heading() },
-                )
-                if (ready.hasUnsavedChanges && ready.unsavedChangeCount > 0) {
-                    Text(
-                        text = pluralStringResource(
-                            R.plurals.theme_editor_unsaved_count,
-                            ready.unsavedChangeCount,
-                            ready.unsavedChangeCount,
-                        ),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-            }
-        }
 
         Scaffold(
             topBar = {
@@ -1717,36 +1712,146 @@ private fun ThemeFullEditorContent(
                         }
                     },
                     title = {
-                        if (!moveHeaderIntoForm) {
-                            Box(Modifier.horizontalScroll(rememberScrollState())) { title() }
+                        Column {
+                            Text(
+                                text = topBarTitle,
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                maxLines = 1,
+                                modifier = Modifier.semantics { heading() },
+                            )
+                            if (ready.hasUnsavedChanges && ready.unsavedChangeCount > 0) {
+                                Text(
+                                    text = pluralStringResource(
+                                        R.plurals.theme_editor_unsaved_count,
+                                        ready.unsavedChangeCount,
+                                        ready.unsavedChangeCount,
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
                         }
                     },
                     actions = {
                         if (canViewOriginal) {
-                            if (moveHeaderIntoForm) {
-                                IconButton(onClick = viewModel::openCompareOriginal, enabled = !ready.isSaving) {
+                            IconButton(
+                                onClick = viewModel::openCompareOriginal,
+                                enabled = !ready.isSaving,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.CompareArrows,
+                                    contentDescription = stringResource(R.string.theme_action_view_original),
+                                )
+                            }
+                        }
+                        if (canRestore) {
+                            Box {
+                                IconButton(
+                                    onClick = { showOverflowMenu = true },
+                                    enabled = !ready.isSaving,
+                                ) {
                                     Icon(
-                                        imageVector = Icons.AutoMirrored.Rounded.CompareArrows,
-                                        contentDescription = stringResource(R.string.theme_action_view_original),
+                                        imageVector = Icons.Rounded.MoreVert,
+                                        contentDescription = stringResource(R.string.theme_restore_section_title),
                                     )
                                 }
-                            } else {
-                                TextButton(
-                                    onClick = viewModel::openCompareOriginal,
-                                    enabled = !ready.isSaving,
-                                    modifier = Modifier.heightIn(min = 48.dp),
+                                DropdownMenu(
+                                    expanded = showOverflowMenu,
+                                    onDismissRequest = { showOverflowMenu = false },
                                 ) {
-                                    Text(stringResource(R.string.theme_action_view_original))
+                                    when (ready.section) {
+                                        ThemeEditorSection.GLOBAL -> {
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(R.string.theme_restore_mode_global, modeLabel)) },
+                                                leadingIcon = { Icon(Icons.Rounded.RestartAlt, null) },
+                                                onClick = {
+                                                    showOverflowMenu = false
+                                                    viewModel.restoreGlobalForMode(ready.previewMode)
+                                                },
+                                            )
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(R.string.theme_restore_shared_global)) },
+                                                leadingIcon = { Icon(Icons.Rounded.RestartAlt, null) },
+                                                onClick = {
+                                                    showOverflowMenu = false
+                                                    viewModel.restoreGlobalShared()
+                                                },
+                                            )
+                                        }
+                                        ThemeEditorSection.SHAPES_TYPOGRAPHY -> {
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(R.string.theme_restore_shapes_typography)) },
+                                                leadingIcon = { Icon(Icons.Rounded.RestartAlt, null) },
+                                                onClick = {
+                                                    showOverflowMenu = false
+                                                    viewModel.restoreShapesAndTypography()
+                                                },
+                                            )
+                                        }
+                                        ThemeEditorSection.LIST -> {
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(R.string.theme_restore_mode_list, modeLabel)) },
+                                                leadingIcon = { Icon(Icons.Rounded.RestartAlt, null) },
+                                                onClick = {
+                                                    showOverflowMenu = false
+                                                    viewModel.restoreListForMode(ready.previewMode)
+                                                },
+                                            )
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(R.string.theme_restore_shared_list)) },
+                                                leadingIcon = { Icon(Icons.Rounded.RestartAlt, null) },
+                                                onClick = {
+                                                    showOverflowMenu = false
+                                                    viewModel.restoreListShared()
+                                                },
+                                            )
+                                        }
+                                        ThemeEditorSection.DETAIL -> {
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(R.string.theme_restore_mode_detail, modeLabel)) },
+                                                leadingIcon = { Icon(Icons.Rounded.RestartAlt, null) },
+                                                onClick = {
+                                                    showOverflowMenu = false
+                                                    viewModel.restoreDetailForMode(ready.previewMode)
+                                                },
+                                            )
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(R.string.theme_restore_shared_detail)) },
+                                                leadingIcon = { Icon(Icons.Rounded.RestartAlt, null) },
+                                                onClick = {
+                                                    showOverflowMenu = false
+                                                    viewModel.restoreDetailShared()
+                                                },
+                                            )
+                                        }
+                                    }
+                                    HorizontalDivider()
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = stringResource(R.string.theme_restore_all_draft),
+                                                color = MaterialTheme.colorScheme.error,
+                                            )
+                                        },
+                                        leadingIcon = {
+                                            Icon(
+                                                Icons.Rounded.RestartAlt,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.error,
+                                            )
+                                        },
+                                        onClick = {
+                                            showOverflowMenu = false
+                                            onRequestRestoreAll()
+                                        },
+                                    )
                                 }
                             }
                         }
                         if (isReturningToCreateForm) {
-                            Button(
+                            TextButton(
                                 onClick = onBack,
                                 enabled = !ready.isSaving,
-                                modifier = Modifier
-                                    .padding(end = 8.dp)
-                                    .heightIn(min = 48.dp),
                             ) {
                                 Text(stringResource(R.string.settings_action_done))
                             }
@@ -1754,13 +1859,12 @@ private fun ThemeFullEditorContent(
                             Button(
                                 onClick = onSaveClick,
                                 enabled = canSave,
-                                modifier = Modifier
-                                    .padding(end = 8.dp)
-                                    .heightIn(min = 48.dp),
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                                modifier = Modifier.padding(end = 8.dp),
                             ) {
                                 if (ready.isSaving) {
                                     CircularProgressIndicator(
-                                        modifier = Modifier.size(16.dp),
+                                        modifier = Modifier.size(14.dp),
                                         strokeWidth = 2.dp,
                                         color = MaterialTheme.colorScheme.onPrimary,
                                     )
@@ -1784,12 +1888,18 @@ private fun ThemeFullEditorContent(
             containerColor = MaterialTheme.colorScheme.background,
             contentWindowInsets = WindowInsets(0.dp),
         ) { innerPadding ->
+            val sectionListState = rememberLazyListState()
+            LaunchedEffect(ready.section) {
+                sectionListState.scrollToItem(0)
+            }
             val onSectionSelected: (ThemeEditorSection) -> Unit = { next ->
                 viewModel.setSection(next)
                 when (next) {
                     ThemeEditorSection.LIST -> viewModel.setPreviewPage(ThemePreviewPage.CONVERSATIONS)
                     ThemeEditorSection.DETAIL -> viewModel.setPreviewPage(ThemePreviewPage.DETAIL)
-                    ThemeEditorSection.GLOBAL -> Unit
+                    ThemeEditorSection.GLOBAL,
+                    ThemeEditorSection.SHAPES_TYPOGRAPHY,
+                    -> Unit
                 }
             }
 
@@ -1826,41 +1936,39 @@ private fun ThemeFullEditorContent(
 
                     VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-                    LazyColumn(
-                        state = rememberLazyListState(initialFirstVisibleItemIndex = initialItemIndex),
+                    Column(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight(),
-                        contentPadding = PaddingValues(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
-                        if (moveHeaderIntoForm) item(key = "editor_title") { title() }
-                        item(key = "section_tabs") {
-                            EditorSectionSelector(
-                                section = ready.section,
-                                onSelect = onSectionSelected,
-                            )
-                        }
-                        item(key = "section_body_${ready.section}") {
-                            ActiveEditorSectionBody(
-                                ready = ready,
-                                globalColorScheme = globalColorScheme,
-                                detailColorScheme = detailColorScheme,
-                                activeBgUiStatus = activeBgUiStatus,
-                                viewModel = viewModel,
-                                onOpenSeedPicker = onOpenSeedPicker,
-                                onExtractSeedFromPhoto = onExtractSeedFromPhoto,
-                                onPickBackground = onPickBackground,
-                                onOpenColorPicker = onOpenColorPicker,
-                            )
-                        }
-                        if (ready.section == ThemeEditorSection.DETAIL) {
-                            item(key = "reading_preferences") {
-                                DetailReadingSectionContent(ready, viewModel, onRequestRestoreAll)
+                        EditorSectionTabBar(
+                            section = ready.section,
+                            onSelect = onSectionSelected,
+                        )
+                        LazyColumn(
+                            state = sectionListState,
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth(),
+                            contentPadding = PaddingValues(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp),
+                        ) {
+                            item(key = "section_body_${ready.section}") {
+                                ActiveEditorSectionBody(
+                                    ready = ready,
+                                    globalColorScheme = globalColorScheme,
+                                    detailColorScheme = detailColorScheme,
+                                    activeBgUiStatus = activeBgUiStatus,
+                                    viewModel = viewModel,
+                                    onOpenSeedPicker = onOpenSeedPicker,
+                                    onExtractSeedFromPhoto = onExtractSeedFromPhoto,
+                                    onPickBackground = onPickBackground,
+                                    onOpenColorPicker = onOpenColorPicker,
+                                )
                             }
-                        }
-                        item(key = "nav_spacer") {
-                            Spacer(modifier = Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
+                            item(key = "nav_spacer") {
+                                Spacer(modifier = Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
+                            }
                         }
                     }
                 }
@@ -1874,77 +1982,110 @@ private fun ThemeFullEditorContent(
                     Modifier.fillMaxWidth()
                 }
 
-                LazyColumn(
-                    state = rememberLazyListState(initialFirstVisibleItemIndex = initialItemIndex),
+                Column(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(innerPadding)
                         .consumeWindowInsets(innerPadding),
-                    contentPadding = PaddingValues(
-                        horizontal = horizontalPadding,
-                        vertical = if (shortViewport) 8.dp else 12.dp,
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    if (moveHeaderIntoForm) item(key = "editor_title") {
-                        Box(formModifier) { title() }
-                    }
-                    if (ready.highTextContrastEnabled) {
-                        item(key = "editor_hc_banner") {
-                            ThemeHighContrastBanner(
-                                text = stringResource(R.string.theme_editor_high_contrast_banner),
-                                modifier = formModifier,
-                            )
+                    // 置顶实时预览舞台（可一键折叠以获得更大编辑空间，调滑块时所见即所得）
+                    if (!shortViewport) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = horizontalPadding, vertical = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            if (previewExpanded) {
+                                EditorThemeShowcase(
+                                    ready = ready,
+                                    viewModel = viewModel,
+                                    modifier = formModifier,
+                                )
+                            }
+                            Box(
+                                modifier = Modifier.fillMaxWidth(),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                TextButton(
+                                    onClick = { previewExpanded = !previewExpanded },
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = if (previewExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = stringResource(
+                                            if (previewExpanded) R.string.theme_editor_collapse_preview
+                                            else R.string.theme_editor_expand_preview,
+                                        ),
+                                        style = MaterialTheme.typography.labelMedium,
+                                    )
+                                }
+                            }
                         }
                     }
 
-                    if (isBuiltin && !ready.isCreationFlow) {
-                        item(key = "editor_builtin_notice") {
-                            BuiltinNoticeBanner(modifier = formModifier)
+                    EditorSectionTabBar(
+                        section = ready.section,
+                        onSelect = onSectionSelected,
+                    )
+
+                    LazyColumn(
+                        state = sectionListState,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                        contentPadding = PaddingValues(
+                            horizontal = horizontalPadding,
+                            vertical = 14.dp,
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        if (shortViewport) {
+                            item(key = "editor_preview_short") {
+                                EditorThemeShowcase(
+                                    ready = ready,
+                                    viewModel = viewModel,
+                                    modifier = formModifier,
+                                )
+                            }
                         }
-                    }
-
-                    item(key = "editor_preview") {
-                        EditorThemeShowcase(
-                            ready = ready,
-                            viewModel = viewModel,
-                            modifier = formModifier,
-                        )
-                    }
-
-                    item(key = "editor_section_tabs") {
-                        EditorSectionSelector(
-                            section = ready.section,
-                            onSelect = onSectionSelected,
-                            modifier = formModifier,
-                        )
-                    }
-
-                    item(key = "editor_section_body_${ready.section}") {
-                        Column(modifier = formModifier) {
-                            ActiveEditorSectionBody(
-                                ready = ready,
-                                globalColorScheme = globalColorScheme,
-                                detailColorScheme = detailColorScheme,
-                                activeBgUiStatus = activeBgUiStatus,
-                                viewModel = viewModel,
-                                onOpenSeedPicker = onOpenSeedPicker,
-                                onExtractSeedFromPhoto = onExtractSeedFromPhoto,
-                                onPickBackground = onPickBackground,
-                                onOpenColorPicker = onOpenColorPicker,
-                            )
+                        if (ready.highTextContrastEnabled) {
+                            item(key = "editor_hc_banner") {
+                                ThemeHighContrastBanner(
+                                    text = stringResource(R.string.theme_editor_high_contrast_banner),
+                                    modifier = formModifier,
+                                )
+                            }
                         }
-                    }
-
-                    if (ready.section == ThemeEditorSection.DETAIL) {
-                        item(key = "reading_preferences") {
-                            DetailReadingSectionContent(ready, viewModel, onRequestRestoreAll, formModifier)
+                        if (isBuiltin && !ready.isCreationFlow) {
+                            item(key = "editor_builtin_notice") {
+                                BuiltinNoticeBanner(modifier = formModifier)
+                            }
                         }
-                    }
-
-                    item(key = "editor_nav_spacer") {
-                        Spacer(modifier = Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
+                        item(key = "editor_section_body_${ready.section}") {
+                            Column(modifier = formModifier) {
+                                ActiveEditorSectionBody(
+                                    ready = ready,
+                                    globalColorScheme = globalColorScheme,
+                                    detailColorScheme = detailColorScheme,
+                                    activeBgUiStatus = activeBgUiStatus,
+                                    viewModel = viewModel,
+                                    onOpenSeedPicker = onOpenSeedPicker,
+                                    onExtractSeedFromPhoto = onExtractSeedFromPhoto,
+                                    onPickBackground = onPickBackground,
+                                    onOpenColorPicker = onOpenColorPicker,
+                                )
+                            }
+                        }
+                        item(key = "editor_nav_spacer") {
+                            Spacer(modifier = Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
+                        }
                     }
                 }
             }
@@ -1974,6 +2115,10 @@ private fun ActiveEditorSectionBody(
             onExtractSeedFromPhoto = onExtractSeedFromPhoto,
             onPickGlobalBackground = { onPickBackground(ThemeBackgroundScope.GLOBAL) },
         )
+        ThemeEditorSection.SHAPES_TYPOGRAPHY -> ShapesTypographyEditorSectionContent(
+            ready = ready,
+            viewModel = viewModel,
+        )
         ThemeEditorSection.LIST -> ListEditorSectionContent(
             ready = ready,
             globalColorScheme = globalColorScheme,
@@ -1994,22 +2139,34 @@ private fun ActiveEditorSectionBody(
 }
 
 @Composable
-private fun EditorSectionSelector(
+private fun EditorSectionTabBar(
     section: ThemeEditorSection,
     onSelect: (ThemeEditorSection) -> Unit,
-    modifier: Modifier = Modifier,
 ) {
-    ThemeSegmentedSelector(
-        options = listOf(
-            ThemeEditorSection.GLOBAL to stringResource(R.string.theme_editor_tab_global),
-            ThemeEditorSection.LIST to stringResource(R.string.theme_editor_tab_list),
-            ThemeEditorSection.DETAIL to stringResource(R.string.theme_editor_tab_detail),
-        ),
-        selected = section,
-        onSelect = onSelect,
-        groupDescription = stringResource(R.string.theme_editor_tab_global),
-        modifier = modifier,
+    val tabs = listOf(
+        ThemeEditorSection.GLOBAL to R.string.theme_editor_tab_global,
+        ThemeEditorSection.SHAPES_TYPOGRAPHY to R.string.theme_editor_tab_shapes,
+        ThemeEditorSection.LIST to R.string.theme_editor_tab_list,
+        ThemeEditorSection.DETAIL to R.string.theme_editor_tab_detail,
     )
+    val selectedIndex = tabs.indexOfFirst { it.first == section }.coerceAtLeast(0)
+    PrimaryTabRow(
+        selectedTabIndex = selectedIndex,
+        containerColor = MaterialTheme.colorScheme.background,
+    ) {
+        tabs.forEach { (tabSection, labelRes) ->
+            Tab(
+                selected = tabSection == section,
+                onClick = { onSelect(tabSection) },
+                text = {
+                    Text(
+                        text = stringResource(labelRes),
+                        maxLines = 1,
+                    )
+                },
+            )
+        }
+    }
 }
 
 @Composable
@@ -2145,6 +2302,14 @@ private fun resolveEditorColorPickerSpec(
             globalDefault = globalColorScheme.error,
             selectedActsAsBackground = false,
         )
+        EditorColorDialogTarget.LIST_SELECTED_ROW_BACKGROUND -> EditorColorPickerSpec(
+            title = AppStrings.get(R.string.theme_list_selected_row_color),
+            status = ready.listColorStatus(mode, ThemeListColorField.SELECTED_ROW_BACKGROUND),
+            colorScheme = globalColorScheme,
+            comparisonBackground = globalColorScheme.onSecondaryContainer,
+            globalDefault = globalColorScheme.secondaryContainer,
+            selectedActsAsBackground = true,
+        )
         EditorColorDialogTarget.DETAIL_RECEIVED_TEXT -> EditorColorPickerSpec(
             title = AppStrings.get(R.string.settings_customization_received_text),
             status = ready.detailColorStatus(mode, ThemeDetailColorField.RECEIVED_TEXT),
@@ -2166,6 +2331,14 @@ private fun resolveEditorColorPickerSpec(
             ),
             globalDefault = detailDefaults.bubbleColor,
             selectedActsAsBackground = true,
+        )
+        EditorColorDialogTarget.DETAIL_RECEIVED_BUBBLE_BORDER -> EditorColorPickerSpec(
+            title = AppStrings.get(R.string.theme_detail_received_border_color),
+            status = ready.detailColorStatus(mode, ThemeDetailColorField.RECEIVED_BUBBLE_BORDER),
+            colorScheme = detailColorScheme,
+            comparisonBackground = detailColorScheme.background,
+            globalDefault = detailColorScheme.outlineVariant,
+            selectedActsAsBackground = false,
         )
         EditorColorDialogTarget.DETAIL_SENT_TEXT -> EditorColorPickerSpec(
             title = AppStrings.get(R.string.settings_customization_sent_text),
@@ -2189,12 +2362,44 @@ private fun resolveEditorColorPickerSpec(
             globalDefault = detailDefaults.bubbleColor,
             selectedActsAsBackground = true,
         )
+        EditorColorDialogTarget.DETAIL_SENT_BUBBLE_BORDER -> EditorColorPickerSpec(
+            title = AppStrings.get(R.string.theme_detail_sent_border_color),
+            status = ready.detailColorStatus(mode, ThemeDetailColorField.SENT_BUBBLE_BORDER),
+            colorScheme = detailColorScheme,
+            comparisonBackground = detailColorScheme.background,
+            globalDefault = detailColorScheme.outlineVariant,
+            selectedActsAsBackground = false,
+        )
+        EditorColorDialogTarget.DETAIL_LINK -> EditorColorPickerSpec(
+            title = AppStrings.get(R.string.theme_detail_link_color),
+            status = ready.detailColorStatus(mode, ThemeDetailColorField.LINK),
+            colorScheme = detailColorScheme,
+            comparisonBackground = detailDefaults.bubbleColor,
+            globalDefault = detailColorScheme.primary,
+            selectedActsAsBackground = false,
+        )
+        EditorColorDialogTarget.DETAIL_META_TEXT -> EditorColorPickerSpec(
+            title = AppStrings.get(R.string.theme_detail_meta_color),
+            status = ready.detailColorStatus(mode, ThemeDetailColorField.META_TEXT),
+            colorScheme = detailColorScheme,
+            comparisonBackground = detailColorScheme.background,
+            globalDefault = detailColorScheme.onSurfaceVariant,
+            selectedActsAsBackground = false,
+        )
         EditorColorDialogTarget.DETAIL_INPUT_BACKGROUND -> EditorColorPickerSpec(
             title = AppStrings.get(R.string.settings_customization_input_bg),
             status = ready.detailColorStatus(mode, ThemeDetailColorField.INPUT_BACKGROUND),
             colorScheme = detailColorScheme,
             comparisonBackground = detailColorScheme.onSurfaceVariant,
             globalDefault = detailDefaults.inputBackgroundColor,
+            selectedActsAsBackground = true,
+        )
+        EditorColorDialogTarget.DETAIL_SEND_BUTTON -> EditorColorPickerSpec(
+            title = AppStrings.get(R.string.theme_detail_send_btn_color),
+            status = ready.detailColorStatus(mode, ThemeDetailColorField.SEND_BUTTON),
+            colorScheme = detailColorScheme,
+            comparisonBackground = detailDefaults.inputBackgroundColor,
+            globalDefault = detailColorScheme.primary,
             selectedActsAsBackground = true,
         )
     }

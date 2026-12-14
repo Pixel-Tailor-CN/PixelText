@@ -52,6 +52,7 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -129,6 +130,9 @@ import org.koin.androidx.compose.koinViewModel
 import vip.mystery0.pixel.text.R
 import vip.mystery0.pixel.text.domain.model.ConversationModel
 import vip.mystery0.pixel.text.domain.settings.ConversationSwipeAction
+import vip.mystery0.pixel.text.domain.theme.ThemeDensity
+import vip.mystery0.pixel.text.domain.theme.ThemeListDividerStyle
+import vip.mystery0.pixel.text.domain.theme.ThemeListLayoutStyle
 import vip.mystery0.pixel.text.domain.theme.ThemeVisuals
 import vip.mystery0.pixel.text.ui.component.SenderAvatar
 import vip.mystery0.pixel.text.ui.message.DataInitializationProgressContent
@@ -139,7 +143,7 @@ import vip.mystery0.pixel.text.ui.theme.ConversationSwipeLayerSpec
 import vip.mystery0.pixel.text.ui.theme.LocalResolvedThemeRenderState
 import vip.mystery0.pixel.text.ui.theme.LocalThemeMode
 import vip.mystery0.pixel.text.ui.theme.ResolvedConversationListStyle
-import vip.mystery0.pixel.text.ui.theme.ThemeBackgroundImage
+import vip.mystery0.pixel.text.ui.theme.ThemeBackgroundLayer
 import vip.mystery0.pixel.text.ui.theme.ThemedBackdropOverlay
 import vip.mystery0.pixel.text.ui.theme.rememberResolvedListRenderState
 import vip.mystery0.pixel.text.ui.theme.resolveConversationListStyle
@@ -546,8 +550,9 @@ fun ConversationListScreen(
                 vip.mystery0.pixel.text.ui.message.mms.MmsDraftsAndPendingButton()
                 Box(modifier = Modifier.weight(1f)) {
                     if (listStyle.hasBackgroundImage) {
-                        ThemeBackgroundImage(
-                            background = loadedBackground,
+                        ThemeBackgroundLayer(
+                            backgroundStyle = listStyle.background,
+                            loadedImage = loadedBackground,
                             modifier = Modifier.matchParentSize(),
                         )
                     }
@@ -1147,95 +1152,131 @@ fun ConversationItem(
         resolvedStyle.readSummaryColor
     }
     val largeFont = LocalDensity.current.fontScale >= 1.3f
-
-    Row(
-        modifier = modifier
+    val verticalPadding = when (resolvedStyle.density) {
+        ThemeDensity.COMPACT -> 10.dp
+        ThemeDensity.STANDARD -> 15.dp
+        ThemeDensity.COMFORTABLE -> 20.dp
+    }
+    val rowShape = when (resolvedStyle.layoutStyle) {
+        ThemeListLayoutStyle.EDGE_TO_EDGE -> androidx.compose.ui.graphics.RectangleShape
+        ThemeListLayoutStyle.FLOATING_CARDS -> RoundedCornerShape(resolvedStyle.cardCornerDp)
+        ThemeListLayoutStyle.GROUPED_CARDS -> RoundedCornerShape(resolvedStyle.cardCornerDp.coerceAtMost(14.dp))
+    }
+    val outerModifier = when (resolvedStyle.layoutStyle) {
+        ThemeListLayoutStyle.EDGE_TO_EDGE -> modifier.fillMaxWidth()
+        ThemeListLayoutStyle.FLOATING_CARDS -> modifier
             .fillMaxWidth()
-            .semantics { this.selected = selected }
-            .background(containerColor)
-            .combinedClickable(
-                onClick = onClick,
-                onLongClick = onLongClick
-            )
-            .padding(horizontal = 16.dp, vertical = 16.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(modifier = Modifier.size(48.dp)) {
-            SenderAvatar(
-                identifier = conversation.address,
-                avatarPath = conversation.avatarPath,
-                avatarSha256 = conversation.avatarSha256,
-                selected = selected,
-            )
+            .padding(horizontal = 12.dp, vertical = 4.dp)
+        ThemeListLayoutStyle.GROUPED_CARDS -> modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 1.5.dp)
+    }
+    val borderModifier = if (resolvedStyle.dividerStyle == ThemeListDividerStyle.CARD_BORDER && !selected) {
+        Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f), rowShape)
+    } else {
+        Modifier
+    }
 
-            if (conversation.unreadCount > 0) {
-                Box(
-                    modifier = Modifier
-                        .size(12.dp)
-                        .clip(CircleShape)
-                        .background(resolvedStyle.unreadIndicatorColor)
-                        .align(Alignment.TopEnd)
-                        .border(2.dp, indicatorBorderColor, CircleShape)
+    Column(modifier = outerModifier) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics { this.selected = selected }
+                .clip(rowShape)
+                .background(containerColor, rowShape)
+                .then(borderModifier)
+                .combinedClickable(
+                    onClick = onClick,
+                    onLongClick = onLongClick
                 )
+                .padding(horizontal = 16.dp, vertical = verticalPadding),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(modifier = Modifier.size(48.dp)) {
+                SenderAvatar(
+                    identifier = conversation.address,
+                    avatarPath = conversation.avatarPath,
+                    avatarSha256 = conversation.avatarSha256,
+                    selected = selected,
+                )
+
+                if (conversation.unreadCount > 0) {
+                    Box(
+                        modifier = Modifier
+                            .size(12.dp)
+                            .clip(CircleShape)
+                            .background(resolvedStyle.unreadIndicatorColor)
+                            .align(Alignment.TopEnd)
+                            .border(2.dp, indicatorBorderColor, CircleShape)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.width(16.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = title,
+                        style = if (conversation.unreadCount > 0) MaterialTheme.typography.bodyLarge.copy(
+                            fontWeight = FontWeight.Bold
+                        ) else MaterialTheme.typography.bodyLarge,
+                        color = senderColor,
+                        maxLines = if (largeFont) 2 else 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = formatTimeShort(conversation.timestamp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = timestampColor,
+                        softWrap = false,
+                        maxLines = 1,
+                    )
+                }
+                Spacer(modifier = Modifier.height(2.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (conversation.hasMms) {
+                        Surface(
+                            shape = RoundedCornerShape(4.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            modifier = Modifier.padding(end = 4.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.conv_badge_mms),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                            )
+                        }
+                    }
+                    Text(
+                        text = if (conversation.isMms) {
+                            stringResource(R.string.conv_mms_snippet_prefix, conversation.snippet).trim()
+                        } else {
+                            conversation.snippet
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = summaryColor,
+                        maxLines = if (largeFont) 2 else 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
         }
-
-        Spacer(modifier = Modifier.width(16.dp))
-
-        Column(modifier = Modifier.weight(1f)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = title,
-                    style = if (conversation.unreadCount > 0) MaterialTheme.typography.bodyLarge.copy(
-                        fontWeight = FontWeight.Bold
-                    ) else MaterialTheme.typography.bodyLarge,
-                    color = senderColor,
-                    maxLines = if (largeFont) 2 else 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = formatTimeShort(conversation.timestamp),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = timestampColor,
-                    softWrap = false,
-                    maxLines = 1,
-                )
-            }
-            Spacer(modifier = Modifier.height(2.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (conversation.hasMms) {
-                    Surface(
-                        shape = RoundedCornerShape(4.dp),
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                        modifier = Modifier.padding(end = 4.dp)
-                    ) {
-                        Text(
-                            text = stringResource(R.string.conv_badge_mms),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
-                        )
-                    }
-                }
-                Text(
-                    text = if (conversation.isMms) {
-                        stringResource(R.string.conv_mms_snippet_prefix, conversation.snippet).trim()
-                    } else {
-                        conversation.snippet
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = summaryColor,
-                    maxLines = if (largeFont) 2 else 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-            }
+        if (resolvedStyle.dividerStyle == ThemeListDividerStyle.HAIRLINE &&
+            resolvedStyle.layoutStyle == ThemeListLayoutStyle.EDGE_TO_EDGE
+        ) {
+            HorizontalDivider(
+                modifier = Modifier.padding(start = 80.dp, end = 16.dp),
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+            )
         }
     }
 }

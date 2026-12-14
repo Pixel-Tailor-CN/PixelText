@@ -21,12 +21,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import vip.mystery0.pixel.text.ui.theme.LocalResolvedThemeRenderState
 import vip.mystery0.pixel.text.ui.theme.getAvatarColor
 
 @Composable
@@ -37,7 +39,11 @@ fun SenderAvatar(
     selected: Boolean,
     modifier: Modifier = Modifier,
     size: Dp = 48.dp,
+    shape: Shape? = null,
 ) {
+    val avatarClipShape = shape
+        ?: LocalResolvedThemeRenderState.current?.shapes?.avatarComposeShape()
+        ?: CircleShape
     val cacheKey = avatarPath?.let { "$it:${avatarSha256.orEmpty()}" }
     var bitmap by remember(cacheKey) { mutableStateOf(cacheKey?.let(avatarCache::get)) }
 
@@ -58,13 +64,13 @@ fun SenderAvatar(
             contentScale = ContentScale.Fit,
             modifier = modifier
                 .size(size)
-                .clip(CircleShape),
+                .clip(avatarClipShape),
         )
     } else {
         Box(
             modifier = modifier
                 .size(size)
-                .clip(CircleShape)
+                .clip(avatarClipShape)
                 .background(
                     if (selected) MaterialTheme.colorScheme.primary
                     else getAvatarColor(identifier)

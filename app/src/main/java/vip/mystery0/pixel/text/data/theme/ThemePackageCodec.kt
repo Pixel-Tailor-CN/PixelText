@@ -38,6 +38,19 @@ import vip.mystery0.pixel.text.domain.theme.ConversationDetailVisuals
 import vip.mystery0.pixel.text.domain.theme.ConversationListAppearance
 import vip.mystery0.pixel.text.domain.theme.ConversationListVisuals
 import vip.mystery0.pixel.text.domain.theme.DEFAULT_CONVERSATION_LIST_ROW_BACKGROUND_OPACITY
+import vip.mystery0.pixel.text.domain.theme.MAX_BUBBLE_CORNER_DP
+import vip.mystery0.pixel.text.domain.theme.MAX_BUBBLE_OPACITY
+import vip.mystery0.pixel.text.domain.theme.MAX_BUBBLE_TAIL_CORNER_DP
+import vip.mystery0.pixel.text.domain.theme.MAX_BUTTON_CORNER_DP
+import vip.mystery0.pixel.text.domain.theme.MAX_CARD_CORNER_DP
+import vip.mystery0.pixel.text.domain.theme.MAX_CONTAINER_CORNER_DP
+import vip.mystery0.pixel.text.domain.theme.MAX_CONVERSATION_INPUT_PLACEHOLDER_LENGTH
+import vip.mystery0.pixel.text.domain.theme.MAX_INPUT_CORNER_DP
+import vip.mystery0.pixel.text.domain.theme.MAX_LIST_CARD_CORNER_DP
+import vip.mystery0.pixel.text.domain.theme.MAX_SMART_CARD_OPACITY
+import vip.mystery0.pixel.text.domain.theme.MAX_THEME_BLUR_RADIUS_DP
+import vip.mystery0.pixel.text.domain.theme.MAX_THEME_FONT_SCALE
+import vip.mystery0.pixel.text.domain.theme.MAX_THEME_LINE_HEIGHT_MULTIPLIER
 import vip.mystery0.pixel.text.domain.theme.MAX_THEME_PACKAGE_BACKGROUND_IMAGES
 import vip.mystery0.pixel.text.domain.theme.MAX_THEME_PACKAGE_BACKGROUND_IMAGE_BYTES
 import vip.mystery0.pixel.text.domain.theme.MAX_THEME_PACKAGE_BACKGROUND_IMAGE_EDGE
@@ -47,34 +60,65 @@ import vip.mystery0.pixel.text.domain.theme.MAX_THEME_PACKAGE_JSON_BYTES
 import vip.mystery0.pixel.text.domain.theme.MAX_THEME_PACKAGE_PREVIEW_IMAGE_BYTES
 import vip.mystery0.pixel.text.domain.theme.MAX_THEME_PACKAGE_PREVIEW_IMAGE_EDGE
 import vip.mystery0.pixel.text.domain.theme.MAX_THEME_PACKAGE_UNCOMPRESSED_BYTES
+import vip.mystery0.pixel.text.domain.theme.MAX_THEME_SCRIM_OPACITY
+import vip.mystery0.pixel.text.domain.theme.MIN_BUBBLE_CORNER_DP
+import vip.mystery0.pixel.text.domain.theme.MIN_BUBBLE_OPACITY
+import vip.mystery0.pixel.text.domain.theme.MIN_BUBBLE_TAIL_CORNER_DP
+import vip.mystery0.pixel.text.domain.theme.MIN_BUTTON_CORNER_DP
+import vip.mystery0.pixel.text.domain.theme.MIN_CARD_CORNER_DP
+import vip.mystery0.pixel.text.domain.theme.MIN_CONTAINER_CORNER_DP
+import vip.mystery0.pixel.text.domain.theme.MIN_INPUT_CORNER_DP
+import vip.mystery0.pixel.text.domain.theme.MIN_LIST_CARD_CORNER_DP
+import vip.mystery0.pixel.text.domain.theme.MIN_SMART_CARD_OPACITY
+import vip.mystery0.pixel.text.domain.theme.MIN_THEME_BLUR_RADIUS_DP
+import vip.mystery0.pixel.text.domain.theme.MIN_THEME_FONT_SCALE
+import vip.mystery0.pixel.text.domain.theme.MIN_THEME_LINE_HEIGHT_MULTIPLIER
+import vip.mystery0.pixel.text.domain.theme.MIN_THEME_SCRIM_OPACITY
 import vip.mystery0.pixel.text.domain.theme.MaterialColorRole
 import vip.mystery0.pixel.text.domain.theme.THEME_PACKAGE_ASSETS_DIR
 import vip.mystery0.pixel.text.domain.theme.THEME_PACKAGE_FORMAT
 import vip.mystery0.pixel.text.domain.theme.THEME_PACKAGE_MANIFEST_ENTRY
 import vip.mystery0.pixel.text.domain.theme.THEME_PACKAGE_PREVIEW_ENTRY
 import vip.mystery0.pixel.text.domain.theme.THEME_PACKAGE_THEME_ENTRY
+import vip.mystery0.pixel.text.domain.theme.ThemeAvatarShape
 import vip.mystery0.pixel.text.domain.theme.ThemeBackground
 import vip.mystery0.pixel.text.domain.theme.ThemeBackgroundKind
 import vip.mystery0.pixel.text.domain.theme.ThemeBackgrounds
+import vip.mystery0.pixel.text.domain.theme.ThemeBubbleStyle
+import vip.mystery0.pixel.text.domain.theme.ThemeBubbleTailStyle
+import vip.mystery0.pixel.text.domain.theme.ThemeChrome
 import vip.mystery0.pixel.text.domain.theme.ThemeColorReference
 import vip.mystery0.pixel.text.domain.theme.ThemeColorSource
 import vip.mystery0.pixel.text.domain.theme.ThemeColorSourceKind
 import vip.mystery0.pixel.text.domain.theme.ThemeColorType
+import vip.mystery0.pixel.text.domain.theme.ThemeContrastLevel
+import vip.mystery0.pixel.text.domain.theme.ThemeDensity
+import vip.mystery0.pixel.text.domain.theme.ThemeFabColorRole
+import vip.mystery0.pixel.text.domain.theme.ThemeFabShape
 import vip.mystery0.pixel.text.domain.theme.ThemeImageReference
+import vip.mystery0.pixel.text.domain.theme.ThemeListDividerStyle
+import vip.mystery0.pixel.text.domain.theme.ThemeListLayoutStyle
 import vip.mystery0.pixel.text.domain.theme.ThemeMode
 import vip.mystery0.pixel.text.domain.theme.ThemePackageAssetSlot
 import vip.mystery0.pixel.text.domain.theme.ThemePackageException
 import vip.mystery0.pixel.text.domain.theme.ThemePackageFailureReason
 import vip.mystery0.pixel.text.domain.theme.ThemePackagePublicMetadata
+import vip.mystery0.pixel.text.domain.theme.ThemePaletteStyle
 import vip.mystery0.pixel.text.domain.theme.ThemePublicInfo
+import vip.mystery0.pixel.text.domain.theme.ThemeShapes
+import vip.mystery0.pixel.text.domain.theme.ThemeSmartCardStyle
+import vip.mystery0.pixel.text.domain.theme.ThemeSurfaceBlend
+import vip.mystery0.pixel.text.domain.theme.ThemeTypography
 import vip.mystery0.pixel.text.domain.theme.ThemeVisuals
 import vip.mystery0.pixel.text.domain.theme.isValidPersistedThemeAssetId
+import vip.mystery0.pixel.text.domain.theme.normalizeThemeInputPlaceholder
 import vip.mystery0.pixel.text.domain.theme.normalized
 import vip.mystery0.pixel.text.domain.theme.normalizedOrNull
 import vip.mystery0.pixel.text.domain.theme.themePackageRequire
 import vip.mystery0.pixel.text.domain.theme.validateThemePackageAuthor
 import vip.mystery0.pixel.text.domain.theme.validateThemePackageDescription
 import vip.mystery0.pixel.text.domain.theme.validateThemePackageName
+import vip.mystery0.pixel.text.domain.theme.validateThemePackagePublicText
 import vip.mystery0.pixel.text.domain.theme.validateThemePackageSource
 
 internal data class ThemePackageStagedAsset(
@@ -1050,6 +1094,22 @@ internal class ThemePackageCodec(
             ?: throw ThemePackageException(ThemePackageFailureReason.INVALID_SCHEMA_OR_JSON, "missing colorSource")
         validateColorSourceMap(colorSourceMap)
 
+        root["shapes"]?.let {
+            val map = it as? Map<*, *>
+                ?: throw ThemePackageException(ThemePackageFailureReason.INVALID_SCHEMA_OR_JSON, "invalid shapes")
+            validateShapesMap(map)
+        }
+        root["typography"]?.let {
+            val map = it as? Map<*, *>
+                ?: throw ThemePackageException(ThemePackageFailureReason.INVALID_SCHEMA_OR_JSON, "invalid typography")
+            validateTypographyMap(map)
+        }
+        root["chrome"]?.let {
+            val map = it as? Map<*, *>
+                ?: throw ThemePackageException(ThemePackageFailureReason.INVALID_SCHEMA_OR_JSON, "invalid chrome")
+            validateChromeMap(map)
+        }
+
         val globalBgMap = root["globalBackground"] as? Map<*, *>
             ?: throw ThemePackageException(ThemePackageFailureReason.INVALID_SCHEMA_OR_JSON, "missing globalBackground")
         validateBackgroundsMap(globalBgMap, allowInherit = false)
@@ -1093,6 +1153,11 @@ internal class ThemePackageCodec(
             ThemePackageFailureReason.UNSUPPORTED_VERSION,
         ) { "unsupported color palette version" }
         themePackageRequire(map["useSameSeed"] is Boolean, ThemePackageFailureReason.INVALID_SCHEMA_OR_JSON)
+        validateOptionalEnum(map["paletteStyle"], ThemePaletteStyle.entries)
+        validateOptionalEnum(map["contrastLevel"], ThemeContrastLevel.entries)
+        map["amoledDark"]?.let {
+            themePackageRequire(it is Boolean, ThemePackageFailureReason.INVALID_SCHEMA_OR_JSON)
+        }
 
         val lightSeed = map["lightSeedColor"]
         val darkSeed = map["darkSeedColor"]
@@ -1141,6 +1206,15 @@ internal class ThemePackageCodec(
             )
         }
         val assetId = map["assetId"]
+        val startColor = map["gradientStartColor"]
+        val endColor = map["gradientEndColor"]
+        validateOptionalFloatRange(map["blurRadiusDp"], MIN_THEME_BLUR_RADIUS_DP.toDouble(), MAX_THEME_BLUR_RADIUS_DP.toDouble())
+        validateOptionalFloatRange(map["scrimOpacity"], MIN_THEME_SCRIM_OPACITY.toDouble(), MAX_THEME_SCRIM_OPACITY.toDouble())
+        map["gradientAngle"]?.let {
+            val angle = it.strictIntOrNull()
+                ?: throw ThemePackageException(ThemePackageFailureReason.INVALID_SCHEMA_OR_JSON)
+            themePackageRequire(angle in -360..720, ThemePackageFailureReason.INVALID_SCHEMA_OR_JSON)
+        }
         when (kind) {
             ThemeBackgroundKind.IMAGE -> {
                 val id = assetId as? String
@@ -1150,12 +1224,54 @@ internal class ThemePackageCodec(
                     ThemePackageFailureReason.INVALID_SCHEMA_OR_JSON,
                 )
             }
+            ThemeBackgroundKind.GRADIENT -> {
+                themePackageRequire(assetId == null, ThemePackageFailureReason.INVALID_SCHEMA_OR_JSON)
+                validateColorMap(startColor)
+                if (endColor != null) validateColorMap(endColor)
+            }
             ThemeBackgroundKind.INHERIT,
             ThemeBackgroundKind.NONE,
             -> {
                 themePackageRequire(assetId == null, ThemePackageFailureReason.INVALID_SCHEMA_OR_JSON)
             }
         }
+    }
+
+    private fun validateShapesMap(map: Map<*, *>) {
+        validateOptionalFloatRange(map["bubbleCornerDp"], MIN_BUBBLE_CORNER_DP.toDouble(), MAX_BUBBLE_CORNER_DP.toDouble())
+        validateOptionalEnum(map["bubbleTailStyle"], ThemeBubbleTailStyle.entries)
+        validateOptionalFloatRange(map["bubbleTailCornerDp"], MIN_BUBBLE_TAIL_CORNER_DP.toDouble(), MAX_BUBBLE_TAIL_CORNER_DP.toDouble())
+        validateOptionalFloatRange(map["cardCornerDp"], MIN_CARD_CORNER_DP.toDouble(), MAX_CARD_CORNER_DP.toDouble())
+        validateOptionalFloatRange(map["inputCornerDp"], MIN_INPUT_CORNER_DP.toDouble(), MAX_INPUT_CORNER_DP.toDouble())
+        validateOptionalFloatRange(map["containerCornerDp"], MIN_CONTAINER_CORNER_DP.toDouble(), MAX_CONTAINER_CORNER_DP.toDouble())
+        validateOptionalFloatRange(map["buttonCornerDp"], MIN_BUTTON_CORNER_DP.toDouble(), MAX_BUTTON_CORNER_DP.toDouble())
+        validateOptionalEnum(map["avatarShape"], ThemeAvatarShape.entries)
+    }
+
+    private fun validateTypographyMap(map: Map<*, *>) {
+        validateOptionalFloatRange(map["fontScale"], MIN_THEME_FONT_SCALE.toDouble(), MAX_THEME_FONT_SCALE.toDouble())
+        validateOptionalFloatRange(map["lineHeightMultiplier"], MIN_THEME_LINE_HEIGHT_MULTIPLIER.toDouble(), MAX_THEME_LINE_HEIGHT_MULTIPLIER.toDouble())
+    }
+
+    private fun validateChromeMap(map: Map<*, *>) {
+        validateOptionalEnum(map["fabShape"], ThemeFabShape.entries)
+        validateOptionalEnum(map["fabColorRole"], ThemeFabColorRole.entries)
+        validateOptionalEnum(map["surfaceBlend"], ThemeSurfaceBlend.entries)
+    }
+
+    private fun <E : Enum<E>> validateOptionalEnum(raw: Any?, entries: List<E>) {
+        if (raw == null) return
+        val name = raw as? String
+            ?: throw ThemePackageException(ThemePackageFailureReason.INVALID_SCHEMA_OR_JSON)
+        themePackageRequire(entries.any { it.name == name }, ThemePackageFailureReason.INVALID_SCHEMA_OR_JSON)
+    }
+
+    private fun validateOptionalFloatRange(raw: Any?, min: Double, max: Double) {
+        if (raw == null) return
+        val number = raw as? Number
+            ?: throw ThemePackageException(ThemePackageFailureReason.INVALID_SCHEMA_OR_JSON)
+        val d = number.toDouble()
+        themePackageRequire(d.isFinite() && d in min..max, ThemePackageFailureReason.INVALID_SCHEMA_OR_JSON)
     }
 
     private fun validateListMap(map: Map<*, *>) {
@@ -1168,6 +1284,10 @@ internal class ThemePackageCodec(
         val backgrounds = map["backgrounds"] as? Map<*, *>
             ?: throw ThemePackageException(ThemePackageFailureReason.INVALID_SCHEMA_OR_JSON)
         validateBackgroundsMap(backgrounds, allowInherit = true)
+        validateOptionalEnum(map["layoutStyle"], ThemeListLayoutStyle.entries)
+        validateOptionalFloatRange(map["cardCornerDp"], MIN_LIST_CARD_CORNER_DP.toDouble(), MAX_LIST_CARD_CORNER_DP.toDouble())
+        validateOptionalEnum(map["density"], ThemeDensity.entries)
+        validateOptionalEnum(map["dividerStyle"], ThemeListDividerStyle.entries)
     }
 
     private fun validateListAppearanceMap(map: Map<*, *>) {
@@ -1201,6 +1321,24 @@ internal class ThemePackageCodec(
             map["tintFromBackgroundImage"] is Boolean,
             ThemePackageFailureReason.INVALID_SCHEMA_OR_JSON,
         )
+        validateOptionalEnum(map["bubbleStyle"], ThemeBubbleStyle.entries)
+        validateOptionalFloatRange(map["bubbleOpacity"], MIN_BUBBLE_OPACITY.toDouble(), MAX_BUBBLE_OPACITY.toDouble())
+        validateOptionalEnum(map["bubbleDensity"], ThemeDensity.entries)
+        map["inputBorderEnabled"]?.let {
+            themePackageRequire(it is Boolean, ThemePackageFailureReason.INVALID_SCHEMA_OR_JSON)
+        }
+        validateOptionalEnum(map["smartCardStyle"], ThemeSmartCardStyle.entries)
+        validateOptionalFloatRange(map["smartCardOpacity"], MIN_SMART_CARD_OPACITY.toDouble(), MAX_SMART_CARD_OPACITY.toDouble())
+        map["inputPlaceholder"]?.let {
+            val raw = it as? String
+                ?: throw ThemePackageException(ThemePackageFailureReason.INVALID_SCHEMA_OR_JSON)
+            validateThemePackagePublicText(
+                raw = raw,
+                maxCodePoints = MAX_CONVERSATION_INPUT_PLACEHOLDER_LENGTH,
+                required = false,
+                fieldName = "inputPlaceholder",
+            )
+        }
     }
 
     private fun validateDetailAppearanceMap(map: Map<*, *>) {
@@ -1347,13 +1485,19 @@ internal class ThemePackageCodec(
             "summaryColor",
             "timestampColor",
             "unreadIndicatorColor",
+            "selectedRowBackgroundColor",
         )
         private val DETAIL_COLOR_KEYS = listOf(
             "receivedTextColor",
             "sentTextColor",
             "receivedBubbleColor",
             "sentBubbleColor",
+            "receivedBubbleBorderColor",
+            "sentBubbleBorderColor",
+            "linkColor",
+            "metaTextColor",
             "inputBackgroundColor",
+            "sendButtonColor",
         )
 
         fun assetEntryPath(logicalId: String): String = "$THEME_PACKAGE_ASSETS_DIR/$logicalId.webp"
@@ -1450,21 +1594,54 @@ internal fun ThemePackageDocument.toThemeVisuals(): ThemeVisuals = ThemeVisuals(
     colorSource = ThemeColorSource(
         kind = colorSource.kind,
         paletteVersion = colorSource.paletteVersion,
+        paletteStyle = colorSource.paletteStyle,
+        contrastLevel = colorSource.contrastLevel,
+        amoledDark = colorSource.amoledDark,
         useSameSeed = colorSource.useSameSeed,
         lightSeedColor = colorSource.lightSeedColor,
         darkSeedColor = colorSource.darkSeedColor,
+    ),
+    shapes = ThemeShapes(
+        bubbleCornerDp = shapes.bubbleCornerDp,
+        bubbleTailStyle = shapes.bubbleTailStyle,
+        bubbleTailCornerDp = shapes.bubbleTailCornerDp,
+        cardCornerDp = shapes.cardCornerDp,
+        inputCornerDp = shapes.inputCornerDp,
+        containerCornerDp = shapes.containerCornerDp,
+        buttonCornerDp = shapes.buttonCornerDp,
+        avatarShape = shapes.avatarShape,
+    ),
+    typography = ThemeTypography(
+        fontScale = typography.fontScale,
+        lineHeightMultiplier = typography.lineHeightMultiplier,
+    ),
+    chrome = ThemeChrome(
+        fabShape = chrome.fabShape,
+        fabColorRole = chrome.fabColorRole,
+        surfaceBlend = chrome.surfaceBlend,
     ),
     globalBackground = globalBackground.toDomain(),
     list = ConversationListVisuals(
         light = list.light.toDomain(),
         dark = list.dark.toDomain(),
         backgrounds = list.backgrounds.toDomain(),
+        layoutStyle = list.layoutStyle,
+        cardCornerDp = list.cardCornerDp,
+        density = list.density,
+        dividerStyle = list.dividerStyle,
     ),
     detail = ConversationDetailVisuals(
         light = detail.light.toDomain(),
         dark = detail.dark.toDomain(),
         backgrounds = detail.backgrounds.toDomain(),
         tintFromBackgroundImage = detail.tintFromBackgroundImage,
+        bubbleStyle = detail.bubbleStyle,
+        bubbleOpacity = detail.bubbleOpacity,
+        bubbleDensity = detail.bubbleDensity,
+        inputBorderEnabled = detail.inputBorderEnabled,
+        smartCardStyle = detail.smartCardStyle,
+        smartCardOpacity = detail.smartCardOpacity,
+        inputPlaceholder = normalizeThemeInputPlaceholder(detail.inputPlaceholder),
     ),
 )
 
@@ -1479,7 +1656,15 @@ private fun ThemePackageBackground.toDomain(): ThemeBackground = when (kind) {
     ThemeBackgroundKind.INHERIT -> ThemeBackground.inherit()
     ThemeBackgroundKind.NONE -> ThemeBackground.none()
     ThemeBackgroundKind.IMAGE -> ThemeBackground.image(
-        ThemeImageReference(requireNotNull(assetId)),
+        reference = ThemeImageReference(requireNotNull(assetId)),
+        blurRadiusDp = blurRadiusDp,
+        scrimOpacity = scrimOpacity,
+    )
+    ThemeBackgroundKind.GRADIENT -> ThemeBackground.gradient(
+        startColor = requireNotNull(gradientStartColor.normalizedOrNull()),
+        endColor = gradientEndColor.normalizedOrNull(),
+        angle = gradientAngle,
+        scrimOpacity = scrimOpacity,
     )
 }
 
@@ -1493,6 +1678,7 @@ private fun ThemePackageListAppearance.toDomain(): ConversationListAppearance = 
     summaryColor = summaryColor.normalizedOrNull(),
     timestampColor = timestampColor.normalizedOrNull(),
     unreadIndicatorColor = unreadIndicatorColor.normalizedOrNull(),
+    selectedRowBackgroundColor = selectedRowBackgroundColor.normalizedOrNull(),
 )
 
 private fun ThemePackageDetailColors.toDomain(): ConversationDetailColors = ConversationDetailColors(
@@ -1500,7 +1686,12 @@ private fun ThemePackageDetailColors.toDomain(): ConversationDetailColors = Conv
     sentTextColor = sentTextColor.normalizedOrNull(),
     receivedBubbleColor = receivedBubbleColor.normalizedOrNull(),
     sentBubbleColor = sentBubbleColor.normalizedOrNull(),
+    receivedBubbleBorderColor = receivedBubbleBorderColor.normalizedOrNull(),
+    sentBubbleBorderColor = sentBubbleBorderColor.normalizedOrNull(),
+    linkColor = linkColor.normalizedOrNull(),
+    metaTextColor = metaTextColor.normalizedOrNull(),
     inputBackgroundColor = inputBackgroundColor.normalizedOrNull(),
+    sendButtonColor = sendButtonColor.normalizedOrNull(),
 )
 
 internal fun ThemeVisuals.toPackageDocument(
@@ -1512,21 +1703,54 @@ internal fun ThemeVisuals.toPackageDocument(
         colorSource = ThemePackageColorSource(
             kind = clean.colorSource.kind,
             paletteVersion = clean.colorSource.paletteVersion,
+            paletteStyle = clean.colorSource.paletteStyle,
+            contrastLevel = clean.colorSource.contrastLevel,
+            amoledDark = clean.colorSource.amoledDark,
             useSameSeed = clean.colorSource.useSameSeed,
             lightSeedColor = clean.colorSource.lightSeedColor,
             darkSeedColor = clean.colorSource.darkSeedColor,
+        ),
+        shapes = ThemePackageShapes(
+            bubbleCornerDp = clean.shapes.bubbleCornerDp,
+            bubbleTailStyle = clean.shapes.bubbleTailStyle,
+            bubbleTailCornerDp = clean.shapes.bubbleTailCornerDp,
+            cardCornerDp = clean.shapes.cardCornerDp,
+            inputCornerDp = clean.shapes.inputCornerDp,
+            containerCornerDp = clean.shapes.containerCornerDp,
+            buttonCornerDp = clean.shapes.buttonCornerDp,
+            avatarShape = clean.shapes.avatarShape,
+        ),
+        typography = ThemePackageTypography(
+            fontScale = clean.typography.fontScale,
+            lineHeightMultiplier = clean.typography.lineHeightMultiplier,
+        ),
+        chrome = ThemePackageChrome(
+            fabShape = clean.chrome.fabShape,
+            fabColorRole = clean.chrome.fabColorRole,
+            surfaceBlend = clean.chrome.surfaceBlend,
         ),
         globalBackground = clean.globalBackground.toPackageDto(logicalIdMapper),
         list = ThemePackageListVisuals(
             light = clean.list.light.toPackageDto(),
             dark = clean.list.dark.toPackageDto(),
             backgrounds = clean.list.backgrounds.toPackageDto(logicalIdMapper),
+            layoutStyle = clean.list.layoutStyle,
+            cardCornerDp = clean.list.cardCornerDp,
+            density = clean.list.density,
+            dividerStyle = clean.list.dividerStyle,
         ),
         detail = ThemePackageDetailVisuals(
             light = clean.detail.light.toPackageDto(),
             dark = clean.detail.dark.toPackageDto(),
             backgrounds = clean.detail.backgrounds.toPackageDto(logicalIdMapper),
             tintFromBackgroundImage = clean.detail.tintFromBackgroundImage,
+            bubbleStyle = clean.detail.bubbleStyle,
+            bubbleOpacity = clean.detail.bubbleOpacity,
+            bubbleDensity = clean.detail.bubbleDensity,
+            inputBorderEnabled = clean.detail.inputBorderEnabled,
+            smartCardStyle = clean.detail.smartCardStyle,
+            smartCardOpacity = clean.detail.smartCardOpacity,
+            inputPlaceholder = clean.detail.inputPlaceholder,
         ),
     )
 }
@@ -1548,6 +1772,15 @@ private fun ThemeBackground.toPackageDto(
     ThemeBackgroundKind.IMAGE -> ThemePackageBackground(
         kind = ThemeBackgroundKind.IMAGE,
         assetId = logicalIdMapper(requireNotNull(image)),
+        blurRadiusDp = blurRadiusDp,
+        scrimOpacity = scrimOpacity,
+    )
+    ThemeBackgroundKind.GRADIENT -> ThemePackageBackground(
+        kind = ThemeBackgroundKind.GRADIENT,
+        gradientStartColor = gradientStartColor.normalizedOrNull(),
+        gradientEndColor = gradientEndColor.normalizedOrNull(),
+        gradientAngle = gradientAngle,
+        scrimOpacity = scrimOpacity,
     )
 }
 
@@ -1561,6 +1794,7 @@ private fun ConversationListAppearance.toPackageDto(): ThemePackageListAppearanc
     summaryColor = summaryColor.normalizedOrNull(),
     timestampColor = timestampColor.normalizedOrNull(),
     unreadIndicatorColor = unreadIndicatorColor.normalizedOrNull(),
+    selectedRowBackgroundColor = selectedRowBackgroundColor.normalizedOrNull(),
 )
 
 private fun ConversationDetailColors.toPackageDto(): ThemePackageDetailColors = ThemePackageDetailColors(
@@ -1568,7 +1802,12 @@ private fun ConversationDetailColors.toPackageDto(): ThemePackageDetailColors = 
     sentTextColor = sentTextColor.normalizedOrNull(),
     receivedBubbleColor = receivedBubbleColor.normalizedOrNull(),
     sentBubbleColor = sentBubbleColor.normalizedOrNull(),
+    receivedBubbleBorderColor = receivedBubbleBorderColor.normalizedOrNull(),
+    sentBubbleBorderColor = sentBubbleBorderColor.normalizedOrNull(),
+    linkColor = linkColor.normalizedOrNull(),
+    metaTextColor = metaTextColor.normalizedOrNull(),
     inputBackgroundColor = inputBackgroundColor.normalizedOrNull(),
+    sendButtonColor = sendButtonColor.normalizedOrNull(),
 )
 
 internal fun ThemeVisuals.remapImages(
@@ -1591,7 +1830,7 @@ private fun ThemeBackground.remapImage(
 ): ThemeBackground {
     if (kind != ThemeBackgroundKind.IMAGE) return this
     val ref = image ?: return ThemeBackground.none()
-    return ThemeBackground.image(remap(ref))
+    return copy(image = remap(ref))
 }
 
 private fun ThemeVisuals.canonicalizeForFingerprint(): ThemeVisuals = copy(

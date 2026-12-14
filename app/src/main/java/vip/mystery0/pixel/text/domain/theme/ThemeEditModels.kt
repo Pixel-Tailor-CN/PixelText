@@ -9,9 +9,10 @@ enum class ThemePreviewPage {
     VERIFICATION_CODE,
 }
 
-/** 主题编辑器三大分区。 */
+/** 主题编辑器四大分区：色彩背景、形状排版、会话列表、会话详情。 */
 enum class ThemeEditorSection {
     GLOBAL,
+    SHAPES_TYPOGRAPHY,
     LIST,
     DETAIL,
 }
@@ -23,6 +24,7 @@ enum class ThemeListColorField {
     SUMMARY,
     TIMESTAMP,
     UNREAD_INDICATOR,
+    SELECTED_ROW_BACKGROUND,
 }
 
 /** 会话详情可单独覆盖的颜色字段。 */
@@ -31,7 +33,12 @@ enum class ThemeDetailColorField {
     SENT_TEXT,
     RECEIVED_BUBBLE,
     SENT_BUBBLE,
+    RECEIVED_BUBBLE_BORDER,
+    SENT_BUBBLE_BORDER,
+    LINK,
+    META_TEXT,
     INPUT_BACKGROUND,
+    SEND_BUTTON,
 }
 
 /** 跨主题阅读偏好字段，参与保存时三方合并与冲突识别。 */
@@ -76,6 +83,7 @@ enum class ThemeBackgroundOverrideKind {
     INHERIT_GLOBAL,
     NONE,
     IMAGE,
+    GRADIENT,
 }
 
 enum class ThemeTextValidationError {
@@ -349,19 +357,46 @@ internal fun countOverrideChanges(
 ): Int {
     var count = 0
     if (base.colorSource.kind != draft.colorSource.kind) count++
+    if (base.colorSource.paletteStyle != draft.colorSource.paletteStyle) count++
+    if (base.colorSource.contrastLevel != draft.colorSource.contrastLevel) count++
+    if (base.colorSource.amoledDark != draft.colorSource.amoledDark) count++
     if (base.colorSource.useSameSeed != draft.colorSource.useSameSeed) count++
     if (base.colorSource.lightSeedColor != draft.colorSource.lightSeedColor) count++
     if (base.colorSource.darkSeedColor != draft.colorSource.darkSeedColor) count++
+    if (base.shapes.bubbleCornerDp != draft.shapes.bubbleCornerDp) count++
+    if (base.shapes.bubbleTailStyle != draft.shapes.bubbleTailStyle) count++
+    if (base.shapes.bubbleTailCornerDp != draft.shapes.bubbleTailCornerDp) count++
+    if (base.shapes.cardCornerDp != draft.shapes.cardCornerDp) count++
+    if (base.shapes.inputCornerDp != draft.shapes.inputCornerDp) count++
+    if (base.shapes.containerCornerDp != draft.shapes.containerCornerDp) count++
+    if (base.shapes.buttonCornerDp != draft.shapes.buttonCornerDp) count++
+    if (base.shapes.avatarShape != draft.shapes.avatarShape) count++
+    if (base.typography.fontScale != draft.typography.fontScale) count++
+    if (base.typography.lineHeightMultiplier != draft.typography.lineHeightMultiplier) count++
+    if (base.chrome.fabShape != draft.chrome.fabShape) count++
+    if (base.chrome.fabColorRole != draft.chrome.fabColorRole) count++
+    if (base.chrome.surfaceBlend != draft.chrome.surfaceBlend) count++
     if (base.globalBackground.light != draft.globalBackground.light) count++
     if (base.globalBackground.dark != draft.globalBackground.dark) count++
     if (base.globalBackground.sharing != draft.globalBackground.sharing) count++
     count += countListChanges(base.list.light, draft.list.light)
     count += countListChanges(base.list.dark, draft.list.dark)
     if (base.list.backgroundSharing != draft.list.backgroundSharing) count++
+    if (base.list.layoutStyle != draft.list.layoutStyle) count++
+    if (base.list.cardCornerDp != draft.list.cardCornerDp) count++
+    if (base.list.density != draft.list.density) count++
+    if (base.list.dividerStyle != draft.list.dividerStyle) count++
     count += countDetailChanges(base.detail.light, draft.detail.light)
     count += countDetailChanges(base.detail.dark, draft.detail.dark)
     if (base.detail.backgroundSharing != draft.detail.backgroundSharing) count++
     if (base.detail.tintFromBackgroundImage != draft.detail.tintFromBackgroundImage) count++
+    if (base.detail.bubbleStyle != draft.detail.bubbleStyle) count++
+    if (base.detail.bubbleOpacity != draft.detail.bubbleOpacity) count++
+    if (base.detail.bubbleDensity != draft.detail.bubbleDensity) count++
+    if (base.detail.inputBorderEnabled != draft.detail.inputBorderEnabled) count++
+    if (base.detail.smartCardStyle != draft.detail.smartCardStyle) count++
+    if (base.detail.smartCardOpacity != draft.detail.smartCardOpacity) count++
+    if (base.detail.inputPlaceholder != draft.detail.inputPlaceholder) count++
     return count
 }
 
@@ -371,47 +406,94 @@ internal fun countVisualChanges(
 ): Int {
     var count = 0
     if (base.colorSource.kind != draft.colorSource.kind) count++
+    if (base.colorSource.paletteStyle != draft.colorSource.paletteStyle) count++
+    if (base.colorSource.contrastLevel != draft.colorSource.contrastLevel) count++
+    if (base.colorSource.amoledDark != draft.colorSource.amoledDark) count++
     if (base.colorSource.useSameSeed != draft.colorSource.useSameSeed) count++
     if (base.colorSource.lightSeedColor != draft.colorSource.lightSeedColor) count++
     if (base.colorSource.darkSeedColor != draft.colorSource.darkSeedColor) count++
+    if (base.shapes.bubbleCornerDp != draft.shapes.bubbleCornerDp) count++
+    if (base.shapes.bubbleTailStyle != draft.shapes.bubbleTailStyle) count++
+    if (base.shapes.bubbleTailCornerDp != draft.shapes.bubbleTailCornerDp) count++
+    if (base.shapes.cardCornerDp != draft.shapes.cardCornerDp) count++
+    if (base.shapes.inputCornerDp != draft.shapes.inputCornerDp) count++
+    if (base.shapes.containerCornerDp != draft.shapes.containerCornerDp) count++
+    if (base.shapes.buttonCornerDp != draft.shapes.buttonCornerDp) count++
+    if (base.shapes.avatarShape != draft.shapes.avatarShape) count++
+    if (base.typography.fontScale != draft.typography.fontScale) count++
+    if (base.typography.lineHeightMultiplier != draft.typography.lineHeightMultiplier) count++
+    if (base.chrome.fabShape != draft.chrome.fabShape) count++
+    if (base.chrome.fabColorRole != draft.chrome.fabColorRole) count++
+    if (base.chrome.surfaceBlend != draft.chrome.surfaceBlend) count++
     if (base.globalBackground.light != draft.globalBackground.light) count++
     if (base.globalBackground.dark != draft.globalBackground.dark) count++
     if (base.globalBackground.useSameBackgroundImage != draft.globalBackground.useSameBackgroundImage ||
         base.globalBackground.sharedBackgroundImageMode != draft.globalBackground.sharedBackgroundImageMode
     ) count++
-    if (base.list.light.rowBackgroundColor != draft.list.light.rowBackgroundColor) count++
-    if (base.list.light.rowBackgroundOpacity != draft.list.light.rowBackgroundOpacity) count++
-    if (base.list.light.senderColor != draft.list.light.senderColor) count++
-    if (base.list.light.summaryColor != draft.list.light.summaryColor) count++
-    if (base.list.light.timestampColor != draft.list.light.timestampColor) count++
-    if (base.list.light.unreadIndicatorColor != draft.list.light.unreadIndicatorColor) count++
-    if (base.list.dark.rowBackgroundColor != draft.list.dark.rowBackgroundColor) count++
-    if (base.list.dark.rowBackgroundOpacity != draft.list.dark.rowBackgroundOpacity) count++
-    if (base.list.dark.senderColor != draft.list.dark.senderColor) count++
-    if (base.list.dark.summaryColor != draft.list.dark.summaryColor) count++
-    if (base.list.dark.timestampColor != draft.list.dark.timestampColor) count++
-    if (base.list.dark.unreadIndicatorColor != draft.list.dark.unreadIndicatorColor) count++
+    if (base.list.light != draft.list.light) {
+        if (base.list.light.rowBackgroundColor != draft.list.light.rowBackgroundColor) count++
+        if (base.list.light.rowBackgroundOpacity != draft.list.light.rowBackgroundOpacity) count++
+        if (base.list.light.senderColor != draft.list.light.senderColor) count++
+        if (base.list.light.summaryColor != draft.list.light.summaryColor) count++
+        if (base.list.light.timestampColor != draft.list.light.timestampColor) count++
+        if (base.list.light.unreadIndicatorColor != draft.list.light.unreadIndicatorColor) count++
+        if (base.list.light.selectedRowBackgroundColor != draft.list.light.selectedRowBackgroundColor) count++
+    }
+    if (base.list.dark != draft.list.dark) {
+        if (base.list.dark.rowBackgroundColor != draft.list.dark.rowBackgroundColor) count++
+        if (base.list.dark.rowBackgroundOpacity != draft.list.dark.rowBackgroundOpacity) count++
+        if (base.list.dark.senderColor != draft.list.dark.senderColor) count++
+        if (base.list.dark.summaryColor != draft.list.dark.summaryColor) count++
+        if (base.list.dark.timestampColor != draft.list.dark.timestampColor) count++
+        if (base.list.dark.unreadIndicatorColor != draft.list.dark.unreadIndicatorColor) count++
+        if (base.list.dark.selectedRowBackgroundColor != draft.list.dark.selectedRowBackgroundColor) count++
+    }
     if (base.list.backgrounds.light != draft.list.backgrounds.light) count++
     if (base.list.backgrounds.dark != draft.list.backgrounds.dark) count++
     if (base.list.backgrounds.useSameBackgroundImage != draft.list.backgrounds.useSameBackgroundImage ||
         base.list.backgrounds.sharedBackgroundImageMode != draft.list.backgrounds.sharedBackgroundImageMode
     ) count++
-    if (base.detail.light.receivedTextColor != draft.detail.light.receivedTextColor) count++
-    if (base.detail.light.sentTextColor != draft.detail.light.sentTextColor) count++
-    if (base.detail.light.receivedBubbleColor != draft.detail.light.receivedBubbleColor) count++
-    if (base.detail.light.sentBubbleColor != draft.detail.light.sentBubbleColor) count++
-    if (base.detail.light.inputBackgroundColor != draft.detail.light.inputBackgroundColor) count++
-    if (base.detail.dark.receivedTextColor != draft.detail.dark.receivedTextColor) count++
-    if (base.detail.dark.sentTextColor != draft.detail.dark.sentTextColor) count++
-    if (base.detail.dark.receivedBubbleColor != draft.detail.dark.receivedBubbleColor) count++
-    if (base.detail.dark.sentBubbleColor != draft.detail.dark.sentBubbleColor) count++
-    if (base.detail.dark.inputBackgroundColor != draft.detail.dark.inputBackgroundColor) count++
+    if (base.list.layoutStyle != draft.list.layoutStyle) count++
+    if (base.list.cardCornerDp != draft.list.cardCornerDp) count++
+    if (base.list.density != draft.list.density) count++
+    if (base.list.dividerStyle != draft.list.dividerStyle) count++
+    if (base.detail.light != draft.detail.light) {
+        if (base.detail.light.receivedTextColor != draft.detail.light.receivedTextColor) count++
+        if (base.detail.light.sentTextColor != draft.detail.light.sentTextColor) count++
+        if (base.detail.light.receivedBubbleColor != draft.detail.light.receivedBubbleColor) count++
+        if (base.detail.light.sentBubbleColor != draft.detail.light.sentBubbleColor) count++
+        if (base.detail.light.receivedBubbleBorderColor != draft.detail.light.receivedBubbleBorderColor) count++
+        if (base.detail.light.sentBubbleBorderColor != draft.detail.light.sentBubbleBorderColor) count++
+        if (base.detail.light.linkColor != draft.detail.light.linkColor) count++
+        if (base.detail.light.metaTextColor != draft.detail.light.metaTextColor) count++
+        if (base.detail.light.inputBackgroundColor != draft.detail.light.inputBackgroundColor) count++
+        if (base.detail.light.sendButtonColor != draft.detail.light.sendButtonColor) count++
+    }
+    if (base.detail.dark != draft.detail.dark) {
+        if (base.detail.dark.receivedTextColor != draft.detail.dark.receivedTextColor) count++
+        if (base.detail.dark.sentTextColor != draft.detail.dark.sentTextColor) count++
+        if (base.detail.dark.receivedBubbleColor != draft.detail.dark.receivedBubbleColor) count++
+        if (base.detail.dark.sentBubbleColor != draft.detail.dark.sentBubbleColor) count++
+        if (base.detail.dark.receivedBubbleBorderColor != draft.detail.dark.receivedBubbleBorderColor) count++
+        if (base.detail.dark.sentBubbleBorderColor != draft.detail.dark.sentBubbleBorderColor) count++
+        if (base.detail.dark.linkColor != draft.detail.dark.linkColor) count++
+        if (base.detail.dark.metaTextColor != draft.detail.dark.metaTextColor) count++
+        if (base.detail.dark.inputBackgroundColor != draft.detail.dark.inputBackgroundColor) count++
+        if (base.detail.dark.sendButtonColor != draft.detail.dark.sendButtonColor) count++
+    }
     if (base.detail.backgrounds.light != draft.detail.backgrounds.light) count++
     if (base.detail.backgrounds.dark != draft.detail.backgrounds.dark) count++
     if (base.detail.backgrounds.useSameBackgroundImage != draft.detail.backgrounds.useSameBackgroundImage ||
         base.detail.backgrounds.sharedBackgroundImageMode != draft.detail.backgrounds.sharedBackgroundImageMode
     ) count++
     if (base.detail.tintFromBackgroundImage != draft.detail.tintFromBackgroundImage) count++
+    if (base.detail.bubbleStyle != draft.detail.bubbleStyle) count++
+    if (base.detail.bubbleOpacity != draft.detail.bubbleOpacity) count++
+    if (base.detail.bubbleDensity != draft.detail.bubbleDensity) count++
+    if (base.detail.inputBorderEnabled != draft.detail.inputBorderEnabled) count++
+    if (base.detail.smartCardStyle != draft.detail.smartCardStyle) count++
+    if (base.detail.smartCardOpacity != draft.detail.smartCardOpacity) count++
+    if (base.detail.inputPlaceholder != draft.detail.inputPlaceholder) count++
     return count
 }
 
@@ -437,6 +519,7 @@ private fun countListChanges(
     if (base.summaryColor != draft.summaryColor) count++
     if (base.timestampColor != draft.timestampColor) count++
     if (base.unreadIndicatorColor != draft.unreadIndicatorColor) count++
+    if (base.selectedRowBackgroundColor != draft.selectedRowBackgroundColor) count++
     if (base.background != draft.background) count++
     return count
 }
@@ -450,7 +533,12 @@ private fun countDetailChanges(
     if (base.sentTextColor != draft.sentTextColor) count++
     if (base.receivedBubbleColor != draft.receivedBubbleColor) count++
     if (base.sentBubbleColor != draft.sentBubbleColor) count++
+    if (base.receivedBubbleBorderColor != draft.receivedBubbleBorderColor) count++
+    if (base.sentBubbleBorderColor != draft.sentBubbleBorderColor) count++
+    if (base.linkColor != draft.linkColor) count++
+    if (base.metaTextColor != draft.metaTextColor) count++
     if (base.inputBackgroundColor != draft.inputBackgroundColor) count++
+    if (base.sendButtonColor != draft.sendButtonColor) count++
     if (base.background != draft.background) count++
     return count
 }

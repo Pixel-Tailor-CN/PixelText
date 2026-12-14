@@ -245,6 +245,7 @@ sealed interface ThemeEditorUiState {
                 ThemeBackgroundKind.INHERIT -> ThemeBackgroundOverrideKind.INHERIT_GLOBAL
                 ThemeBackgroundKind.NONE -> ThemeBackgroundOverrideKind.NONE
                 ThemeBackgroundKind.IMAGE -> ThemeBackgroundOverrideKind.IMAGE
+                ThemeBackgroundKind.GRADIENT -> ThemeBackgroundOverrideKind.GRADIENT
             }
             val resolved = previewVisuals.resolveBackground(scope, mode)
             val missing = isAssetMissingConfirmed(resolved.image)
@@ -369,6 +370,7 @@ private fun ConversationListAppearance.colorFor(field: ThemeListColorField): The
         ThemeListColorField.SUMMARY -> summaryColor
         ThemeListColorField.TIMESTAMP -> timestampColor
         ThemeListColorField.UNREAD_INDICATOR -> unreadIndicatorColor
+        ThemeListColorField.SELECTED_ROW_BACKGROUND -> selectedRowBackgroundColor
     }
 
 private fun ConversationListAppearanceOverrides.selectionFor(field: ThemeListColorField) =
@@ -378,6 +380,7 @@ private fun ConversationListAppearanceOverrides.selectionFor(field: ThemeListCol
         ThemeListColorField.SUMMARY -> summaryColor
         ThemeListColorField.TIMESTAMP -> timestampColor
         ThemeListColorField.UNREAD_INDICATOR -> unreadIndicatorColor
+        ThemeListColorField.SELECTED_ROW_BACKGROUND -> selectedRowBackgroundColor
     }
 
 private fun ConversationDetailColors.colorFor(field: ThemeDetailColorField): ThemeColorReference? =
@@ -386,7 +389,12 @@ private fun ConversationDetailColors.colorFor(field: ThemeDetailColorField): The
         ThemeDetailColorField.SENT_TEXT -> sentTextColor
         ThemeDetailColorField.RECEIVED_BUBBLE -> receivedBubbleColor
         ThemeDetailColorField.SENT_BUBBLE -> sentBubbleColor
+        ThemeDetailColorField.RECEIVED_BUBBLE_BORDER -> receivedBubbleBorderColor
+        ThemeDetailColorField.SENT_BUBBLE_BORDER -> sentBubbleBorderColor
+        ThemeDetailColorField.LINK -> linkColor
+        ThemeDetailColorField.META_TEXT -> metaTextColor
         ThemeDetailColorField.INPUT_BACKGROUND -> inputBackgroundColor
+        ThemeDetailColorField.SEND_BUTTON -> sendButtonColor
     }
 
 private fun ConversationDetailAppearanceOverrides.selectionFor(field: ThemeDetailColorField) =
@@ -395,5 +403,10 @@ private fun ConversationDetailAppearanceOverrides.selectionFor(field: ThemeDetai
         ThemeDetailColorField.SENT_TEXT -> sentTextColor
         ThemeDetailColorField.RECEIVED_BUBBLE -> receivedBubbleColor
         ThemeDetailColorField.SENT_BUBBLE -> sentBubbleColor
+        ThemeDetailColorField.RECEIVED_BUBBLE_BORDER -> receivedBubbleBorderColor
+        ThemeDetailColorField.SENT_BUBBLE_BORDER -> sentBubbleBorderColor
+        ThemeDetailColorField.LINK -> linkColor
+        ThemeDetailColorField.META_TEXT -> metaTextColor
         ThemeDetailColorField.INPUT_BACKGROUND -> inputBackgroundColor
+        ThemeDetailColorField.SEND_BUTTON -> sendButtonColor
     }

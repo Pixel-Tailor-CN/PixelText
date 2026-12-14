@@ -69,11 +69,12 @@ fun VerificationCodeCard(
         label = "onContainerColor",
     )
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = themeSmartCardShape(),
         color = containerColor,
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (isSelected) containerColor else baseThemeColor.copy(alpha = 0.15f),
+        border = themeSmartCardBorder(
+            isSelected = isSelected,
+            selectedColor = containerColor,
+            defaultBorderColor = baseThemeColor.copy(alpha = 0.15f),
         ),
         modifier = Modifier.fillMaxWidth(),
     ) {

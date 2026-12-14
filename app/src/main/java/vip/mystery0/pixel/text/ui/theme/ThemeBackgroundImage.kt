@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Log
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,14 +18,24 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.unit.dp
 import vip.mystery0.pixel.text.domain.theme.ThemeAssetRepository
+import vip.mystery0.pixel.text.domain.theme.ThemeBackgroundKind
 import vip.mystery0.pixel.text.domain.theme.ThemeImageReference
+import vip.mystery0.pixel.text.domain.theme.ThemeMode
 import java.io.File
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 private const val TAG = "ThemeBackgroundImage"
 
@@ -181,6 +192,80 @@ fun ThemeBackgroundImage(
         contentScale = ContentScale.Crop,
         modifier = modifier,
     )
+}
+
+/**
+ * 统一背景渲染层：同时支持图片背景（含高斯模糊）与纯色/渐变背景，并叠加日夜自适应保护遮罩。
+ */
+@Composable
+fun ThemeBackgroundLayer(
+    backgroundStyle: ResolvedConversationBackgroundStyle,
+    loadedImage: LoadedThemeBackground,
+    modifier: Modifier = Modifier,
+    mode: ThemeMode = LocalThemeMode.current,
+    contentDescription: String? = null,
+) {
+    if (!backgroundStyle.hasVisualBackdrop) return
+    val scrimColor = if (mode == ThemeMode.DARK) Color.Black else Color.White
+    val scrimAlpha = backgroundStyle.scrimOpacity.coerceIn(0f, 0.70f)
+
+    Box(modifier = modifier) {
+        when (backgroundStyle.kind) {
+            ThemeBackgroundKind.IMAGE -> {
+                val image = loadedImage.takeIf { it.isAvailable }?.bitmap
+                if (image != null) {
+                    val blurDp = backgroundStyle.blurRadiusDp
+                    Image(
+                        bitmap = image,
+                        contentDescription = contentDescription,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .then(if (blurDp > 0.dp) Modifier.blur(blurDp) else Modifier),
+                    )
+                }
+            }
+            ThemeBackgroundKind.GRADIENT -> {
+                val startColor = backgroundStyle.gradientStartColor
+                if (startColor != null) {
+                    val endColor = backgroundStyle.gradientEndColor ?: startColor
+                    val angleRad = (backgroundStyle.gradientAngle % 360) * (PI / 180.0)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .drawBehind {
+                                if (startColor == endColor) {
+                                    drawRect(startColor)
+                                } else {
+                                    val cx = size.width / 2f
+                                    val cy = size.height / 2f
+                                    val dx = cos(angleRad).toFloat() * size.width * 0.6f
+                                    val dy = sin(angleRad).toFloat() * size.height * 0.6f
+                                    drawRect(
+                                        brush = Brush.linearGradient(
+                                            colors = listOf(startColor, endColor),
+                                            start = Offset(cx - dx, cy - dy),
+                                            end = Offset(cx + dx, cy + dy),
+                                        ),
+                                    )
+                                }
+                            },
+                    )
+                }
+            }
+            ThemeBackgroundKind.INHERIT,
+            ThemeBackgroundKind.NONE,
+            -> Unit
+        }
+
+        if (scrimAlpha > 0f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(scrimColor.copy(alpha = scrimAlpha)),
+            )
+        }
+    }
 }
 
 @Composable

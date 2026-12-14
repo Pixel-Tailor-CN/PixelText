@@ -75,8 +75,11 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.FormatSize
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.SimCard
 import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material.icons.rounded.Update
@@ -104,6 +107,8 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -135,6 +140,13 @@ import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import vip.mystery0.pixel.text.domain.theme.DEFAULT_CONVERSATION_DETAIL_TEXT_SCALE
+import vip.mystery0.pixel.text.domain.theme.MAX_CONVERSATION_DETAIL_TEXT_SCALE
+import vip.mystery0.pixel.text.domain.theme.MAX_CONVERSATION_INPUT_PLACEHOLDER_LENGTH
+import vip.mystery0.pixel.text.domain.theme.MIN_CONVERSATION_DETAIL_TEXT_SCALE
+import vip.mystery0.pixel.text.domain.theme.takeUnicodeCodePoints
 import vip.mystery0.pixel.text.ui.screen.settings.SettingsPreference as Preference
 import vip.mystery0.pixel.text.ui.screen.settings.SettingsSwitchPreference as SwitchPreference
 import org.koin.androidx.compose.koinViewModel
@@ -271,6 +283,14 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
+    val settingsScope = rememberCoroutineScope()
+    val themeLibraryRepository = koinInject<ThemeLibraryRepository>()
+    val themeLibrary by themeLibraryRepository.library.collectAsStateWithLifecycle()
+    val readingPrefs = themeLibrary.readingPreferences
+    var showReadingPlaceholderDialog by remember { mutableStateOf(false) }
+    var readingPlaceholderDraft by remember { mutableStateOf("") }
+    var showReadingScaleDialog by remember { mutableStateOf(false) }
+    var readingScaleDraft by remember { mutableStateOf(DEFAULT_CONVERSATION_DETAIL_TEXT_SCALE) }
     val backupState by backupViewModel.state.collectAsState()
     val whitelistRules by whitelistViewModel.rules.collectAsState()
     val currentDisplayName = currentAppDisplayName()
@@ -524,6 +544,50 @@ fun SettingsScreen(
                             Icon(Icons.Rounded.Palette, contentDescription = null)
                         },
                         onClick = onNavigateToThemes,
+                    )
+                },
+                SettingsEntry("reading_show_sim") {
+                    SwitchPreference(
+                        value = readingPrefs.showSimInfo,
+                        onValueChange = { enabled ->
+                            settingsScope.launch {
+                                themeLibraryRepository.update { lib ->
+                                    lib.copy(readingPreferences = lib.readingPreferences.copy(showSimInfo = enabled).normalized())
+                                }
+                            }
+                        },
+                        title = { Text(stringResource(R.string.settings_customization_show_sim)) },
+                        icon = { Icon(Icons.Rounded.SimCard, contentDescription = null) },
+                    )
+                },
+                SettingsEntry("reading_input_placeholder") {
+                    Preference(
+                        title = { Text(stringResource(R.string.settings_default_input_placeholder_title)) },
+                        summary = {
+                            Text(
+                                readingPrefs.inputPlaceholder.ifBlank {
+                                    stringResource(R.string.settings_input_placeholder_default_hint)
+                                },
+                            )
+                        },
+                        icon = { Icon(Icons.Rounded.TextFields, contentDescription = null) },
+                        onClick = {
+                            readingPlaceholderDraft = readingPrefs.inputPlaceholder
+                            showReadingPlaceholderDialog = true
+                        },
+                    )
+                },
+                SettingsEntry("reading_text_scale") {
+                    Preference(
+                        title = { Text(stringResource(R.string.settings_detail_text_scale_title)) },
+                        summary = {
+                            Text(stringResource(R.string.settings_detail_text_scale_summary, "%.2f".format(Locale.US, readingPrefs.textScale)))
+                        },
+                        icon = { Icon(Icons.Rounded.FormatSize, contentDescription = null) },
+                        onClick = {
+                            readingScaleDraft = readingPrefs.textScale
+                            showReadingScaleDialog = true
+                        },
                     )
                 },
                 SettingsEntry("message_time_display_format") {
@@ -1365,6 +1429,112 @@ fun SettingsScreen(
             confirmButton = {
                 TextButton(onClick = { showNavigationTransitionDialog = false }) {
                     Text(stringResource(R.string.settings_action_cancel))
+                }
+            },
+        )
+    }
+
+    if (showReadingPlaceholderDialog) {
+        AlertDialog(
+            onDismissRequest = { showReadingPlaceholderDialog = false },
+            icon = { Icon(Icons.Rounded.TextFields, contentDescription = null) },
+            title = { Text(stringResource(R.string.settings_default_input_placeholder_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = stringResource(R.string.settings_default_input_placeholder_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedTextField(
+                        value = readingPlaceholderDraft,
+                        onValueChange = {
+                            readingPlaceholderDraft = it.takeUnicodeCodePoints(MAX_CONVERSATION_INPUT_PLACEHOLDER_LENGTH)
+                        },
+                        placeholder = { Text(stringResource(R.string.settings_input_placeholder_default_hint)) },
+                        singleLine = true,
+                        supportingText = {
+                            Text("${readingPlaceholderDraft.codePointCount(0, readingPlaceholderDraft.length)}/$MAX_CONVERSATION_INPUT_PLACEHOLDER_LENGTH")
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val value = readingPlaceholderDraft
+                        showReadingPlaceholderDialog = false
+                        settingsScope.launch {
+                            themeLibraryRepository.update { lib ->
+                                lib.copy(readingPreferences = lib.readingPreferences.copy(inputPlaceholder = value).normalized())
+                            }
+                        }
+                    },
+                ) {
+                    Text(stringResource(R.string.settings_action_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showReadingPlaceholderDialog = false }) {
+                    Text(stringResource(R.string.settings_action_cancel))
+                }
+            },
+        )
+    }
+
+    if (showReadingScaleDialog) {
+        val clamped = readingScaleDraft.coerceIn(MIN_CONVERSATION_DETAIL_TEXT_SCALE, MAX_CONVERSATION_DETAIL_TEXT_SCALE)
+        AlertDialog(
+            onDismissRequest = { showReadingScaleDialog = false },
+            icon = { Icon(Icons.Rounded.FormatSize, contentDescription = null) },
+            title = { Text(stringResource(R.string.settings_detail_text_scale_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        text = stringResource(R.string.settings_customization_text_scale, "%.2f".format(Locale.US, clamped)),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    val sliderState = remember {
+                        SliderState(
+                            value = clamped,
+                            trackRange = MIN_CONVERSATION_DETAIL_TEXT_SCALE..MAX_CONVERSATION_DETAIL_TEXT_SCALE,
+                        )
+                    }.apply { value = clamped }
+                    Slider(
+                        state = sliderState,
+                        onValueChange = { readingScaleDraft = it },
+                    )
+                    Text(
+                        text = stringResource(R.string.settings_detail_text_scale_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val nextScale = readingScaleDraft
+                        showReadingScaleDialog = false
+                        settingsScope.launch {
+                            themeLibraryRepository.update { lib ->
+                                lib.copy(readingPreferences = lib.readingPreferences.copy(textScale = nextScale).normalized())
+                            }
+                        }
+                    },
+                ) {
+                    Text(stringResource(R.string.settings_action_confirm))
+                }
+            },
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = { readingScaleDraft = DEFAULT_CONVERSATION_DETAIL_TEXT_SCALE }) {
+                        Text(stringResource(R.string.settings_action_reset_default))
+                    }
+                    TextButton(onClick = { showReadingScaleDialog = false }) {
+                        Text(stringResource(R.string.settings_action_cancel))
+                    }
                 }
             },
         )

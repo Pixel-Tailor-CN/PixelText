@@ -26,6 +26,7 @@ import vip.mystery0.pixel.text.domain.model.ParsedResult
 import vip.mystery0.pixel.text.ui.message.cards.CardHeader
 import vip.mystery0.pixel.text.ui.message.cards.InfoMapList
 import vip.mystery0.pixel.text.ui.message.cards.smartCardContainerColor
+import vip.mystery0.pixel.text.ui.message.cards.themeSmartCardShape
 
 @Composable
 fun DataUsageCard(result: ParsedResult.DataUsage, isSelected: Boolean = false) {
@@ -50,7 +51,7 @@ fun DataUsageCard(result: ParsedResult.DataUsage, isSelected: Boolean = false) {
     }
 
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = themeSmartCardShape(),
         color = containerColor,
         border = BorderStroke(
             1.dp,

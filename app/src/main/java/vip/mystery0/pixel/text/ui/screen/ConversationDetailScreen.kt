@@ -105,7 +105,8 @@ import vip.mystery0.pixel.text.ui.theme.LocalResolvedThemeRenderState
 import vip.mystery0.pixel.text.ui.theme.LocalSystemColorScheme
 import vip.mystery0.pixel.text.ui.theme.LocalThemeLibrary
 import vip.mystery0.pixel.text.ui.theme.LocalThemeMode
-import vip.mystery0.pixel.text.ui.theme.ThemeBackgroundImage
+import vip.mystery0.pixel.text.domain.theme.ThemeDensity
+import vip.mystery0.pixel.text.ui.theme.ThemeBackgroundLayer
 import vip.mystery0.pixel.text.ui.theme.ThemedBackdropOverlay
 import vip.mystery0.pixel.text.ui.theme.rememberConversationBackgroundSeedColor
 import vip.mystery0.pixel.text.ui.theme.rememberResolvedThemeBackground
@@ -192,7 +193,21 @@ fun ConversationDetailScreen(
         )
     }
     val detailStyle = renderState.detailStyle
-    MaterialExpressiveTheme(colorScheme = renderState.detailColorScheme) {
+    val baseTypography = MaterialTheme.typography
+    val detailTypography = remember(renderState.typography, baseTypography) {
+        renderState.typography.applyTo(baseTypography)
+    }
+    val detailShapes = remember(renderState.shapes) {
+        renderState.shapes.toMaterialShapes()
+    }
+    androidx.compose.runtime.CompositionLocalProvider(
+        LocalResolvedThemeRenderState provides renderState,
+    ) {
+    MaterialExpressiveTheme(
+        colorScheme = renderState.detailColorScheme,
+        shapes = detailShapes,
+        typography = detailTypography,
+    ) {
     val effectiveContentFilter = if (appSettings.spamIsolationEnabled) {
         requestedContentFilter
     } else {
@@ -703,6 +718,9 @@ fun ConversationDetailScreen(
                     isExternalInput = initialMessageText.isNotEmpty(),
                     sessionKey = "$threadId-$address",
                     containerColor = detailStyle.inputArea.backgroundColor,
+                    cornerRadiusDp = detailStyle.inputArea.cornerDp,
+                    borderEnabled = detailStyle.inputArea.borderEnabled,
+                    sendButtonColor = detailStyle.inputArea.sendButtonColor,
                     placeholder = detailStyle.inputPlaceholder,
                     onSubmitted = {
                         // 发送是新的定位意图，不再恢复从附件选择器返回时的旧锚点。
@@ -787,10 +805,12 @@ fun ConversationDetailScreen(
                         .then(zoomGestureModifier)
                 ) {
                     val hasEffectiveBackground =
-                        !detailStyle.customizationSuppressed && detailStyle.background.image != null
+                        !detailStyle.customizationSuppressed && detailStyle.background.hasVisualBackdrop
                     if (hasEffectiveBackground) {
-                        ThemeBackgroundImage(
-                            background = loadedDetailBackground,
+                        ThemeBackgroundLayer(
+                            backgroundStyle = detailStyle.background,
+                            loadedImage = loadedDetailBackground,
+                            mode = mode,
                             modifier = Modifier.matchParentSize(),
                         )
                     }
@@ -799,6 +819,11 @@ fun ConversationDetailScreen(
                             AppEmptyState(stringResource(R.string.conv_empty_messages))
                         }
                     }
+                    val messageSpacing = when (detailStyle.originalMessage.bubbleDensity) {
+                        ThemeDensity.COMPACT -> 14.dp
+                        ThemeDensity.STANDARD -> 22.dp
+                        ThemeDensity.COMFORTABLE -> 30.dp
+                    }
                     LazyColumn(
                         state = listState,
                         userScrollEnabled = !isZoomGestureActive,
@@ -806,7 +831,7 @@ fun ConversationDetailScreen(
                             .fillMaxSize()
                             .padding(horizontal = 16.dp),
                         contentPadding = PaddingValues(vertical = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(24.dp),
+                        verticalArrangement = Arrangement.spacedBy(messageSpacing),
                         reverseLayout = true
                     ) {
                         items(
@@ -907,6 +932,7 @@ fun ConversationDetailScreen(
                 }
             }
         )
+    }
     }
     }
 }
