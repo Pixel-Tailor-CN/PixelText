@@ -42,6 +42,7 @@ data class ResolvedThemeRenderState(
     val detailColorScheme: ColorScheme,
     val listStyle: ResolvedConversationListStyle,
     val detailStyle: ResolvedConversationDetailStyle,
+    val globalBackground: ResolvedConversationBackgroundStyle = ResolvedConversationBackgroundStyle(),
     val shapes: ResolvedThemeShapes = ResolvedThemeShapes(),
     val typography: ResolvedThemeTypography = ResolvedThemeTypography(),
     val chrome: ResolvedThemeChrome = ResolvedThemeChrome(),
@@ -318,12 +319,23 @@ fun resolveThemeRenderState(
         defaultInputPlaceholder = defaultInputPlaceholder,
         isAssetAvailable = isAssetAvailable,
     )
+    val resolvedGlobalBackground = if (highTextContrastEnabled) {
+        ResolvedConversationBackgroundStyle()
+    } else {
+        resolveAvailableBackground(
+            visuals = visuals,
+            scope = ThemeBackgroundScope.GLOBAL,
+            mode = mode,
+            isAssetAvailable = isAssetAvailable,
+        ).toUiBackgroundStyle(globalColorScheme)
+    }
     return ResolvedThemeRenderState(
         mode = mode,
         globalColorScheme = globalColorScheme,
         detailColorScheme = detailColorScheme,
         listStyle = listStyle,
         detailStyle = detailStyle,
+        globalBackground = resolvedGlobalBackground,
         shapes = resolvedShapes,
         typography = resolvedTypography,
         chrome = resolvedChrome,

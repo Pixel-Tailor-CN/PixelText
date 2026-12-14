@@ -1,6 +1,7 @@
 package vip.mystery0.pixel.text.ui.screen.mock
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -33,6 +34,8 @@ import vip.mystery0.pixel.text.ui.message.MessageItem
 import vip.mystery0.pixel.text.ui.screen.currentAppDisplayName
 import vip.mystery0.pixel.text.ui.theme.LocalResolvedThemeRenderState
 import vip.mystery0.pixel.text.ui.theme.LocalThemeMode
+import vip.mystery0.pixel.text.ui.theme.ThemeBackgroundLayer
+import vip.mystery0.pixel.text.ui.theme.rememberResolvedGlobalBackgroundState
 import vip.mystery0.pixel.text.ui.theme.resolveConversationDetailStyle
 
 @Composable
@@ -54,6 +57,7 @@ fun MockMessageScreen(
         )
     }
     val mode = LocalThemeMode.current
+    val (globalBgStyle, loadedGlobalBg) = rememberResolvedGlobalBackgroundState()
     val resolvedPlaceholder = stringResource(R.string.domain_default_input_placeholder)
     val detailStyle = LocalResolvedThemeRenderState.current?.detailStyle ?: resolveConversationDetailStyle(
         configuration = ThemeConfiguration(),
@@ -81,35 +85,48 @@ fun MockMessageScreen(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0.dp),
     ) { paddingValues ->
-        LazyColumn(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(paddingValues)
-                .padding(horizontal = 16.dp),
-            contentPadding = PaddingValues(vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(24.dp)
+                .padding(paddingValues),
         ) {
-            items(mockMessages) { message ->
-                MessageItem(
-                    message = message,
-                    isSelected = false,
-                    textScale = detailStyle.textScale,
-                    originalMessageStyle = detailStyle.originalMessage,
-                    showSimInfo = detailStyle.showSimInfo,
-                    interactionEnabled = true,
-                    timeDisplayFormat = MessageTimeDisplayFormat.HUMANIZED,
-                    onClick = {},
-                    onLongClick = {},
+            if (globalBgStyle.hasVisualBackdrop) {
+                ThemeBackgroundLayer(
+                    backgroundStyle = globalBgStyle,
+                    loadedImage = loadedGlobalBg,
+                    mode = mode,
+                    modifier = Modifier.matchParentSize(),
                 )
             }
-            item {
-                Spacer(modifier = Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp),
+                contentPadding = PaddingValues(vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(24.dp)
+            ) {
+                items(mockMessages) { message ->
+                    MessageItem(
+                        message = message,
+                        isSelected = false,
+                        textScale = detailStyle.textScale,
+                        originalMessageStyle = detailStyle.originalMessage,
+                        showSimInfo = detailStyle.showSimInfo,
+                        interactionEnabled = true,
+                        timeDisplayFormat = MessageTimeDisplayFormat.HUMANIZED,
+                        onClick = {},
+                        onLongClick = {},
+                    )
+                }
+                item {
+                    Spacer(modifier = Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
+                }
             }
         }
     }
 }
 
-private val MOCK_SMS_SPECS = listOf(
+internal val MOCK_SMS_SPECS = listOf(
     MockMessageSpec(
         content = """【联通助理】未接听
 主叫:00000000000

@@ -13,6 +13,10 @@ import vip.mystery0.pixel.text.domain.theme.DEFAULT_CARD_CORNER_DP
 import vip.mystery0.pixel.text.domain.theme.DEFAULT_INPUT_CORNER_DP
 import vip.mystery0.pixel.text.domain.theme.DEFAULT_SMART_CARD_OPACITY
 import vip.mystery0.pixel.text.domain.theme.DEFAULT_THEME_LINE_HEIGHT_MULTIPLIER
+import vip.mystery0.pixel.text.domain.theme.MAX_BUBBLE_OPACITY
+import vip.mystery0.pixel.text.domain.theme.MAX_SMART_CARD_OPACITY
+import vip.mystery0.pixel.text.domain.theme.MIN_BUBBLE_OPACITY
+import vip.mystery0.pixel.text.domain.theme.MIN_SMART_CARD_OPACITY
 import vip.mystery0.pixel.text.domain.theme.MaterialColorRole
 import vip.mystery0.pixel.text.domain.theme.ReadingPreferences
 import vip.mystery0.pixel.text.domain.theme.ResolvedThemeBackground
@@ -68,7 +72,7 @@ data class ResolvedSmartCardStyle(
 
 @Immutable
 data class ResolvedConversationBackgroundStyle(
-    val image: ThemeImageReference?,
+    val image: ThemeImageReference? = null,
     val origin: ThemeBackgroundOrigin =
         if (image == null) ThemeBackgroundOrigin.NONE else ThemeBackgroundOrigin.PAGE,
     val kind: ThemeBackgroundKind =
@@ -251,16 +255,8 @@ fun resolveConversationDetailStyle(
 
     val baseReceivedBubble = colors.receivedBubbleColor.resolveOr(colorScheme, defaults.bubbleColor)
     val baseSentBubble = colors.sentBubbleColor.resolveOr(colorScheme, defaults.bubbleColor)
-    val effectiveBubbleOpacity = if (background.hasVisualBackdrop || visuals.detail.bubbleStyle == ThemeBubbleStyle.OUTLINED_TRANSLUCENT) {
-        visuals.detail.bubbleOpacity.coerceIn(0.65f, 1f)
-    } else {
-        1f
-    }
-    val effectiveCardOpacity = if (background.hasVisualBackdrop) {
-        visuals.detail.smartCardOpacity.coerceIn(0.80f, 1f)
-    } else {
-        1f
-    }
+    val effectiveBubbleOpacity = visuals.detail.bubbleOpacity.coerceIn(MIN_BUBBLE_OPACITY, MAX_BUBBLE_OPACITY)
+    val effectiveCardOpacity = visuals.detail.smartCardOpacity.coerceIn(MIN_SMART_CARD_OPACITY, MAX_SMART_CARD_OPACITY)
 
     return ResolvedConversationDetailStyle(
         originalMessage = ResolvedOriginalMessageStyle(

@@ -82,7 +82,7 @@ fun VerificationCodeCard(
             Column(modifier = Modifier.padding(16.dp)) {
                 CardHeader(
                     icon = Icons.Rounded.Password,
-                    iconTint = if (isSelected) onContainerColor else baseThemeColor,
+                    iconTint = if (isSelected) onContainerColor else MaterialTheme.colorScheme.onPrimaryContainer,
                     iconBg = if (isSelected) {
                         onContainerColor.copy(alpha = 0.1f)
                     } else {
@@ -94,65 +94,62 @@ fun VerificationCodeCard(
                 )
             }
 
-            Surface(
-                color = containerColor,
-                modifier = Modifier.fillMaxWidth(),
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.Center,
                 ) {
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.Center,
+                    Text(
+                        text = result.code,
+                        style = MaterialTheme.typography.displaySmallEmphasized.copy(
+                            letterSpacing = 1.sp,
+                        ),
+                        color = onContainerColor,
+                        maxLines = 1,
+                    )
+                    Spacer(modifier = Modifier.size(6.dp))
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = if (isSelected) {
+                            onContainerColor.copy(alpha = 0.1f)
+                        } else {
+                            baseThemeColor.copy(alpha = 0.12f)
+                        },
                     ) {
-                        Text(
-                            text = result.code,
-                            style = MaterialTheme.typography.displaySmallEmphasized.copy(
-                                letterSpacing = 1.sp,
-                            ),
-                            color = onContainerColor,
-                            maxLines = 1,
-                        )
-                        Spacer(modifier = Modifier.size(6.dp))
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = if (isSelected) {
-                                onContainerColor.copy(alpha = 0.1f)
-                            } else {
-                                baseThemeColor.copy(alpha = 0.12f)
-                            },
-                        ) {
-                            DisableSelection {
-                                Text(
-                                    text = stringResource(R.string.msg_card_verification_title),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (isSelected) onContainerColor else baseThemeColor,
-                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
-                                )
-                            }
+                        DisableSelection {
+                            Text(
+                                text = stringResource(R.string.msg_card_verification_title),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (isSelected) onContainerColor else baseThemeColor,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                            )
                         }
                     }
+                }
 
-                    Spacer(modifier = Modifier.width(12.dp))
-                    FilledIconButton(
-                        onClick = {
-                            clipboardManager.setText(AnnotatedString(result.code))
-                        },
-                        modifier = Modifier.size(40.dp),
-                        shape = CircleShape,
-                        colors = IconButtonDefaults.filledIconButtonColors(
-                            containerColor = onContainerColor.copy(alpha = 0.1f),
-                            contentColor = onContainerColor,
-                        ),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.ContentCopy,
-                            contentDescription = stringResource(R.string.msg_card_verification_copy_cd),
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
+                Spacer(modifier = Modifier.width(12.dp))
+                FilledIconButton(
+                    onClick = {
+                        clipboardManager.setText(AnnotatedString(result.code))
+                    },
+                    modifier = Modifier.size(40.dp),
+                    shape = CircleShape,
+                    colors = IconButtonDefaults.filledIconButtonColors(
+                        containerColor = onContainerColor.copy(alpha = 0.1f),
+                        contentColor = onContainerColor,
+                    ),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.ContentCopy,
+                        contentDescription = stringResource(R.string.msg_card_verification_copy_cd),
+                        modifier = Modifier.size(20.dp),
+                    )
                 }
             }
 

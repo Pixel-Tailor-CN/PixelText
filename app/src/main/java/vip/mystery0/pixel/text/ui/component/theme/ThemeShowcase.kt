@@ -95,7 +95,7 @@ object ThemeShowcaseDefaults {
     val ThumbnailShape: Shape = RoundedCornerShape(14.dp)
     val ControlsContainerShape: Shape = RoundedCornerShape(20.dp)
     val ControlsItemShape: Shape = RoundedCornerShape(16.dp)
-    val CompactPreviewHeight: Dp = 220.dp
+    val CompactPreviewHeight: Dp = 236.dp
     val LargeFontPreviewHeight: Dp = 196.dp
     val ShortViewportPreviewHeight: Dp = 156.dp
     val ThumbnailMinHeight: Dp = 84.dp
@@ -162,11 +162,12 @@ fun ThemeShowcase(
     }
     val backgroundScope = when (activePage) {
         ThemeShowcasePage.CONVERSATION_LIST -> ThemeBackgroundScope.LIST
-        ThemeShowcasePage.CONVERSATION_DETAIL -> ThemeBackgroundScope.DETAIL
-        ThemeShowcasePage.VERIFICATION_CODE -> null
+        ThemeShowcasePage.CONVERSATION_DETAIL,
+        ThemeShowcasePage.VERIFICATION_CODE,
+        -> ThemeBackgroundScope.DETAIL
     }
     val rawBackgroundRef = remember(visuals, mode, highTextContrastEnabled, backgroundScope) {
-        if (highTextContrastEnabled || backgroundScope == null) {
+        if (highTextContrastEnabled) {
             null
         } else {
             visuals.resolveBackground(backgroundScope, mode).image
@@ -182,7 +183,8 @@ fun ThemeShowcase(
     )
     val detailSeedResult = rememberConversationBackgroundSeedColor(
         background = loadedBackground,
-        enabled = activePage == ThemeShowcasePage.CONVERSATION_DETAIL &&
+        enabled = (activePage == ThemeShowcasePage.CONVERSATION_DETAIL ||
+            activePage == ThemeShowcasePage.VERIFICATION_CODE) &&
             visuals.detail.tintFromBackgroundImage &&
             !highTextContrastEnabled,
     )
@@ -218,9 +220,9 @@ fun ThemeShowcase(
     }
 
     val targetPreviewColorScheme = when (activePage) {
-        ThemeShowcasePage.CONVERSATION_DETAIL -> renderState.detailColorScheme
-        ThemeShowcasePage.CONVERSATION_LIST,
-        ThemeShowcasePage.VERIFICATION_CODE -> renderState.globalColorScheme
+        ThemeShowcasePage.CONVERSATION_DETAIL,
+        ThemeShowcasePage.VERIFICATION_CODE -> renderState.detailColorScheme
+        ThemeShowcasePage.CONVERSATION_LIST -> renderState.globalColorScheme
     }
     val animatedPreviewColorScheme = rememberAnimatedPreviewColorScheme(targetPreviewColorScheme)
 
@@ -329,6 +331,9 @@ fun ThemeShowcase(
                                 }
                                 ThemeShowcasePage.VERIFICATION_CODE -> {
                                     ShowcaseVerificationCodePage(
+                                        detailStyle = renderState.detailStyle,
+                                        background = loadedBackground,
+                                        mode = mode,
                                         highTextContrastEnabled = highTextContrastEnabled,
                                     )
                                 }

@@ -29,6 +29,7 @@ import vip.mystery0.pixel.text.domain.model.ParsedResult
 import vip.mystery0.pixel.text.ui.message.cards.CardHeader
 import vip.mystery0.pixel.text.ui.message.cards.InfoMapList
 import vip.mystery0.pixel.text.ui.message.cards.smartCardContainerColor
+import vip.mystery0.pixel.text.ui.message.cards.themeSmartCardBorder
 import vip.mystery0.pixel.text.ui.message.cards.themeSmartCardShape
 
 @Composable
@@ -47,13 +48,23 @@ fun BankTransactionCard(result: ParsedResult.BankTransaction, isSelected: Boolea
     Surface(
         shape = themeSmartCardShape(),
         color = containerColor,
-        border = BorderStroke(1.dp, if (isSelected) containerColor else baseThemeColor.copy(alpha = 0.15f)),
+        border = themeSmartCardBorder(
+            isSelected = isSelected,
+            selectedColor = containerColor,
+            defaultBorderColor = baseThemeColor.copy(alpha = 0.15f),
+        ),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             CardHeader(
                 icon = Icons.Rounded.AccountBalance,
-                iconTint = headerColor,
+                iconTint = if (isSelected) {
+                    headerColor
+                } else if (result.isSuccess) {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSecondaryContainer
+                },
                 iconBg = if (isSelected) MaterialTheme.colorScheme.inverseSurface else (if (result.isSuccess) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer),
                 title = stringResource(R.string.msg_card_bank_title),
                 dividerColor = if (isSelected) themeColor.copy(alpha = 0.1f) else baseThemeColor.copy(alpha = 0.1f)

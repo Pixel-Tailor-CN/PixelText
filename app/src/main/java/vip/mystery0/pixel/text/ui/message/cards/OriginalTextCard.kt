@@ -35,6 +35,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import vip.mystery0.pixel.text.R
+import vip.mystery0.pixel.text.domain.theme.MAX_BUBBLE_OPACITY
+import vip.mystery0.pixel.text.domain.theme.MIN_BUBBLE_OPACITY
 import vip.mystery0.pixel.text.domain.theme.ThemeBubbleStyle
 import vip.mystery0.pixel.text.domain.theme.ThemeBubbleTailStyle
 import vip.mystery0.pixel.text.domain.theme.ThemeDensity
@@ -60,14 +62,14 @@ fun OriginalTextCard(
     val colorScheme = MaterialTheme.colorScheme
     val shapes = shapesOverride ?: LocalResolvedThemeRenderState.current?.shapes ?: ResolvedThemeShapes()
     val bubbleStyle = messageStyle?.bubbleStyle ?: ThemeBubbleStyle.FILLED
-    val bubbleOpacity = (messageStyle?.bubbleOpacity ?: 1f).coerceIn(0.65f, 1f)
+    val bubbleOpacity = (messageStyle?.bubbleOpacity ?: 1f).coerceIn(MIN_BUBBLE_OPACITY, MAX_BUBBLE_OPACITY)
     val bubbleDensity = messageStyle?.bubbleDensity ?: ThemeDensity.STANDARD
     val lineHeightMultiplier = messageStyle?.lineHeightMultiplier ?: 1f
 
     val effectiveBaseBackground = when {
         isSelected -> colorScheme.inverseSurface
         bubbleStyle == ThemeBubbleStyle.OUTLINED_TRANSLUCENT -> backgroundColor.copy(alpha = (bubbleOpacity * 0.55f).coerceIn(0.18f, 0.72f))
-        bubbleStyle == ThemeBubbleStyle.FLAT_MINIMAL -> backgroundColor.copy(alpha = (bubbleOpacity * 0.85f).coerceIn(0.60f, 1f))
+        bubbleStyle == ThemeBubbleStyle.FLAT_MINIMAL -> backgroundColor.copy(alpha = (bubbleOpacity * 0.85f).coerceIn(0.42f, 1f))
         else -> backgroundColor.copy(alpha = bubbleOpacity)
     }
     val resolvedBackgroundTarget = effectiveBaseBackground

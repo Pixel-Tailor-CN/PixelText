@@ -3,7 +3,8 @@
     <!-- Showcase controls & accessibility -->
     <string name="theme_showcase_tab_list">List</string>
     <string name="theme_showcase_tab_detail">Detail</string>
-    <string name="theme_showcase_tab_otp">Codes</string>
+    <string name="theme_showcase_tab_otp">Cards</string>
+    <string name="theme_showcase_smart_cards_title">Smart cards</string>
     <string name="theme_showcase_mode_light">Light</string>
     <string name="theme_showcase_mode_dark">Dark</string>
     <string name="theme_showcase_cd_preview">Theme preview, %1$s, %2$s</string>

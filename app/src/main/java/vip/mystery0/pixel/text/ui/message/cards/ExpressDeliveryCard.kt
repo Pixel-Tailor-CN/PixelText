@@ -49,7 +49,7 @@ fun ExpressDeliveryCard(result: ParsedResult.ExpressDelivery, isSelected: Boolea
             Column(modifier = Modifier.padding(16.dp)) {
                 CardHeader(
                     icon = Icons.Rounded.Inventory,
-                    iconTint = themeColor,
+                    iconTint = if (isSelected) themeColor else MaterialTheme.colorScheme.onTertiaryContainer,
                     iconBg = headerBgColor,
                     title = stringResource(R.string.msg_card_express_title, result.company),
                     dividerColor = if (isSelected) themeColor.copy(alpha = 0.1f) else MaterialTheme.colorScheme.outlineVariant
@@ -79,7 +79,7 @@ fun ExpressDeliveryCard(result: ParsedResult.ExpressDelivery, isSelected: Boolea
             }
 
             Surface(
-                color = if (isSelected) themeColor.copy(alpha = 0.05f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                color = if (isSelected) themeColor.copy(alpha = 0.05f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {

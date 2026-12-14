@@ -54,6 +54,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.LocalResources
@@ -72,6 +73,9 @@ import vip.mystery0.pixel.text.ui.ObserveListScrollDirection
 import vip.mystery0.pixel.text.ui.isDefaultSmsApp
 import vip.mystery0.pixel.text.ui.message.cards.VerificationCodeCard
 import vip.mystery0.pixel.text.ui.message.formatMessageTime
+import vip.mystery0.pixel.text.ui.theme.LocalThemeMode
+import vip.mystery0.pixel.text.ui.theme.ThemeBackgroundLayer
+import vip.mystery0.pixel.text.ui.theme.rememberResolvedGlobalBackgroundState
 import vip.mystery0.pixel.text.util.isDebugModeEnabled
 import vip.mystery0.pixel.text.viewmodel.ConversationListViewModel
 import vip.mystery0.pixel.text.viewmodel.MarkAllReadResultEvent
@@ -110,6 +114,8 @@ fun VerificationCodeScreen(
     val isDefaultSms = remember(accessRefreshKey) {
         context.isDefaultSmsApp()
     }
+    val mode = LocalThemeMode.current
+    val (globalBgStyle, loadedGlobalBg) = rememberResolvedGlobalBackgroundState()
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, context) {
@@ -173,16 +179,28 @@ fun VerificationCodeScreen(
             )
         },
     ) { padding ->
-        ExpressivePullToRefreshBox(
-            isRefreshing = state.isRefreshing || state.isRebuilding,
-            onRefresh = {
-                if (!state.isRefreshing && !state.isRebuilding) viewModel.refresh()
-            },
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .consumeWindowInsets(padding),
+                .consumeWindowInsets(padding)
+                .clipToBounds(),
         ) {
+            if (globalBgStyle.hasVisualBackdrop) {
+                ThemeBackgroundLayer(
+                    backgroundStyle = globalBgStyle,
+                    loadedImage = loadedGlobalBg,
+                    mode = mode,
+                    modifier = Modifier.matchParentSize(),
+                )
+            }
+            ExpressivePullToRefreshBox(
+                isRefreshing = state.isRefreshing || state.isRebuilding,
+                onRefresh = {
+                    if (!state.isRefreshing && !state.isRebuilding) viewModel.refresh()
+                },
+                modifier = Modifier.fillMaxSize(),
+            ) {
             when {
                 state.isInitializing -> CenterMessage(stringResource(R.string.conv_verification_initializing), true)
                 state.errorMessage != null && state.pages.isEmpty() -> CenterMessage(
@@ -230,7 +248,13 @@ fun VerificationCodeScreen(
                             }
                         }
                         stickyHeader(key = "header_${page.month.monthKey}") {
-                            Surface(color = MaterialTheme.colorScheme.surface) {
+                            Surface(
+                                color = if (globalBgStyle.hasVisualBackdrop) {
+                                    MaterialTheme.colorScheme.surface.copy(alpha = 0.72f)
+                                } else {
+                                    MaterialTheme.colorScheme.surface
+                                },
+                            ) {
                                 Text(
                                     text = formatMonth(page.month.monthKey),
                                     style = MaterialTheme.typography.titleMedium,
@@ -247,6 +271,7 @@ fun VerificationCodeScreen(
                 CircularProgressIndicator(Modifier
                     .align(Alignment.TopCenter)
                     .padding(top = 12.dp))
+            }
             }
         }
     }

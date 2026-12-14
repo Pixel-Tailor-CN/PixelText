@@ -223,6 +223,46 @@ fun rememberResolvedListRenderState(
     return listStyle to loadedBackground
 }
 
+/**
+ * 为验证码页、Mock 数据屏等常规页面解析并异步加载当前生效主题的全局背景（图片/渐变/模糊/遮罩）。
+ */
+@Composable
+fun rememberResolvedGlobalBackgroundState(
+    themeAssetRepository: ThemeAssetRepository = koinInject(),
+): Pair<ResolvedConversationBackgroundStyle, LoadedThemeBackground> {
+    val library = LocalThemeLibrary.current
+    val mode = LocalThemeMode.current
+    val globalScheme = MaterialTheme.colorScheme
+    val highTextContrast = LocalResolvedThemeRenderState.current?.highTextContrastEnabled ?: false
+    val activeTheme = library.activeTheme()
+    val visuals = remember(activeTheme) { activeTheme.effectiveVisuals() }
+    val rawBackgroundRef = remember(visuals, mode, highTextContrast) {
+        if (highTextContrast) {
+            null
+        } else {
+            visuals.resolveBackground(ThemeBackgroundScope.GLOBAL, mode).image
+        }
+    }
+    val loadedBackground = rememberResolvedThemeBackground(
+        reference = rawBackgroundRef,
+        themeAssetRepository = themeAssetRepository,
+        revisionKey = activeTheme.revision,
+    )
+    val backgroundStyle = remember(visuals, mode, globalScheme, highTextContrast, loadedBackground) {
+        if (highTextContrast) {
+            ResolvedConversationBackgroundStyle()
+        } else {
+            resolveAvailableBackground(
+                visuals = visuals,
+                scope = ThemeBackgroundScope.GLOBAL,
+                mode = mode,
+                isAssetAvailable = { ref -> loadedBackground.isAssetAvailableFor(ref) },
+            ).toUiBackgroundStyle(globalScheme)
+        }
+    }
+    return backgroundStyle to loadedBackground
+}
+
 private class ThemeConfigurationContextWrapper(
     base: Context,
     private val themedResources: Resources,

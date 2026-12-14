@@ -29,6 +29,7 @@ import vip.mystery0.pixel.text.domain.model.ParsedResult
 import vip.mystery0.pixel.text.ui.message.cards.CardHeader
 import vip.mystery0.pixel.text.ui.message.cards.InfoMapList
 import vip.mystery0.pixel.text.ui.message.cards.smartCardContainerColor
+import vip.mystery0.pixel.text.ui.message.cards.themeSmartCardBorder
 import vip.mystery0.pixel.text.ui.message.cards.themeSmartCardShape
 
 @Composable
@@ -54,16 +55,17 @@ fun MissedCallCard(result: ParsedResult.MissedCall, isSelected: Boolean = false)
     Surface(
         shape = themeSmartCardShape(),
         color = containerColor,
-        border = BorderStroke(
-            1.dp,
-            if (isSelected) containerColor else baseThemeColor.copy(alpha = 0.15f),
+        border = themeSmartCardBorder(
+            isSelected = isSelected,
+            selectedColor = containerColor,
+            defaultBorderColor = baseThemeColor.copy(alpha = 0.15f),
         ),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             CardHeader(
                 icon = Icons.AutoMirrored.Rounded.PhoneCallback,
-                iconTint = themeColor,
+                iconTint = if (isSelected) themeColor else MaterialTheme.colorScheme.onPrimaryContainer,
                 iconBg = if (isSelected) {
                     MaterialTheme.colorScheme.inverseSurface
                 } else {

@@ -3,7 +3,8 @@
     <!-- 主题预览切换与无障碍语义 -->
     <string name="theme_showcase_tab_list">会话列表</string>
     <string name="theme_showcase_tab_detail">会话详情</string>
-    <string name="theme_showcase_tab_otp">验证码</string>
+    <string name="theme_showcase_tab_otp">智能卡片</string>
+    <string name="theme_showcase_smart_cards_title">智能卡片</string>
     <string name="theme_showcase_mode_light">日间</string>
     <string name="theme_showcase_mode_dark">暗黑</string>
     <string name="theme_showcase_cd_preview">主题预览，%1$s，%2$s</string>

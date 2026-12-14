@@ -2228,7 +2228,6 @@ private fun EditorThemeShowcase(
         onPageChange = { viewModel.setPreviewPage(it.toDomainPage()) },
         onModeChange = viewModel::setPreviewMode,
         showSimInfo = ready.readingPreferences.showSimInfo,
-        textScale = ready.readingPreferences.textScale,
     )
 }
 

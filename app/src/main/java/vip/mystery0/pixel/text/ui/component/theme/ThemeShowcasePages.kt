@@ -27,7 +27,6 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.ChatBubble
-import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Password
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -35,22 +34,25 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.koin.compose.getKoin
 import vip.mystery0.pixel.text.R
+import vip.mystery0.pixel.text.domain.model.ParsedResult
+import vip.mystery0.pixel.text.domain.settings.MessageTimeDisplayFormat
+import vip.mystery0.pixel.text.domain.theme.MAX_BUBBLE_OPACITY
+import vip.mystery0.pixel.text.domain.theme.MIN_BUBBLE_OPACITY
 import vip.mystery0.pixel.text.domain.theme.ThemeBubbleStyle
 import vip.mystery0.pixel.text.domain.theme.ThemeBubbleTailStyle
 import vip.mystery0.pixel.text.domain.theme.ThemeDensity
@@ -59,10 +61,10 @@ import vip.mystery0.pixel.text.domain.theme.ThemeListLayoutStyle
 import vip.mystery0.pixel.text.domain.theme.ThemeMode
 import vip.mystery0.pixel.text.domain.theme.ThemeSurfaceBlend
 import vip.mystery0.pixel.text.ui.component.SenderAvatar
-import vip.mystery0.pixel.text.ui.message.cards.CardHeader
-import vip.mystery0.pixel.text.ui.message.cards.smartCardContainerColor
-import vip.mystery0.pixel.text.ui.message.cards.themeSmartCardBorder
-import vip.mystery0.pixel.text.ui.message.cards.themeSmartCardShape
+import vip.mystery0.pixel.text.ui.message.MessageItem
+import vip.mystery0.pixel.text.ui.message.cards.VerificationCodeCard
+import vip.mystery0.pixel.text.ui.screen.mock.MOCK_SMS_SPECS
+import vip.mystery0.pixel.text.ui.screen.mock.MockMessageFactory
 import vip.mystery0.pixel.text.ui.theme.LoadedThemeBackground
 import vip.mystery0.pixel.text.ui.theme.ResolvedConversationDetailStyle
 import vip.mystery0.pixel.text.ui.theme.ResolvedConversationListStyle
@@ -74,7 +76,6 @@ private const val SYNTHETIC_OTP_CODE = "482916"
 private const val SYNTHETIC_TIME_10_21 = "10:21"
 private const val SYNTHETIC_TIME_10_22 = "10:22"
 private const val SYNTHETIC_TIME_10_23 = "10:23"
-private const val SYNTHETIC_TIME_10_24 = "10:24"
 private val FULL_LIST_CHROME_MIN_HEIGHT = 270.dp
 private val COMPACT_LIST_TOP_BAR_THRESHOLD = 180.dp
 
@@ -168,32 +169,23 @@ internal fun ShowcaseConversationListPage(
                     )
                 }
 
-                // 为浮动按钮单独留位，按自然行高逐行放置，剩余空间不足时跳过整行。
-                Layout(
+                Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(bottom = if (showFullChrome) 48.dp else 0.dp),
-                    content = {
-                        rows.forEach { item ->
-                            ShowcaseConversationRowItem(
-                                item = item,
-                                listStyle = listStyle,
-                                shapes = shapes,
-                                verticalPadding = rowPadding,
-                                highTextContrastEnabled = highTextContrastEnabled,
-                            )
-                        }
-                    },
-                ) { measurables, constraints ->
-                    val rowConstraints = constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity)
-                    val items = measurables.map { it.measure(rowConstraints) }
-                    layout(constraints.maxWidth, constraints.maxHeight) {
-                        var top = 0
-                        for (item in items) {
-                            if (top + item.height > constraints.maxHeight) break
-                            item.placeRelative(0, top)
-                            top += item.height
-                        }
+                        .verticalScroll(rememberScrollState())
+                        .padding(
+                            top = if (listStyle.layoutStyle == ThemeListLayoutStyle.EDGE_TO_EDGE) 0.dp else 4.dp,
+                            bottom = if (showFullChrome) 52.dp else 4.dp,
+                        ),
+                ) {
+                    rows.forEach { item ->
+                        ShowcaseConversationRowItem(
+                            item = item,
+                            listStyle = listStyle,
+                            shapes = shapes,
+                            verticalPadding = rowPadding,
+                            highTextContrastEnabled = highTextContrastEnabled,
+                        )
                     }
                 }
 
@@ -544,20 +536,20 @@ private fun ShowcaseDetailContent(
                 )
             }
 
-            // 先为收发双方平分空间，只有高预览框才展示第三条消息。
+            // 展示完整示例对话并支持纵向滚动，实时呈现多行字号、行距与气泡样式。
             val msgGap = when (detailStyle.originalMessage.bubbleDensity) {
-                ThemeDensity.COMPACT -> 3.dp
-                ThemeDensity.STANDARD -> 5.dp
-                ThemeDensity.COMFORTABLE -> 8.dp
+                ThemeDensity.COMPACT -> 4.dp
+                ThemeDensity.STANDARD -> 8.dp
+                ThemeDensity.COMFORTABLE -> 12.dp
             }
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(msgGap, Alignment.CenterVertically),
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(msgGap),
             ) {
                 ShowcaseMessageBubble(
-                    modifier = Modifier.weight(1f, fill = false),
                     content = msg1,
                     isReceived = true,
                     timeLabel = SYNTHETIC_TIME_10_21,
@@ -576,7 +568,6 @@ private fun ShowcaseDetailContent(
                     highTextContrastEnabled = highTextContrastEnabled,
                 )
                 ShowcaseMessageBubble(
-                    modifier = Modifier.weight(1f, fill = false),
                     content = msg2,
                     isReceived = false,
                     timeLabel = SYNTHETIC_TIME_10_22,
@@ -594,27 +585,24 @@ private fun ShowcaseDetailContent(
                     shapes = shapes,
                     highTextContrastEnabled = highTextContrastEnabled,
                 )
-                if (height >= 300.dp) {
-                    ShowcaseMessageBubble(
-                        modifier = Modifier.weight(1f, fill = false),
-                        content = msg3,
-                        isReceived = true,
-                        timeLabel = SYNTHETIC_TIME_10_23,
-                        simName = sim1,
-                        showSimInfo = detailStyle.showSimInfo,
-                        textScale = detailStyle.textScale,
-                        bubbleColor = detailStyle.originalMessage.receivedBubbleColor,
-                        textColor = detailStyle.originalMessage.receivedTextColor,
-                        borderColor = detailStyle.originalMessage.receivedBubbleBorderColor,
-                        metaTextColor = detailStyle.originalMessage.metaTextColor,
-                        bubbleStyle = detailStyle.originalMessage.bubbleStyle,
-                        bubbleOpacity = detailStyle.originalMessage.bubbleOpacity,
-                        bubbleDensity = detailStyle.originalMessage.bubbleDensity,
-                        lineHeightMultiplier = detailStyle.originalMessage.lineHeightMultiplier,
-                        shapes = shapes,
-                        highTextContrastEnabled = highTextContrastEnabled,
-                    )
-                }
+                ShowcaseMessageBubble(
+                    content = msg3,
+                    isReceived = true,
+                    timeLabel = SYNTHETIC_TIME_10_23,
+                    simName = sim1,
+                    showSimInfo = detailStyle.showSimInfo,
+                    textScale = detailStyle.textScale,
+                    bubbleColor = detailStyle.originalMessage.receivedBubbleColor,
+                    textColor = detailStyle.originalMessage.receivedTextColor,
+                    borderColor = detailStyle.originalMessage.receivedBubbleBorderColor,
+                    metaTextColor = detailStyle.originalMessage.metaTextColor,
+                    bubbleStyle = detailStyle.originalMessage.bubbleStyle,
+                    bubbleOpacity = detailStyle.originalMessage.bubbleOpacity,
+                    bubbleDensity = detailStyle.originalMessage.bubbleDensity,
+                    lineHeightMultiplier = detailStyle.originalMessage.lineHeightMultiplier,
+                    shapes = shapes,
+                    highTextContrastEnabled = highTextContrastEnabled,
+                )
             }
         }
 
@@ -686,8 +674,8 @@ private fun ShowcaseMessageBubble(
     val targetBubbleBg = when {
         highTextContrastEnabled -> bubbleColor
         bubbleStyle == ThemeBubbleStyle.OUTLINED_TRANSLUCENT -> bubbleColor.copy(alpha = (bubbleOpacity * 0.55f).coerceIn(0.18f, 0.72f))
-        bubbleStyle == ThemeBubbleStyle.FLAT_MINIMAL -> bubbleColor.copy(alpha = (bubbleOpacity * 0.85f).coerceIn(0.60f, 1f))
-        else -> bubbleColor.copy(alpha = bubbleOpacity.coerceIn(0.65f, 1f))
+        bubbleStyle == ThemeBubbleStyle.FLAT_MINIMAL -> bubbleColor.copy(alpha = (bubbleOpacity * 0.85f).coerceIn(0.42f, 1f))
+        else -> bubbleColor.copy(alpha = bubbleOpacity.coerceIn(MIN_BUBBLE_OPACITY, MAX_BUBBLE_OPACITY))
     }
     val animatedBubbleColor by animateColorAsState(
         targetValue = targetBubbleBg,
@@ -729,7 +717,7 @@ private fun ShowcaseMessageBubble(
         horizontalAlignment = alignment,
     ) {
         Box(
-            modifier = Modifier.weight(1f, fill = false).fillMaxWidth(0.86f),
+            modifier = Modifier.fillMaxWidth(0.86f),
             contentAlignment = if (isReceived) Alignment.CenterStart else Alignment.CenterEnd,
         ) {
             Surface(
@@ -738,7 +726,7 @@ private fun ShowcaseMessageBubble(
                 border = resolvedBorder,
                 modifier = Modifier.widthIn(max = 280.dp),
             ) {
-                BoxWithConstraints(
+                Box(
                     modifier = Modifier.padding(
                         start = hPad + tailPadStart,
                         end = hPad + tailPadEnd,
@@ -746,19 +734,14 @@ private fun ShowcaseMessageBubble(
                         bottom = vPad,
                     ),
                 ) {
-                    val lineHeight = with(LocalDensity.current) { baseStyle.lineHeight.toPx() }
-                    val scale = minOf(textScale, constraints.maxHeight / lineHeight.coerceAtLeast(1f))
-                    val scaledLineHeight = baseStyle.lineHeight.scaledBy(scale * lineHeightMultiplier)
-                    val linePixels = with(LocalDensity.current) { scaledLineHeight.roundToPx() }
+                    val scaledLineHeight = baseStyle.lineHeight.scaledBy(textScale * lineHeightMultiplier)
                     Text(
                         text = content,
                         style = baseStyle.copy(
                             color = animatedTextColor,
-                            fontSize = baseStyle.fontSize.scaledBy(scale),
+                            fontSize = baseStyle.fontSize.scaledBy(textScale),
                             lineHeight = scaledLineHeight,
                         ),
-                        maxLines = (constraints.maxHeight / linePixels.coerceAtLeast(1)).coerceAtLeast(1),
-                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -809,23 +792,37 @@ private fun ShowcaseMessageBubble(
 
 @Composable
 internal fun ShowcaseVerificationCodePage(
+    detailStyle: ResolvedConversationDetailStyle,
+    background: LoadedThemeBackground,
+    mode: ThemeMode = ThemeMode.LIGHT,
     highTextContrastEnabled: Boolean,
 ) {
-    val baseThemeColor = MaterialTheme.colorScheme.primary
-    val containerColor by animateColorAsState(
-        targetValue = if (highTextContrastEnabled) {
-            MaterialTheme.colorScheme.surface
-        } else {
-            smartCardContainerColor(baseThemeColor)
-        },
-        animationSpec = tween(ThemeShowcaseDefaults.COLOR_ANIMATION_MILLIS),
-        label = "otpContainer",
-    )
-    val onContainerColor by animateColorAsState(
-        targetValue = MaterialTheme.colorScheme.onSurface,
-        animationSpec = tween(ThemeShowcaseDefaults.COLOR_ANIMATION_MILLIS),
-        label = "otpOnContainer",
-    )
+    val koin = getKoin()
+    val messageFactory = remember(koin) {
+        runCatching { koin.get<MockMessageFactory>() }.getOrNull()
+    }
+    val sim2Name = stringResource(R.string.conv_mock_sim_2)
+    val mockSmartCards = remember(messageFactory, sim2Name) {
+        val factory = messageFactory ?: return@remember emptyList()
+        val all = factory.createSpecs(
+            MOCK_SMS_SPECS.map { spec ->
+                if (!spec.isReceived && spec.simName == null) spec.copy(simName = sim2Name) else spec
+            },
+        )
+        // 优先展示验证码与各类智能卡片，方便实时核对圆角、卡片风格与不透明度效果。
+        val cards = all.filter { it.parsedResult !is ParsedResult.None }
+        cards.sortedBy {
+            when (it.parsedResult) {
+                is ParsedResult.VerificationCode -> 0
+                is ParsedResult.ExpressDelivery -> 1
+                is ParsedResult.BankTransaction -> 2
+                is ParsedResult.Ticket -> 3
+                is ParsedResult.DataUsage -> 4
+                is ParsedResult.MissedCall -> 5
+                else -> 6
+            }
+        }
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         Surface(
@@ -833,7 +830,7 @@ internal fun ShowcaseVerificationCodePage(
             color = MaterialTheme.colorScheme.background,
         ) {
             Text(
-                text = stringResource(R.string.conv_verification_codes_title),
+                text = stringResource(R.string.theme_showcase_smart_cards_title),
                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                 color = MaterialTheme.colorScheme.onBackground,
                 maxLines = 1,
@@ -842,104 +839,52 @@ internal fun ShowcaseVerificationCodePage(
             )
         }
 
-        Column(
+        Box(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.background)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+                .background(MaterialTheme.colorScheme.background),
         ) {
-            Surface(
-                shape = themeSmartCardShape(),
-                color = containerColor,
-                border = if (highTextContrastEnabled) {
-                    BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-                } else {
-                    themeSmartCardBorder(
-                        isSelected = false,
-                        selectedColor = containerColor,
-                        defaultBorderColor = baseThemeColor.copy(alpha = 0.15f),
-                    )
-                },
-                modifier = Modifier.fillMaxWidth(),
+            if (!highTextContrastEnabled && !detailStyle.customizationSuppressed && detailStyle.background.hasVisualBackdrop) {
+                ThemeBackgroundLayer(
+                    backgroundStyle = detailStyle.background,
+                    loadedImage = background,
+                    mode = mode,
+                    modifier = Modifier.matchParentSize(),
+                )
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Column {
-                    Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                        CardHeader(
-                            icon = Icons.Rounded.Password,
-                            iconTint = baseThemeColor,
-                            iconBg = MaterialTheme.colorScheme.primaryContainer,
-                            title = stringResource(R.string.theme_showcase_otp_signature),
-                            titleColor = onContainerColor,
-                            dividerColor = onContainerColor.copy(alpha = 0.12f),
+                if (mockSmartCards.isEmpty()) {
+                    VerificationCodeCard(
+                        content = "",
+                        result = ParsedResult.VerificationCode(
+                            code = SYNTHETIC_OTP_CODE,
+                            signature = stringResource(R.string.theme_showcase_otp_signature),
+                        ),
+                    )
+                } else {
+                    mockSmartCards.forEach { message ->
+                        MessageItem(
+                            message = message,
+                            isSelected = false,
+                            textScale = detailStyle.textScale,
+                            originalMessageStyle = detailStyle.originalMessage,
+                            showSimInfo = detailStyle.showSimInfo,
+                            interactionEnabled = false,
+                            timeDisplayFormat = MessageTimeDisplayFormat.HUMANIZED,
+                            onClick = {},
+                            onLongClick = {},
                         )
-                    }
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 14.dp, end = 14.dp, bottom = 12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.Center,
-                        ) {
-                            Text(
-                                text = SYNTHETIC_OTP_CODE,
-                                style = MaterialTheme.typography.headlineMedium.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = 1.sp,
-                                ),
-                                color = onContainerColor,
-                                maxLines = 1,
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = baseThemeColor.copy(alpha = 0.12f),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.theme_showcase_otp_hint),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = baseThemeColor,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                                )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.width(12.dp))
-
-                        // 仅作视觉示意的复制图标徽章，不绑定点击或剪贴板动作。
-                        Surface(
-                            modifier = Modifier.size(36.dp),
-                            shape = CircleShape,
-                            color = onContainerColor.copy(alpha = 0.1f),
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Rounded.ContentCopy,
-                                    contentDescription = null,
-                                    tint = onContainerColor,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                        }
                     }
                 }
             }
-
-            Text(
-                text = SYNTHETIC_TIME_10_24,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 2.dp),
-            )
         }
     }
 }

@@ -29,6 +29,8 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import vip.mystery0.pixel.text.domain.theme.MAX_SMART_CARD_OPACITY
+import vip.mystery0.pixel.text.domain.theme.MIN_SMART_CARD_OPACITY
 import vip.mystery0.pixel.text.domain.theme.ThemeSmartCardStyle
 import vip.mystery0.pixel.text.ui.theme.LocalResolvedThemeRenderState
 
@@ -61,7 +63,7 @@ fun smartCardContainerColor(
 ): Color {
     val smartCard = LocalResolvedThemeRenderState.current?.detailStyle?.smartCard
     val style = smartCard?.style ?: ThemeSmartCardStyle.TINTED
-    val opacity = (smartCard?.opacity ?: 1f).coerceIn(0.80f, 1f)
+    val opacity = (smartCard?.opacity ?: 1f).coerceIn(MIN_SMART_CARD_OPACITY, MAX_SMART_CARD_OPACITY)
     val base = when (style) {
         ThemeSmartCardStyle.TINTED -> accentColor
             .copy(alpha = accentAlpha)
@@ -144,10 +146,17 @@ fun InfoMapList(
 ) {
     if (details.isEmpty()) return
 
+    val smartCardOpacity = (LocalResolvedThemeRenderState.current?.detailStyle?.smartCard?.opacity ?: 1f)
+        .coerceIn(MIN_SMART_CARD_OPACITY, MAX_SMART_CARD_OPACITY)
+    val effectiveContainerColor = if (containerColor.alpha >= 0.99f) {
+        containerColor.copy(alpha = (smartCardOpacity * 0.45f).coerceIn(0.20f, 0.45f))
+    } else {
+        containerColor.copy(alpha = (containerColor.alpha * smartCardOpacity).coerceIn(0.05f, 1f))
+    }
     val innerCorner = ((LocalResolvedThemeRenderState.current?.shapes?.cardCornerDp ?: 16.dp) * 0.75f).coerceIn(4.dp, 20.dp)
     Surface(
         shape = RoundedCornerShape(innerCorner),
-        color = containerColor,
+        color = effectiveContainerColor,
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
