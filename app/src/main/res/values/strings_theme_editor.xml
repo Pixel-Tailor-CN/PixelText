@@ -1,0 +1,248 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 主题库与导航 -->
+    <string name="theme_library_title">Themes</string>
+    <string name="theme_builtin_name">Pixel Text Default</string>
+    <string name="theme_builtin_subtitle">Dynamic color</string>
+    <string name="theme_badge_customized">Customized</string>
+    <string name="theme_badge_modified">Modified</string>
+    <string name="theme_badge_modified_inherit">Modified · Inherit</string>
+    <string name="theme_badge_modified_none">Modified · No image</string>
+    <string name="theme_badge_recommended">Recommended</string>
+    <string name="theme_badge_shared_all">Shared across all themes</string>
+    <string name="theme_badge_missing_image">Missing image</string>
+    <string name="theme_section_installed">Installed</string>
+    <string name="theme_section_installed_count">Installed (%1$d)</string>
+    <string name="theme_section_app_mode">Appearance</string>
+    <string name="theme_mode_system">Follow system</string>
+    <string name="theme_mode_light">Light</string>
+    <string name="theme_mode_dark">Dark</string>
+
+    <!-- 操作与卡片菜单 -->
+    <string name="theme_action_create">Create</string>
+    <string name="theme_action_import">Import</string>
+    <string name="theme_action_edit">Edit</string>
+    <string name="theme_action_reading_prefs">Reading</string>
+    <string name="theme_action_reading_prefs_full">Reading preferences</string>
+    <string name="theme_action_create_from_builtin">Create from default</string>
+    <string name="theme_action_edit_more">Customize more</string>
+    <string name="theme_action_view_original">View original</string>
+    <string name="theme_action_restore_original">Restore original</string>
+    <string name="theme_action_rename">Rename</string>
+    <string name="theme_action_duplicate">Duplicate</string>
+    <string name="theme_action_export_share">Export or share</string>
+    <string name="theme_action_delete">Delete theme</string>
+    <string name="theme_action_retry">Retry</string>
+    <string name="theme_action_choose_photo">Choose photo</string>
+    <string name="theme_action_pick_color">Pick color</string>
+    <string name="theme_action_extract_from_photo">Extract from photo</string>
+    <string name="theme_action_undo_field">Reset to original</string>
+    <string name="theme_card_more_cd">More options for %1$s</string>
+    <string name="theme_card_state_selected">Selected</string>
+    <string name="theme_card_state_customized">Customized</string>
+    <string name="theme_card_state_missing_image">Missing background image</string>
+
+    <!-- 主题库加载、错误与首次引导 -->
+    <string name="theme_library_loading">Loading themes…</string>
+    <string name="theme_library_load_error_title">Couldn\'t load themes</string>
+    <string name="theme_library_load_error_body">Using built-in default safely without overwriting local data.</string>
+    <string name="theme_library_load_error_corrupt">Theme index is corrupted.</string>
+    <string name="theme_library_load_error_version">Theme library version is unsupported. Update the app to restore.</string>
+    <string name="theme_library_load_error_io">Couldn\'t read local theme storage.</string>
+    <string name="theme_first_guide_title">Color the app from a photo</string>
+    <string name="theme_first_guide_summary">Extracts colors only without saving the photo</string>
+
+    <!-- 主题库弹窗与事件反馈 -->
+    <string name="theme_rename_title">Rename theme</string>
+    <string name="theme_rename_label">Display name</string>
+    <string name="theme_restore_confirm_title">Restore original?</string>
+    <string name="theme_restore_confirm_body">Clears your visual customizations for "%1$s" in light and dark modes. Your display name and reading preferences stay intact.</string>
+    <string name="theme_delete_confirm_title">Delete theme?</string>
+    <string name="theme_delete_confirm_body">Deletes "%1$s" and your customizations. Other themes and exported files stay intact.</string>
+    <string name="theme_delete_active_extra">This theme is active. Deleting it switches back to Pixel Text Default.</string>
+    <string name="theme_event_renamed">Theme renamed</string>
+    <string name="theme_event_restored">Original theme restored</string>
+    <string name="theme_event_duplicated">Duplicated as a new theme</string>
+    <string name="theme_event_deleted">Theme deleted</string>
+    <string name="theme_event_deleted_fallback">Theme deleted; switched back to Pixel Text Default</string>
+
+    <!-- 主题库与编辑器错误文案 -->
+    <string name="theme_error_switch_failed">Couldn\'t switch theme. Try again.</string>
+    <string name="theme_error_theme_not_found">Theme is no longer installed.</string>
+    <string name="theme_error_builtin_protected">Built-in default cannot be modified or deleted.</string>
+    <string name="theme_error_save_failed">Couldn\'t save changes. Your draft is preserved.</string>
+    <string name="theme_error_name_required">Enter a theme name</string>
+    <string name="theme_error_name_too_long">Name must be 64 characters or fewer</string>
+    <string name="theme_error_author_too_long">Author must be 64 characters or fewer</string>
+    <string name="theme_error_description_too_long">Description must be 500 characters or fewer</string>
+    <string name="theme_error_invalid_characters">Control characters are not allowed</string>
+    <string name="theme_error_source_missing">Source theme is no longer available.</string>
+    <string name="theme_error_background_read_failed">Couldn\'t read the selected image. Try another photo.</string>
+
+    <!-- 创建流程 -->
+    <string name="theme_create_sheet_title">Create theme</string>
+    <string name="theme_create_from_photo">Create from photo</string>
+    <string name="theme_create_from_photo_sub">Extract colors for light and dark modes</string>
+    <string name="theme_create_from_photo_note">Photo is not saved unless you choose to use it as background</string>
+    <string name="theme_create_from_color">Create from color</string>
+    <string name="theme_create_from_color_sub">Pick a seed color to build a full palette</string>
+    <string name="theme_create_from_existing">Create from existing theme</string>
+    <string name="theme_create_from_existing_sub">Start from an installed theme\'s current style</string>
+    <string name="theme_create_pick_existing_title">Choose starting theme</string>
+    <string name="theme_create_untitled">New theme</string>
+    <string name="theme_create_palette_ready">Theme colors ready</string>
+    <string name="theme_create_palette_extracting">Extracting colors from photo…</string>
+    <string name="theme_create_waiting_photo">Select a photo to generate theme colors</string>
+    <string name="theme_create_change_photo">Change photo</string>
+    <string name="theme_create_use_as_bg_title">Also use as background</string>
+    <string name="theme_create_use_as_bg_off">Saves extracted colors only without keeping the photo</string>
+    <string name="theme_create_use_as_bg_on">Applies to conversation list and detail backgrounds</string>
+    <string name="theme_create_photo_failed">Couldn\'t extract colors from this image</string>
+    <string name="theme_create_photo_failed_body">Choose another photo, or pick a color manually.</string>
+    <string name="theme_create_photo_unreadable">Couldn\'t read the selected image</string>
+    <string name="theme_create_photo_unreadable_bg_body">Extracted colors are kept. Choose another photo to use as background.</string>
+    <string name="theme_create_reselect_photo">Choose another photo</string>
+    <string name="theme_create_pick_color_instead">Pick a color instead</string>
+    <string name="theme_create_seed_section">Seed color</string>
+    <string name="theme_create_seed_custom">Custom</string>
+    <string name="theme_photo_picker_unavailable">Couldn\'t open the photo picker. Try again later.</string>
+    <string name="theme_create_existing_summary">Based on “%1$s”</string>
+    <string name="theme_create_existing_hint">Starts with the current colors and backgrounds. Saving a new theme leaves the original unchanged.</string>
+    <string name="theme_create_info_section">Theme details</string>
+    <string name="theme_field_name">Theme name *</string>
+    <string name="theme_field_name_hint">Enter a theme name</string>
+    <string name="theme_field_author">Author (optional)</string>
+    <string name="theme_field_description">Description (optional)</string>
+    <string name="theme_name_duplicate_hint">Name already exists. Suggested: "%1$s"</string>
+    <string name="theme_action_apply_suggestion">Use</string>
+    <string name="theme_action_save_only">Save only</string>
+    <string name="theme_action_save_and_apply">Save &amp; apply</string>
+
+    <!-- 编辑器外壳与高对比度 -->
+    <plurals name="theme_editor_unsaved_count">
+        <item quantity="one">%1$d unsaved change</item>
+        <item quantity="other">%1$d unsaved changes</item>
+    </plurals>
+    <string name="theme_editor_high_contrast_banner">System high-contrast text is on. Custom colors and backgrounds are paused and restore automatically when turned off. Reading preferences still apply.</string>
+    <string name="theme_editor_builtin_notice">Built-in default cannot be overwritten. Changes to reading preferences save directly; visual edits save as a new theme.</string>
+    <string name="theme_editor_tab_global">Global</string>
+    <string name="theme_editor_tab_list">Conversations</string>
+    <string name="theme_editor_tab_detail">Detail</string>
+    <string name="theme_editor_saved_applied">Saved and applied</string>
+    <string name="theme_editor_save_as_new_title">Save as new theme</string>
+
+    <!-- 全局分区 -->
+    <string name="theme_global_color_section">Color source</string>
+    <string name="theme_global_color_dynamic">System dynamic color</string>
+    <string name="theme_global_color_dynamic_sub">Adapts automatically to your system wallpaper</string>
+    <string name="theme_global_color_fixed">Fixed seed color</string>
+    <string name="theme_global_color_fixed_sub">Consistent palette across devices</string>
+    <string name="theme_global_same_seed">Share color across light &amp; dark</string>
+    <string name="theme_global_seed_color_title">Theme seed color</string>
+    <string name="theme_global_seed_unset">Not set (using system color)</string>
+    <string name="theme_global_bg_section">Global background</string>
+    <string name="theme_global_bg_scope">Applies to conversation list and detail content areas only</string>
+    <string name="theme_global_bg_active">Background image set</string>
+    <string name="theme_global_bg_none">No background image</string>
+    <string name="theme_global_bg_missing">Global background image is missing or unreadable</string>
+
+    <!-- 会话列表分区 -->
+    <string name="theme_list_bg_section">List background</string>
+    <string name="theme_bg_mode_inherit">Inherit global</string>
+    <string name="theme_bg_mode_custom">Custom image</string>
+    <string name="theme_bg_mode_none">No image</string>
+    <string name="theme_bg_inherit_summary">Follows global background when available</string>
+    <string name="theme_bg_none_summary">Background image hidden; original can be restored anytime</string>
+    <string name="theme_bg_custom_ready">Custom image set</string>
+    <string name="theme_bg_custom_empty">No custom image chosen yet</string>
+    <string name="theme_bg_missing_inline">Background image is missing or unreadable. Choose another photo or switch source.</string>
+    <string name="theme_bg_controlled_by">Controlled by %1$s mode</string>
+    <string name="theme_bg_controlled_note">Shared across light and dark; switch to %1$s mode to edit the image</string>
+    <string name="theme_list_rows_section">Rows &amp; text</string>
+    <string name="theme_list_row_color">Row surface color</string>
+    <string name="theme_list_row_opacity">Row surface opacity</string>
+    <string name="theme_list_row_opacity_value">%1$d%%</string>
+    <string name="theme_list_row_opacity_disabled">Available when a background image is set</string>
+    <string name="theme_list_sender_color">Sender color</string>
+    <string name="theme_list_snippet_color">Snippet color</string>
+    <string name="theme_list_time_color">Time color</string>
+    <string name="theme_list_unread_color">Unread indicator color</string>
+
+    <!-- 会话详情分区与阅读偏好 -->
+    <string name="theme_detail_bg_section">Detail background</string>
+    <string name="theme_detail_bg_scope">Applies to message area only and overrides global background</string>
+    <string name="theme_detail_appearance_section">Detail colors</string>
+    <string name="theme_reading_prefs_title">Reading preferences</string>
+    <string name="theme_reading_prefs_note">Kept on reset and excluded from shared files</string>
+    <string name="theme_reading_prefs_reset">Reset reading defaults</string>
+
+    <!-- 颜色标签与四态选色器 -->
+    <string name="theme_color_use_original">Use author\'s original</string>
+    <string name="theme_color_follow_global">Follow global</string>
+    <string name="theme_color_follow_global_sub">Clears fixed color and follows current page palette</string>
+    <string name="theme_color_use_original_sub">Restores author\'s configured value</string>
+    <string name="theme_color_label_follow_global">Follows global</string>
+    <string name="theme_color_preview_follow_global">Global preview</string>
+
+    <!-- 恢复操作与弹窗 -->
+    <string name="theme_restore_section_title">Reset to original</string>
+    <string name="theme_restore_mode_global">Reset global (%1$s)</string>
+    <string name="theme_restore_shared_global">Reset global shared options</string>
+    <string name="theme_restore_mode_list">Reset list (%1$s)</string>
+    <string name="theme_restore_shared_list">Reset list background sharing</string>
+    <string name="theme_restore_mode_detail">Reset detail (%1$s)</string>
+    <string name="theme_restore_shared_detail">Reset detail shared options</string>
+    <string name="theme_restore_all_draft">Restore entire theme to original</string>
+    <string name="theme_restore_all_draft_summary">Clears visual edits in this draft while keeping your display name and reading preferences</string>
+    <string name="theme_restore_all_draft_confirm_body">Clears all visual changes in this editor draft (light and dark). Your display name and shared reading preferences stay unchanged. Tap Save to apply.</string>
+
+    <!-- 查看原版对照 -->
+    <string name="theme_compare_title">Compare original · %1$s</string>
+    <string name="theme_compare_banner">Comparison only. Does not switch themes or clear customizations.</string>
+    <string name="theme_compare_original">Original</string>
+    <string name="theme_compare_personal">My edits</string>
+    <string name="theme_compare_author">By %1$s</string>
+    <string name="theme_compare_no_author">Original preset</string>
+    <plurals name="theme_compare_edit_count">
+        <item quantity="one">%1$d edit</item>
+        <item quantity="other">%1$d edits</item>
+    </plurals>
+    <string name="theme_compare_no_edits">No visual customizations yet</string>
+    <string name="theme_compare_diff_summary_title">Changed items</string>
+    <string name="theme_compare_diff_item_shared">%1$s · %2$s</string>
+    <string name="theme_compare_diff_item_mode">%1$s (%2$s) · %3$s</string>
+    <string name="theme_compare_field_color_source">Color source</string>
+    <string name="theme_compare_field_color_shared">Share seed color</string>
+    <string name="theme_compare_field_seed_color">Seed color</string>
+    <string name="theme_compare_field_global_bg">Global background</string>
+    <string name="theme_compare_field_bg_sharing">Background sharing</string>
+    <string name="theme_compare_field_list_bg">List background</string>
+    <string name="theme_compare_field_list_row_bg">Row surface color</string>
+    <string name="theme_compare_field_list_row_opacity">Row surface opacity</string>
+    <string name="theme_compare_field_list_sender">Sender color</string>
+    <string name="theme_compare_field_list_summary">Snippet color</string>
+    <string name="theme_compare_field_list_time">Time color</string>
+    <string name="theme_compare_field_list_unread">Unread indicator color</string>
+    <string name="theme_compare_field_detail_bg">Detail background</string>
+    <string name="theme_compare_field_detail_tint">Tint from background</string>
+    <string name="theme_compare_field_detail_received_text">Incoming text color</string>
+    <string name="theme_compare_field_detail_sent_text">Outgoing text color</string>
+    <string name="theme_compare_field_detail_received_bubble">Incoming bubble color</string>
+    <string name="theme_compare_field_detail_sent_bubble">Outgoing bubble color</string>
+    <string name="theme_compare_field_detail_input_bg">Input bar background color</string>
+
+    <!-- 退出、冲突与目标删除弹窗 -->
+    <string name="theme_unsaved_title">Unsaved changes</string>
+    <string name="theme_unsaved_body">Save your edits before leaving this editor?</string>
+    <string name="theme_unsaved_save_exit">Save &amp; exit</string>
+    <string name="theme_unsaved_discard">Discard changes</string>
+    <string name="theme_unsaved_keep_editing">Keep editing</string>
+    <string name="theme_conflict_title">Theme updated elsewhere</string>
+    <string name="theme_conflict_body">Another update changed the same setting while you were editing.</string>
+    <string name="theme_conflict_reading_note">Shared reading preferences were also updated elsewhere. Saving as a new theme keeps the latest reading values for conflicting items and merges non-conflicting ones.</string>
+    <string name="theme_conflict_reload">Reload latest</string>
+    <string name="theme_conflict_save_copy">Save as new theme</string>
+    <string name="theme_deleted_elsewhere_title">Theme was deleted</string>
+    <string name="theme_deleted_elsewhere_body">This theme was removed elsewhere and can no longer be saved back. You can save your draft as a new theme or discard it.</string>
+    <string name="theme_deleted_elsewhere_discard">Discard &amp; leave</string>
+</resources>

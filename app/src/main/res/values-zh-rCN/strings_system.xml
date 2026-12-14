@@ -185,8 +185,6 @@
 
     <!-- ViewModel -->
     <string name="sys_app_identity_apply_failed">应用失败，请重试。桌面图标可能需要稍后刷新。</string>
-    <string name="sys_theme_image_process_failed">图片处理失败，请重试</string>
-    <string name="sys_theme_save_failed">保存失败，请重试</string>
     <string name="sys_detail_load_failed">加载失败，请重试</string>
     <string name="sys_detail_delete_failed">删除失败</string>
     <string name="sys_detail_no_text_to_check">这条短信没有可检查的正文</string>

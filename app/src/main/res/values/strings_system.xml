@@ -185,8 +185,6 @@
 
     <!-- ViewModel -->
     <string name="sys_app_identity_apply_failed">Failed to apply, please retry. Launcher icon may take a moment to refresh.</string>
-    <string name="sys_theme_image_process_failed">Image processing failed, please retry</string>
-    <string name="sys_theme_save_failed">Failed to save, please retry</string>
     <string name="sys_detail_load_failed">Failed to load, please retry</string>
     <string name="sys_detail_delete_failed">Failed to delete</string>
     <string name="sys_detail_no_text_to_check">There is no message text to check.</string>

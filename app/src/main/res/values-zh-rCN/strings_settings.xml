@@ -95,7 +95,7 @@
     <string name="settings_summary_spam_model_only">本地模型识别已开启</string>
     <string name="settings_summary_spam_keywords_only">仅关键词拦截生效（%1$d 个）</string>
     <string name="settings_summary_spam_none">未开启自动识别</string>
-    <string name="settings_summary_display">应用图标、语言、会话样式与通知</string>
+    <string name="settings_summary_display">应用图标、语言、主题与通知</string>
     <string name="settings_summary_resources_available">发现可用资源更新</string>
     <string name="settings_summary_resources_default">离线模型、卡片规则与发件方资料</string>
     <string name="settings_summary_backup_protected">恢复保护已开启，请确认恢复结果</string>
@@ -144,8 +144,7 @@
     <string name="settings_unread_badge_title">底部未读数量</string>
     <string name="settings_auto_hide_bottom_bar_title">滚动时隐藏底部栏</string>
     <string name="settings_section_display_conversations">会话列表与详情</string>
-    <string name="settings_conversation_appearance_title">会话详情显示</string>
-    <string name="settings_conversation_appearance_summary">气泡、背景、输入区域与 SIM 信息</string>
+    <string name="settings_theme_high_contrast">%1$s · 系统高对比度已开启，自定义样式已暂停</string>
     <string name="settings_time_format_title">短信时间显示格式</string>
     <string name="settings_time_format_humanized">人性化时间</string>
     <string name="settings_time_format_humanized_sample">5分钟前</string>
@@ -416,19 +415,13 @@
     <string name="settings_backup_finish_confirm_title">结束恢复保护</string>
     <string name="settings_backup_finish_confirm_body">会先暂停验证码自动删除，避免清理刚恢复的历史验证码；需要时可在设置中重新开启。已写入的短信保留，重新导入会去重。</string>
 
-    <!-- ConversationDetailCustomizationScreen -->
+    <!-- 主题编辑器与共用控件 -->
     <string name="settings_customization_saved">已保存</string>
-    <string name="settings_customization_mode_light">日间</string>
-    <string name="settings_customization_mode_dark">暗黑</string>
-    <string name="settings_customization_bubbles_section">消息气泡</string>
     <string name="settings_customization_received_text">接收文字颜色</string>
     <string name="settings_customization_received_bubble">接收气泡颜色</string>
     <string name="settings_customization_sent_text">发送文字颜色</string>
     <string name="settings_customization_sent_bubble">发送气泡颜色</string>
-    <string name="settings_customization_background_section">会话背景</string>
     <string name="settings_customization_same_bg_title">日间与暗黑共用背景</string>
-    <string name="settings_customization_same_bg_using_mode">使用%1$s背景</string>
-    <string name="settings_customization_same_bg_using_current">使用当前主题的背景</string>
     <string name="settings_customization_bg_colors_title">背景取色</string>
     <string name="settings_customization_bg_colors_off">跟随系统配色</string>
     <string name="settings_customization_bg_colors_missing">背景文件缺失，暂时使用系统颜色</string>
@@ -436,41 +429,12 @@
     <string name="settings_customization_bg_colors_loading">正在提取配色</string>
     <string name="settings_customization_bg_colors_applied">已应用背景配色</string>
     <string name="settings_customization_bg_colors_failed">图片取色失败，暂时使用系统颜色</string>
-    <string name="settings_customization_bg_select_controlled_title">背景图片由%1$s主题控制</string>
-    <string name="settings_customization_bg_select_controlled_summary">当前使用%1$s主题背景，本主题原设置已保留</string>
-    <string name="settings_customization_bg_select_missing_title">重新选择背景图片</string>
-    <string name="settings_customization_bg_select_missing_summary">背景文件缺失，请重新选择</string>
-    <string name="settings_customization_bg_select_change_title">更换背景图片</string>
-    <string name="settings_customization_bg_select_change_summary">已设置当前主题背景</string>
-    <string name="settings_customization_bg_select_choose_title">选择背景图片</string>
-    <string name="settings_customization_bg_select_choose_summary">仅覆盖消息列表区域</string>
-    <string name="settings_customization_bg_remove_title">移除背景图片</string>
-    <string name="settings_customization_bg_remove_controlled">关闭统一背景后恢复本主题原设置</string>
-    <string name="settings_customization_bg_remove_missing">可移除缺失引用或重新选择</string>
-    <string name="settings_customization_bg_remove_clear">清除当前主题背景</string>
-    <string name="settings_customization_bg_remove_none">当前未设置背景</string>
-    <string name="settings_customization_input_section">输入区域</string>
     <string name="settings_customization_input_bg">输入区域背景色</string>
     <string name="settings_customization_input_placeholder_label">提示文字</string>
     <string name="settings_input_placeholder_default_hint">请输入内容……</string>
-    <string name="settings_customization_msg_info_section">消息信息</string>
     <string name="settings_customization_show_sim">显示 SIM 信息</string>
     <string name="settings_customization_text_scale">文字缩放 %1$sx</string>
-    <string name="settings_customization_reset_section">恢复</string>
-    <string name="settings_customization_reset_current">恢复当前主题</string>
-    <string name="settings_customization_reset_light_summary">重置日间外观为应用内置</string>
-    <string name="settings_customization_reset_dark_summary">重置暗黑外观为应用内置</string>
-    <string name="settings_customization_reset_all">恢复全部</string>
-    <string name="settings_customization_reset_all_summary">重置日间、暗黑与全部非颜色项</string>
-    <string name="settings_customization_unsaved_title">有未保存的修改</string>
-    <string name="settings_customization_unsaved_body">离开后将丢失未保存的修改。</string>
-    <string name="settings_customization_save_exit">保存并退出</string>
-    <string name="settings_customization_discard">不保存</string>
     <string name="settings_customization_keep_editing">继续编辑</string>
-    <string name="settings_customization_reset_all_confirm_title">恢复全部默认？</string>
-    <string name="settings_customization_reset_all_confirm_body">将把日间、暗黑外观以及 SIM、提示文字和文字缩放重置为应用内置。仍需点击保存后才会生效。</string>
-    <string name="settings_customization_high_contrast_banner">系统高对比度文字已启用，颜色和背景图片自定义暂时不会生效</string>
-    <string name="settings_customization_color_builtin">应用内置</string>
     <string name="settings_customization_color_custom">自定义</string>
 
     <!-- ConversationSwipeActionUiText & SwipeActionSettingsScreen -->

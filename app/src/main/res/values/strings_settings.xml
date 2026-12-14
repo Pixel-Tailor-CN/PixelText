@@ -95,7 +95,7 @@
     <string name="settings_summary_spam_model_only">On-device model enabled</string>
     <string name="settings_summary_spam_keywords_only">Keyword blocking only (%1$d)</string>
     <string name="settings_summary_spam_none">Auto-detection disabled</string>
-    <string name="settings_summary_display">App icon, language, chat style, and notifications</string>
+    <string name="settings_summary_display">App icon, language, themes, and notifications</string>
     <string name="settings_summary_resources_available">Resource update available</string>
     <string name="settings_summary_resources_default">Offline model, card rules, and sender profiles</string>
     <string name="settings_summary_backup_protected">Restore protection active, review result</string>
@@ -144,8 +144,7 @@
     <string name="settings_unread_badge_title">Bottom bar unread badge</string>
     <string name="settings_auto_hide_bottom_bar_title">Hide bottom bar on scroll</string>
     <string name="settings_section_display_conversations">Conversations</string>
-    <string name="settings_conversation_appearance_title">Conversation appearance</string>
-    <string name="settings_conversation_appearance_summary">Bubbles, background, input bar, and SIM info</string>
+    <string name="settings_theme_high_contrast">%1$s · Custom styling paused for high-contrast text</string>
     <string name="settings_time_format_title">Message timestamp format</string>
     <string name="settings_time_format_humanized">Relative time</string>
     <string name="settings_time_format_humanized_sample">5 min ago</string>
@@ -416,19 +415,13 @@
     <string name="settings_backup_finish_confirm_title">End restore protection</string>
     <string name="settings_backup_finish_confirm_body">OTP auto-delete will stay paused to avoid removing newly restored codes; re-enable it in settings when ready. Written messages are kept and re-importing deduplicates them.</string>
 
-    <!-- ConversationDetailCustomizationScreen -->
+    <!-- 主题编辑器与共用控件 -->
     <string name="settings_customization_saved">Saved</string>
-    <string name="settings_customization_mode_light">Light</string>
-    <string name="settings_customization_mode_dark">Dark</string>
-    <string name="settings_customization_bubbles_section">Message bubbles</string>
     <string name="settings_customization_received_text">Incoming text color</string>
     <string name="settings_customization_received_bubble">Incoming bubble color</string>
     <string name="settings_customization_sent_text">Outgoing text color</string>
     <string name="settings_customization_sent_bubble">Outgoing bubble color</string>
-    <string name="settings_customization_background_section">Chat background</string>
     <string name="settings_customization_same_bg_title">Share background across light &amp; dark</string>
-    <string name="settings_customization_same_bg_using_mode">Using %1$s background</string>
-    <string name="settings_customization_same_bg_using_current">Using current theme\'s background</string>
     <string name="settings_customization_bg_colors_title">Dynamic colors from background</string>
     <string name="settings_customization_bg_colors_off">Follow system colors</string>
     <string name="settings_customization_bg_colors_missing">Background file missing; using system colors</string>
@@ -436,41 +429,12 @@
     <string name="settings_customization_bg_colors_loading">Extracting colors</string>
     <string name="settings_customization_bg_colors_applied">Background colors applied</string>
     <string name="settings_customization_bg_colors_failed">Failed to extract colors; using system colors</string>
-    <string name="settings_customization_bg_select_controlled_title">Controlled by %1$s theme</string>
-    <string name="settings_customization_bg_select_controlled_summary">Using %1$s theme background; this theme\'s original setting is preserved</string>
-    <string name="settings_customization_bg_select_missing_title">Reselect background</string>
-    <string name="settings_customization_bg_select_missing_summary">Background file missing; please reselect</string>
-    <string name="settings_customization_bg_select_change_title">Change background</string>
-    <string name="settings_customization_bg_select_change_summary">Background set for current theme</string>
-    <string name="settings_customization_bg_select_choose_title">Select background</string>
-    <string name="settings_customization_bg_select_choose_summary">Covers message list area only</string>
-    <string name="settings_customization_bg_remove_title">Remove background</string>
-    <string name="settings_customization_bg_remove_controlled">Restores original setting when shared background is turned off</string>
-    <string name="settings_customization_bg_remove_missing">Remove missing reference or reselect</string>
-    <string name="settings_customization_bg_remove_clear">Clear current theme background</string>
-    <string name="settings_customization_bg_remove_none">No background set</string>
-    <string name="settings_customization_input_section">Input bar</string>
     <string name="settings_customization_input_bg">Input bar background color</string>
     <string name="settings_customization_input_placeholder_label">Input placeholder</string>
     <string name="settings_input_placeholder_default_hint">Type a message…</string>
-    <string name="settings_customization_msg_info_section">Message info</string>
     <string name="settings_customization_show_sim">Show SIM info</string>
     <string name="settings_customization_text_scale">Text scale %1$sx</string>
-    <string name="settings_customization_reset_section">Reset</string>
-    <string name="settings_customization_reset_current">Reset current theme</string>
-    <string name="settings_customization_reset_light_summary">Reset light appearance to built-in</string>
-    <string name="settings_customization_reset_dark_summary">Reset dark appearance to built-in</string>
-    <string name="settings_customization_reset_all">Reset all</string>
-    <string name="settings_customization_reset_all_summary">Reset light, dark, and all non-color options</string>
-    <string name="settings_customization_unsaved_title">Unsaved changes</string>
-    <string name="settings_customization_unsaved_body">Unsaved changes will be lost if you leave.</string>
-    <string name="settings_customization_save_exit">Save &amp; exit</string>
-    <string name="settings_customization_discard">Discard</string>
     <string name="settings_customization_keep_editing">Keep editing</string>
-    <string name="settings_customization_reset_all_confirm_title">Reset all to default?</string>
-    <string name="settings_customization_reset_all_confirm_body">Resets light/dark appearances, SIM info, placeholder, and text scale to built-in. Tap Save to apply.</string>
-    <string name="settings_customization_high_contrast_banner">System high-contrast text is enabled; custom colors and backgrounds are temporarily inactive</string>
-    <string name="settings_customization_color_builtin">Built-in</string>
     <string name="settings_customization_color_custom">Custom</string>
 
     <!-- ConversationSwipeActionUiText & SwipeActionSettingsScreen -->

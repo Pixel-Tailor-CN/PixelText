@@ -52,6 +52,7 @@ import vip.mystery0.pixel.text.data.repository.ThemeConfigurationRepositoryImpl
 import vip.mystery0.pixel.text.data.repository.ThemeLibraryRepositoryImpl
 import vip.mystery0.pixel.text.data.theme.ThemeAssetStore
 import vip.mystery0.pixel.text.data.theme.ThemeLibraryStorage
+import vip.mystery0.pixel.text.data.theme.ThemePhotoReader
 import vip.mystery0.pixel.text.data.theme.createThemeMoshi
 import vip.mystery0.pixel.text.data.repository.VerificationCodeRepositoryImpl
 import vip.mystery0.pixel.text.data.repository.UnreadSmsCounter
@@ -81,7 +82,6 @@ import vip.mystery0.pixel.text.ui.message.search.SearchViewModel
 import vip.mystery0.pixel.text.ui.screen.mock.MockMessageFactory
 import vip.mystery0.pixel.text.ui.theme.HighTextContrastMonitor
 import vip.mystery0.pixel.text.viewmodel.ArchivedConversationListViewModel
-import vip.mystery0.pixel.text.viewmodel.ConversationDetailCustomizationViewModel
 import vip.mystery0.pixel.text.viewmodel.ConversationDetailViewModel
 import vip.mystery0.pixel.text.viewmodel.ConversationListViewModel
 import vip.mystery0.pixel.text.viewmodel.KeywordSpamViewModel
@@ -90,14 +90,19 @@ import vip.mystery0.pixel.text.viewmodel.SampleReportListViewModel
 import vip.mystery0.pixel.text.viewmodel.SampleReportDetailViewModel
 import vip.mystery0.pixel.text.viewmodel.SettingsViewModel
 import vip.mystery0.pixel.text.viewmodel.SpamConversationListViewModel
+import vip.mystery0.pixel.text.viewmodel.ThemeEditorViewModel
+import vip.mystery0.pixel.text.viewmodel.ThemeLibraryViewModel
 import vip.mystery0.pixel.text.viewmodel.VerificationCodeViewModel
 import vip.mystery0.pixel.text.viewmodel.UnreadBadgeViewModel
+import vip.mystery0.pixel.text.viewmodel.theme.ThemeImageColorExtractor
+import vip.mystery0.pixel.text.viewmodel.theme.ThemePhotoColorExtractor
 import vip.mystery0.pixel.text.worker.ResourceUpdateScheduler
 import vip.mystery0.pixel.text.worker.KeywordSpamRebuildScheduler
 import vip.mystery0.pixel.text.worker.VerificationCodeIndexScheduler
 import vip.mystery0.pixel.text.worker.VerificationCodeCleanupScheduler
 
 val appModule = module {
+    includes(themePackageModule)
     single<vip.mystery0.pixel.text.domain.repository.EngagementPromptRepository> {
         vip.mystery0.pixel.text.data.repository.EngagementPromptRepositoryImpl(androidContext())
     }
@@ -178,6 +183,7 @@ val appModule = module {
         ThemeConfigurationRepositoryImpl(get(), get(named("themeLibraryScope")))
     }
     single { HighTextContrastMonitor(androidContext()) }
+    single<ThemeImageColorExtractor> { ThemePhotoColorExtractor(ThemePhotoReader(androidContext())::read) }
     single { BundledResourceVersionProvider(androidContext()) }
     single { HubResourceStore(androidContext()) }
     single { SenderProfileStore(androidContext()) }
@@ -355,7 +361,19 @@ val appModule = module {
     viewModel { SpamConversationListViewModel(get(), get(), get(), androidContext()) }
     viewModel { ConversationDetailViewModel(get(), get(), androidApplication(), get(), get(), get(), get(), get()) }
     viewModel {
-        ConversationDetailCustomizationViewModel(get(), get(), get())
+        ThemeLibraryViewModel(
+            libraryRepository = get(),
+            assetRepository = get(),
+            highTextContrastEnabled = get<HighTextContrastMonitor>().enabled,
+        )
+    }
+    viewModel {
+        ThemeEditorViewModel(
+            libraryRepository = get(),
+            assetRepository = get(),
+            colorExtractor = get(),
+            highTextContrastEnabled = get<HighTextContrastMonitor>().enabled,
+        )
     }
     viewModel { SearchViewModel(get(), get()) }
     viewModel { SettingsViewModel(get(), get(), get(), get(), get(), get(), get(), get()) }

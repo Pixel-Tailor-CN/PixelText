@@ -5,9 +5,13 @@ import vip.mystery0.pixel.text.domain.hub.LearningFeedback
 import vip.mystery0.pixel.text.ui.screen.PersonalLearningScreen
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -25,15 +29,22 @@ import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 import vip.mystery0.pixel.text.domain.settings.AppSettingsRepository
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import vip.mystery0.pixel.text.domain.settings.NavigationTransitionStyle
@@ -43,10 +54,12 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.navArgument
+import kotlinx.coroutines.launch
 import vip.mystery0.pixel.text.domain.repository.ConversationContentFilter
+import vip.mystery0.pixel.text.domain.theme.ThemeLibraryLoadState
+import vip.mystery0.pixel.text.domain.theme.ThemeLibraryRepository
 import vip.mystery0.pixel.text.ui.message.search.SearchScreen
 import vip.mystery0.pixel.text.ui.screen.ArchivedConversationListScreen
-import vip.mystery0.pixel.text.ui.screen.ConversationDetailCustomizationScreen
 import vip.mystery0.pixel.text.ui.screen.ConversationDetailScreen
 import vip.mystery0.pixel.text.ui.screen.HomeScreen
 import vip.mystery0.pixel.text.ui.screen.KeywordSpamSettingsScreen
@@ -63,6 +76,11 @@ import vip.mystery0.pixel.text.ui.screen.SmsNotificationIconSettingsScreen
 import vip.mystery0.pixel.text.ui.screen.AppIdentitySettingsScreen
 import vip.mystery0.pixel.text.ui.screen.SpamConversationListScreen
 import vip.mystery0.pixel.text.ui.screen.SwipeActionSettingsScreen
+import vip.mystery0.pixel.text.ui.screen.theme.ThemeEditorScreen
+import vip.mystery0.pixel.text.ui.screen.theme.ThemeExportSheet
+import vip.mystery0.pixel.text.ui.screen.theme.ThemeImportScreen
+import vip.mystery0.pixel.text.ui.screen.theme.ThemeLibraryScreen
+import vip.mystery0.pixel.text.viewmodel.theme.ThemeEditorLaunchSpec
 
 /**
  * 通知点击等外部入口带过来的会话跳转目标。
@@ -258,9 +276,7 @@ fun AppNavigation(
                 onNavigateToKeywordSpam = {
                     navController.navigate("keyword_spam")
                 },
-                onNavigateToConversationDetailCustomization = {
-                    navController.navigate("conversation_detail_customization")
-                },
+                onNavigateToThemes = { navController.navigate(THEME_LIBRARY_ROUTE) },
                 resourceUpdateCheckRequestId = resourceUpdateCheckRequestId,
                 onResourceUpdateCheckRequestConsumed = {
                     resourceUpdateCheckRequestId = null
@@ -285,11 +301,7 @@ fun AppNavigation(
         composable("app_identity") {
             AppIdentitySettingsScreen(onNavigateBack = { navController.popBackStack() })
         }
-        composable("conversation_detail_customization") {
-            ConversationDetailCustomizationScreen(
-                onNavigateBack = { navController.popBackStack() },
-            )
-        }
+        themeDestinations(navController)
         composable("search") {
             SearchScreen(
                 onNavigateBack = { navController.popBackStack() },
@@ -315,6 +327,131 @@ fun AppNavigation(
         }
         composable("mock_messages") {
             vip.mystery0.pixel.text.ui.screen.mock.MockMessageScreen()
+        }
+    }
+}
+
+private fun NavGraphBuilder.themeDestinations(navController: NavHostController) {
+    composable(THEME_LIBRARY_ROUTE) { entry ->
+        // 只保存菜单所选安装 ID，切换活动项或从系统文件选择器返回都不重新推断目标。
+        var exportId by rememberSaveable { mutableStateOf<String?>(null) }
+        fun openEditor(spec: ThemeEditorLaunchSpec) {
+            if (navController.currentBackStackEntry == entry) {
+                navController.navigate(themeEditorRoute(spec))
+            }
+        }
+        fun openImport() {
+            if (navController.currentBackStackEntry == entry) {
+                navController.navigate(THEME_IMPORT_ROUTE)
+            }
+        }
+        ThemeLibraryScreen(
+            onNavigateBack = { navController.popThemeEntry(entry) },
+            onOpenEditor = ::openEditor,
+            onImport = ::openImport,
+            onExport = { exportId = it },
+            viewModel = koinViewModel(viewModelStoreOwner = entry),
+        )
+        exportId?.let { id ->
+            key(id) {
+                ThemeExportSheet(
+                    themeId = id,
+                    onDismiss = { exportId = null },
+                    onImport = {
+                        exportId = null
+                        openImport()
+                    },
+                    onEdit = { target ->
+                        exportId = null
+                        openEditor(ThemeEditorLaunchSpec.EditInstalled(target))
+                    },
+                )
+            }
+        }
+    }
+    composable(THEME_IMPORT_ROUTE) { entry ->
+        ThemeImportScreen(onNavigateBack = { navController.popThemeEntry(entry) })
+    }
+    composable(
+        route = THEME_EDITOR_ROUTE,
+        arguments = listOf(navArgument("source") { type = NavType.StringType }) +
+            listOf("id", "section", "seed").map { name ->
+                navArgument(name) {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                }
+            },
+    ) { entry ->
+        val spec = remember(entry) {
+            val args = entry.arguments
+            themeEditorLaunchSpec(
+                source = args?.getString("source"),
+                id = args?.getString("id"),
+                section = args?.getString("section"),
+                seed = args?.getString("seed"),
+            )
+        }
+        if (spec == null) {
+            LaunchedEffect(entry) { navController.popThemeEntry(entry) }
+        } else {
+            ThemeEditorScreen(
+                onNavigateBack = { navController.popThemeEntry(entry) },
+                viewModel = koinViewModel(viewModelStoreOwner = entry),
+                launchSpec = spec,
+            )
+        }
+    }
+    composable("conversation_detail_customization") { entry ->
+        LegacyDetailEditor(entry, onNavigateBack = { navController.popThemeEntry(entry) })
+    }
+}
+
+// 返回动画期间仍可能收到上一个页面的事件，只允许对应条目出栈。
+private fun NavHostController.popThemeEntry(entry: NavBackStackEntry) {
+    if (currentBackStackEntry == entry) popBackStack()
+}
+
+@Composable
+private fun LegacyDetailEditor(entry: NavBackStackEntry, onNavigateBack: () -> Unit) {
+    val repository = koinInject<ThemeLibraryRepository>()
+    val state by repository.loadState.collectAsStateWithLifecycle()
+    var boundId by rememberSaveable { mutableStateOf<String?>(null) }
+    val spec = legacyDetailLaunchSpec(boundId, state)
+    if (spec != null) {
+        // 仅读取首次就绪的活动项，编辑期间的外部切换不能改变草稿归属。
+        if (boundId == null) SideEffect { boundId = spec.themeId }
+        ThemeEditorScreen(
+            onNavigateBack = onNavigateBack,
+            viewModel = koinViewModel(viewModelStoreOwner = entry),
+            launchSpec = spec,
+        )
+        return
+    }
+
+    val scope = rememberCoroutineScope()
+    var retrying by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp), contentAlignment = Alignment.Center) {
+        Column(
+            modifier = Modifier.verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            if (state is ThemeLibraryLoadState.Failed && !retrying) {
+                Text(stringResource(R.string.theme_library_load_error_title))
+                TextButton(onClick = {
+                    retrying = true
+                    scope.launch {
+                        try {
+                            repository.retryLoad()
+                        } finally {
+                            retrying = false
+                        }
+                    }
+                }) { Text(stringResource(R.string.theme_action_retry)) }
+            } else {
+                Text(stringResource(R.string.theme_library_loading))
+            }
+            TextButton(onClick = onNavigateBack) { Text(stringResource(R.string.settings_action_back)) }
         }
     }
 }

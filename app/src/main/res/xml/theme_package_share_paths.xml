@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- 仅暴露专用主题分享缓存子目录，不暴露主题库、草稿、包工作区、附件或 cache 根。 -->
+    <cache-path
+        name="theme_package_share"
+        path="theme_package_share/" />
+</paths>

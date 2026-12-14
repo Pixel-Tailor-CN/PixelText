@@ -904,6 +904,31 @@
             android:exported="true"
             android:theme="@style/Theme.PixelText" />
 
+        <!-- 9. 独立离线主题包（.pttheme）外部预览与分享隔离入口 -->
+        <activity
+            android:name=".ThemePackageImportActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.PixelText">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" />
+                <data android:mimeType="application/vnd.pixeltext.theme+zip" />
+            </intent-filter>
+        </activity>
+
+        <provider
+            android:name=".data.theme.ThemePackageShareFileProvider"
+            android:authorities="${applicationId}.theme.share"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/theme_package_share_paths" />
+        </provider>
+
         <receiver
             android:name=".smartspacer.VerificationCodeSmartspacerActionReceiver"
             android:exported="false" />

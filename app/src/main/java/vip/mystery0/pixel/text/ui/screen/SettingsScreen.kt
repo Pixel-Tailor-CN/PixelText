@@ -132,20 +132,26 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.net.toUri
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import vip.mystery0.pixel.text.ui.screen.settings.SettingsPreference as Preference
 import vip.mystery0.pixel.text.ui.screen.settings.SettingsSwitchPreference as SwitchPreference
 import org.koin.androidx.compose.koinViewModel
+import org.koin.compose.koinInject
 import vip.mystery0.pixel.text.BuildConfig
 import vip.mystery0.pixel.text.R
 import vip.mystery0.pixel.text.domain.hub.ResourceUpdateDetail
 import vip.mystery0.pixel.text.domain.settings.MessageTimeDisplayFormat
 import vip.mystery0.pixel.text.domain.settings.SpamAutoAction
 import vip.mystery0.pixel.text.domain.settings.SmsNotificationIcon
+import vip.mystery0.pixel.text.domain.theme.BUILTIN_THEME_ID
+import vip.mystery0.pixel.text.domain.theme.ThemeLibraryLoadState
+import vip.mystery0.pixel.text.domain.theme.ThemeLibraryRepository
 import vip.mystery0.pixel.text.smartspacer.SmartspacerIntegration
 import vip.mystery0.pixel.text.ui.createDefaultSmsAppRequestIntent
 import vip.mystery0.pixel.text.ui.isDefaultSmsApp
+import vip.mystery0.pixel.text.ui.theme.LocalResolvedThemeRenderState
 import vip.mystery0.pixel.text.util.AppStrings
 import vip.mystery0.pixel.text.util.enableDebugMode
 import vip.mystery0.pixel.text.util.isDebugModeEnabled
@@ -216,6 +222,29 @@ private fun SpamLearningGuideBannerCard(onClick: () -> Unit) {
 }
 
 @Composable
+private fun ThemeSettingsSummary() {
+    val loadState by koinInject<ThemeLibraryRepository>().loadState.collectAsStateWithLifecycle()
+    val summary = when (val state = loadState) {
+        ThemeLibraryLoadState.Loading -> stringResource(R.string.theme_library_loading)
+        is ThemeLibraryLoadState.Failed -> stringResource(R.string.theme_library_load_error_title)
+        is ThemeLibraryLoadState.Ready -> {
+            val active = state.library.activeTheme()
+            val name = if (active.id == BUILTIN_THEME_ID) {
+                stringResource(R.string.theme_builtin_name)
+            } else {
+                active.displayName
+            }
+            if (LocalResolvedThemeRenderState.current?.highTextContrastEnabled == true) {
+                stringResource(R.string.settings_theme_high_contrast, name)
+            } else {
+                name
+            }
+        }
+    }
+    Text(summary)
+}
+
+@Composable
 fun SettingsScreen(
     viewModel: SettingsViewModel = koinViewModel(),
     engagementPromptViewModel: EngagementPromptViewModel = koinViewModel(),
@@ -236,7 +265,7 @@ fun SettingsScreen(
     onNavigateToDeveloperSupport: () -> Unit = {},
     onNavigateToDiagnosticReport: () -> Unit = {},
     onNavigateToSenderWhitelist: () -> Unit = {},
-    onNavigateToConversationDetailCustomization: () -> Unit = {},
+    onNavigateToThemes: () -> Unit = {},
     resourceUpdateCheckRequestId: Long? = null,
     onResourceUpdateCheckRequestConsumed: () -> Unit = {},
 ) {
@@ -487,14 +516,14 @@ fun SettingsScreen(
                 },
             )))
             add(SettingsSection("display_conversations", resources.getString(R.string.settings_section_display_conversations), listOf(
-                SettingsEntry("conversation_detail_customization") {
+                SettingsEntry("themes") {
                     Preference(
-                        title = { Text(stringResource(R.string.settings_conversation_appearance_title)) },
-                        summary = { Text(stringResource(R.string.settings_conversation_appearance_summary)) },
+                        title = { Text(stringResource(R.string.theme_library_title)) },
+                        summary = { ThemeSettingsSummary() },
                         icon = {
                             Icon(Icons.Rounded.Palette, contentDescription = null)
                         },
-                        onClick = onNavigateToConversationDetailCustomization,
+                        onClick = onNavigateToThemes,
                     )
                 },
                 SettingsEntry("message_time_display_format") {
