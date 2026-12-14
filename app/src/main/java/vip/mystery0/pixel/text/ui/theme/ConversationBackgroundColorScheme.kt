@@ -1,6 +1,5 @@
 package vip.mystery0.pixel.text.ui.theme
 
-import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Log
@@ -10,18 +9,14 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.core.graphics.scale
-import com.google.android.material.color.utilities.QuantizerCelebi
-import com.google.android.material.color.utilities.Score
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import vip.mystery0.pixel.text.domain.theme.ThemeMode
+import vip.mystery0.pixel.text.domain.theme.ThemePhotoColorQuantizer
 import java.io.File
 
 private const val TAG = "ConversationBgColors"
-private const val MAX_QUANTIZED_IMAGE_DIMENSION = 128
-private const val MAX_QUANTIZED_COLORS = 128
 private const val MAX_SEED_CACHE_ENTRIES = 16
 
 private val seedCacheLock = Any()
@@ -220,8 +215,8 @@ private fun putCachedSeedColor(stamp: String, color: Int) = synchronized(seedCac
     }
 }
 
-@SuppressLint("RestrictedApi")
 private fun extractSeedColor(file: File): Int? {
+    var decoded: Bitmap? = null
     return try {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.absolutePath, bounds)
@@ -231,46 +226,30 @@ private fun extractSeedColor(file: File): Int? {
         val sampleSize = calculateBoundedInSampleSize(
             srcWidth = bounds.outWidth,
             srcHeight = bounds.outHeight,
-            reqWidth = MAX_QUANTIZED_IMAGE_DIMENSION * 2,
-            reqHeight = MAX_QUANTIZED_IMAGE_DIMENSION * 2,
-            maxEdgePx = MAX_QUANTIZED_IMAGE_DIMENSION * 4,
+            reqWidth = ThemePhotoColorQuantizer.MAX_QUANTIZED_IMAGE_DIMENSION * 2,
+            reqHeight = ThemePhotoColorQuantizer.MAX_QUANTIZED_IMAGE_DIMENSION * 2,
+            maxEdgePx = ThemePhotoColorQuantizer.MAX_QUANTIZED_IMAGE_DIMENSION * 4,
         )
-        val decoded = BitmapFactory.decodeFile(
+        decoded = BitmapFactory.decodeFile(
             file.absolutePath,
             BitmapFactory.Options().apply {
                 inSampleSize = sampleSize
                 inPreferredConfig = Bitmap.Config.ARGB_8888
             },
         ) ?: return null
-        val bitmap = scaleForQuantization(decoded)
-        val pixels = IntArray(bitmap.width * bitmap.height)
-        bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
-        if (bitmap !== decoded) {
-            bitmap.recycle()
-        }
-        decoded.recycle()
-        val opaquePixels = pixels.filter { color -> color ushr 24 >= 0x80 }.toIntArray()
-        if (opaquePixels.isEmpty()) {
-            return null
-        }
-        Score.score(
-            QuantizerCelebi.quantize(opaquePixels, MAX_QUANTIZED_COLORS),
-        ).firstOrNull()
+        val width = decoded.width
+        val height = decoded.height
+        val pixels = IntArray(width * height)
+        decoded.getPixels(pixels, 0, width, 0, 0, width, height)
+        ThemePhotoColorQuantizer.extractSeedColor(
+            pixels = pixels,
+            width = width,
+            height = height,
+        )
     } catch (error: Exception) {
         Log.w(TAG, "background color extraction failed type=${error::class.java.simpleName}")
         null
+    } finally {
+        decoded?.recycle()
     }
-}
-
-private fun scaleForQuantization(bitmap: Bitmap): Bitmap {
-    val largestDimension = maxOf(bitmap.width, bitmap.height)
-    if (largestDimension <= MAX_QUANTIZED_IMAGE_DIMENSION) {
-        return bitmap
-    }
-    val scale = MAX_QUANTIZED_IMAGE_DIMENSION.toFloat() / largestDimension
-    return bitmap.scale(
-        (bitmap.width * scale).toInt().coerceAtLeast(1),
-        (bitmap.height * scale).toInt().coerceAtLeast(1),
-        true,
-    )
 }
