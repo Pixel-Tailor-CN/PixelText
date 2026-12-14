@@ -85,7 +85,7 @@
     <string name="theme_create_from_photo_sub">Extract colors for light and dark modes</string>
     <string name="theme_create_from_photo_note">Photo is not saved unless you choose to use it as background</string>
     <string name="theme_create_from_color">Create from color</string>
-    <string name="theme_create_from_color_sub">Pick a seed color to build a full palette</string>
+    <string name="theme_create_from_color_sub">Pick a theme color to build a full palette</string>
     <string name="theme_create_from_existing">Create from existing theme</string>
     <string name="theme_create_from_existing_sub">Start from an installed theme\'s current style</string>
     <string name="theme_create_pick_existing_title">Choose starting theme</string>
@@ -103,7 +103,7 @@
     <string name="theme_create_photo_unreadable_bg_body">Extracted colors are kept. Choose another photo to use as background.</string>
     <string name="theme_create_reselect_photo">Choose another photo</string>
     <string name="theme_create_pick_color_instead">Pick a color instead</string>
-    <string name="theme_create_seed_section">Seed color</string>
+    <string name="theme_create_seed_section">Theme color</string>
     <string name="theme_create_seed_custom">Custom</string>
     <string name="theme_photo_picker_unavailable">Couldn\'t open the photo picker. Try again later.</string>
     <string name="theme_create_existing_summary">Based on “%1$s”</string>
@@ -135,10 +135,10 @@
     <string name="theme_global_color_section">Color source</string>
     <string name="theme_global_color_dynamic">System dynamic color</string>
     <string name="theme_global_color_dynamic_sub">Adapts automatically to your system wallpaper</string>
-    <string name="theme_global_color_fixed">Fixed seed color</string>
+    <string name="theme_global_color_fixed">Fixed color</string>
     <string name="theme_global_color_fixed_sub">Consistent palette across devices</string>
     <string name="theme_global_same_seed">Share color across light &amp; dark</string>
-    <string name="theme_global_seed_color_title">Theme seed color</string>
+    <string name="theme_global_seed_color_title">Theme color</string>
     <string name="theme_global_seed_unset">Not set (using system color)</string>
     <string name="theme_global_bg_section">Global background</string>
     <string name="theme_global_bg_scope">Applies to conversation list and detail content areas only</string>
@@ -212,8 +212,8 @@
     <string name="theme_compare_diff_item_shared">%1$s · %2$s</string>
     <string name="theme_compare_diff_item_mode">%1$s (%2$s) · %3$s</string>
     <string name="theme_compare_field_color_source">Color source</string>
-    <string name="theme_compare_field_color_shared">Share seed color</string>
-    <string name="theme_compare_field_seed_color">Seed color</string>
+    <string name="theme_compare_field_color_shared">Share color across light &amp; dark</string>
+    <string name="theme_compare_field_seed_color">Theme color</string>
     <string name="theme_compare_field_global_bg">Global background</string>
     <string name="theme_compare_field_bg_sharing">Background sharing</string>
     <string name="theme_compare_field_list_bg">List background</string>

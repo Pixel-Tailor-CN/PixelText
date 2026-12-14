@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -30,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -51,8 +50,9 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import vip.mystery0.pixel.text.R
@@ -96,9 +96,9 @@ object ThemeShowcaseDefaults {
 private const val SHORT_VIEWPORT_HEIGHT_DP = 480
 private const val LARGE_FONT_SCALE_THRESHOLD = 1.3f
 private const val SIDE_BY_SIDE_CONTROLS_MIN_WIDTH_DP = 460
-private const val FLOW_CONTROLS_MAX_WIDTH_DP = 300
+private const val MAX_SAMPLE_FONT_SCALE = 1.1f
+private val SEGMENT_HORIZONTAL_PADDING = 6.dp
 private val MIN_PREVIEW_HEIGHT = 120.dp
-private val ESTIMATED_CONTROLS_HEIGHT = 60.dp
 
 /**
  * 统一的无导航主题实时预览组件，供主题库、创建、编辑对照与离线导入页复用。
@@ -221,6 +221,10 @@ fun ThemeShowcase(
 
     val density = LocalDensity.current
     val fontScale = density.fontScale
+    // 仅限制不可交互的微缩样张，页签和明暗切换沿用宿主字号。
+    val sampleDensity = remember(density.density, fontScale) {
+        Density(density.density, fontScale.coerceAtMost(MAX_SAMPLE_FONT_SCALE))
+    }
     val isLargeFont = fontScale >= LARGE_FONT_SCALE_THRESHOLD
     val windowHeightDp = with(density) { LocalWindowInfo.current.containerSize.height.toDp() }
     val isShortViewport = windowHeightDp < SHORT_VIEWPORT_HEIGHT_DP.dp
@@ -228,33 +232,25 @@ fun ThemeShowcase(
 
     BoxWithConstraints(modifier = modifier) {
         val availableWidth = maxWidth
+        val boundedHeight = constraints.hasBoundedHeight
         val fillAllocatedHeight = constraints.hasFixedHeight
         val defaultPreviewHeight = when {
             isShortViewport -> ThemeShowcaseDefaults.ShortViewportPreviewHeight
             isLargeFont -> ThemeShowcaseDefaults.LargeFontPreviewHeight
             else -> ThemeShowcaseDefaults.CompactPreviewHeight
         }
-        val boundedMaxPreviewHeight = if (constraints.hasBoundedHeight) {
-            val reserve = if (hasControls) ESTIMATED_CONTROLS_HEIGHT else 0.dp
-            (maxHeight - reserve).coerceAtLeast(MIN_PREVIEW_HEIGHT)
-        } else {
-            defaultPreviewHeight
-        }
-        val resolvedPreviewHeight = defaultPreviewHeight.coerceAtMost(boundedMaxPreviewHeight)
 
         Column(
             modifier = if (fillAllocatedHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            val previewModifier = if (fillAllocatedHeight) {
-                Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .heightIn(min = MIN_PREVIEW_HEIGHT)
-            } else {
-                Modifier
-                    .fillMaxWidth()
-                    .height(resolvedPreviewHeight)
+            // 限高时先测量可能换行的操作区，滚动页按样张的默认高度布局。
+            val previewModifier = when {
+                fillAllocatedHeight -> Modifier.fillMaxWidth().weight(1f).heightIn(min = MIN_PREVIEW_HEIGHT)
+                boundedHeight && hasControls -> Modifier.fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .height(defaultPreviewHeight)
+                else -> Modifier.fillMaxWidth().height(defaultPreviewHeight)
             }
 
             // 预览框作为单一合成语义单元暴露给无障碍服务，内部装饰禁止抢占焦点。
@@ -276,7 +272,7 @@ fun ThemeShowcase(
                 ),
             ) {
                 ProvideThemeModeConfiguration(mode = mode) {
-                    MaterialExpressiveTheme(colorScheme = animatedPreviewColorScheme) {
+                    ShowcaseSampleTheme(animatedPreviewColorScheme, sampleDensity) {
                         AnimatedContent(
                             targetState = activePage,
                             transitionSpec = {
@@ -327,6 +323,17 @@ fun ThemeShowcase(
 }
 
 @Composable
+private fun ShowcaseSampleTheme(
+    colorScheme: ColorScheme,
+    density: Density,
+    content: @Composable () -> Unit,
+) {
+    CompositionLocalProvider(LocalDensity provides density) {
+        MaterialExpressiveTheme(colorScheme = colorScheme, content = content)
+    }
+}
+
+@Composable
 private fun ShowcaseControlsBar(
     availableWidth: Dp,
     isLargeFont: Boolean,
@@ -336,7 +343,6 @@ private fun ShowcaseControlsBar(
     mode: ThemeMode,
     onModeChange: ((ThemeMode) -> Unit)?,
 ) {
-    val useFlow = isLargeFont || availableWidth < FLOW_CONTROLS_MAX_WIDTH_DP.dp
     val sideBySide = showPageSelector &&
         onModeChange != null &&
         !isLargeFont &&
@@ -351,13 +357,11 @@ private fun ShowcaseControlsBar(
             ShowcasePageSegmentedBar(
                 activePage = activePage,
                 onPageSelect = onPageSelect,
-                useFlow = false,
                 modifier = Modifier.weight(1.75f),
             )
             ShowcaseModeSegmentedBar(
                 mode = mode,
                 onModeChange = onModeChange,
-                useFlow = false,
                 modifier = Modifier.weight(1f),
             )
         }
@@ -370,7 +374,6 @@ private fun ShowcaseControlsBar(
                 ShowcasePageSegmentedBar(
                     activePage = activePage,
                     onPageSelect = onPageSelect,
-                    useFlow = useFlow,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -378,7 +381,6 @@ private fun ShowcaseControlsBar(
                 ShowcaseModeSegmentedBar(
                     mode = mode,
                     onModeChange = onModeChange,
-                    useFlow = useFlow,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -390,7 +392,6 @@ private fun ShowcaseControlsBar(
 private fun ShowcasePageSegmentedBar(
     activePage: ThemeShowcasePage,
     onPageSelect: (ThemeShowcasePage) -> Unit,
-    useFlow: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val groupDescription = stringResource(R.string.theme_showcase_cd_page_group)
@@ -401,7 +402,6 @@ private fun ShowcasePageSegmentedBar(
         options = options,
         selected = activePage,
         onSelect = onPageSelect,
-        useFlow = useFlow,
         groupContentDescription = groupDescription,
         selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
         selectedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -413,7 +413,6 @@ private fun ShowcasePageSegmentedBar(
 private fun ShowcaseModeSegmentedBar(
     mode: ThemeMode,
     onModeChange: (ThemeMode) -> Unit,
-    useFlow: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val groupDescription = stringResource(R.string.theme_showcase_cd_mode_group)
@@ -425,7 +424,6 @@ private fun ShowcaseModeSegmentedBar(
         options = options,
         selected = mode,
         onSelect = onModeChange,
-        useFlow = useFlow,
         groupContentDescription = groupDescription,
         selectedContainerColor = MaterialTheme.colorScheme.primary,
         selectedContentColor = MaterialTheme.colorScheme.onPrimary,
@@ -433,13 +431,11 @@ private fun ShowcaseModeSegmentedBar(
     )
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun <T> ShowcaseSegmentedBar(
     options: List<Pair<T, String>>,
     selected: T,
     onSelect: (T) -> Unit,
-    useFlow: Boolean,
     groupContentDescription: String,
     selectedContainerColor: Color,
     selectedContentColor: Color,
@@ -452,46 +448,45 @@ private fun <T> ShowcaseSegmentedBar(
         shape = ThemeShowcaseDefaults.ControlsContainerShape,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
-        if (useFlow) {
-            FlowRow(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .selectableGroup()
-                    .padding(horizontal = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                options.forEach { (option, label) ->
-                    ShowcaseSegmentedItem(
-                        label = label,
-                        isSelected = option == selected,
-                        selectedContainerColor = selectedContainerColor,
-                        selectedContentColor = selectedContentColor,
-                        onClick = { onSelect(option) },
-                        maxLines = 2,
-                        modifier = Modifier.weight(1f, fill = true),
-                    )
-                }
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxWidth()
+                .selectableGroup()
+                .padding(horizontal = 4.dp),
+        ) {
+            // 按选中态的完整标签计算等宽列数，避免中文按单字折行或切换时重排。
+            val measurer = rememberTextMeasurer()
+            val style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
+            val labelWidth = options.maxOf { (_, label) ->
+                measurer.measure(label, style, softWrap = false).size.width
             }
-        } else {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .selectableGroup()
-                    .padding(horizontal = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                options.forEach { (option, label) ->
-                    ShowcaseSegmentedItem(
-                        label = label,
-                        isSelected = option == selected,
-                        selectedContainerColor = selectedContainerColor,
-                        selectedContentColor = selectedContentColor,
-                        onClick = { onSelect(option) },
-                        maxLines = 1,
-                        modifier = Modifier.weight(1f),
-                    )
+            val gap = 4.dp
+            val columns = with(LocalDensity.current) {
+                val itemWidth = maxOf(
+                    48.dp.roundToPx(),
+                    labelWidth + 2 * SEGMENT_HORIZONTAL_PADDING.roundToPx(),
+                )
+                ((constraints.maxWidth + gap.roundToPx()) / (itemWidth + gap.roundToPx()))
+                    .coerceIn(1, options.size)
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+                options.chunked(columns).forEach { row ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(gap),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        row.forEach { (option, label) ->
+                            ShowcaseSegmentedItem(
+                                label = label,
+                                isSelected = option == selected,
+                                selectedContainerColor = selectedContainerColor,
+                                selectedContentColor = selectedContentColor,
+                                onClick = { onSelect(option) },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -505,7 +500,6 @@ private fun ShowcaseSegmentedItem(
     selectedContainerColor: Color,
     selectedContentColor: Color,
     onClick: () -> Unit,
-    maxLines: Int,
     modifier: Modifier = Modifier,
 ) {
     val pillColor by animateColorAsState(
@@ -543,7 +537,7 @@ private fun ShowcaseSegmentedItem(
             color = pillColor,
         ) {
             Box(
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                modifier = Modifier.padding(horizontal = SEGMENT_HORIZONTAL_PADDING, vertical = 6.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -552,8 +546,7 @@ private fun ShowcaseSegmentedItem(
                         fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                     ),
                     color = labelColor,
-                    maxLines = maxLines,
-                    overflow = TextOverflow.Ellipsis,
+                    maxLines = 1,
                     textAlign = TextAlign.Center,
                 )
             }

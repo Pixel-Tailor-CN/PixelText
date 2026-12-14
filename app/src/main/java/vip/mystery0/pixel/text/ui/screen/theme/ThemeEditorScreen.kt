@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -100,7 +101,9 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavBackStackEntry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -118,6 +121,7 @@ import vip.mystery0.pixel.text.domain.theme.ThemeListColorField
 import vip.mystery0.pixel.text.domain.theme.ThemeMode
 import vip.mystery0.pixel.text.domain.theme.ThemePreviewPage
 import vip.mystery0.pixel.text.domain.theme.ThemeTextValidationError
+import vip.mystery0.pixel.text.ui.THEME_EDITOR_ROUTE
 import vip.mystery0.pixel.text.ui.component.theme.CuratedThemeSeedColors
 import vip.mystery0.pixel.text.ui.component.theme.MetadataFocusRequest
 import vip.mystery0.pixel.text.ui.component.theme.ThemeColorPickerSheet
@@ -592,8 +596,14 @@ fun ThemeEditorScreen(
                     modifier = modifier,
                 )
             } else {
+                // 旧版详情入口也可能传入内置主题的详情分区，仅主题库的阅读入口需要定位。
+                val entry = LocalLifecycleOwner.current as? NavBackStackEntry
                 ThemeFullEditorContent(
                     ready = state,
+                    startAtReadingPreferences = !initialSectionSynced &&
+                        entry?.destination?.route == THEME_EDITOR_ROUTE &&
+                        launchSpec == ThemeEditorLaunchSpec.EditInstalled(BUILTIN_THEME_ID, ThemeEditorSection.DETAIL) &&
+                        state.section == ThemeEditorSection.DETAIL,
                     isReturningToCreateForm = state.isCreationFlow && showFullEditorInCreation,
                     globalColorScheme = globalColorScheme,
                     detailColorScheme = detailColorScheme,
@@ -1626,6 +1636,7 @@ private fun CreationStickyBottomBar(
 @Composable
 private fun ThemeFullEditorContent(
     ready: ThemeEditorUiState.Ready,
+    startAtReadingPreferences: Boolean,
     isReturningToCreateForm: Boolean,
     globalColorScheme: ColorScheme,
     detailColorScheme: ColorScheme,
@@ -1658,6 +1669,18 @@ private fun ThemeFullEditorContent(
         val isExpanded = widthClass == ThemeWindowWidthClass.EXPANDED
 
         val moveHeaderIntoForm = maxWidth < 480.dp || LocalDensity.current.fontScale >= 1.3f
+        // 只设首次布局的起点，后续滚动、切分区和恢复位置都交给列表自身。
+        val initialItemIndex = if (startAtReadingPreferences) {
+            var index = 2 // 分区条和详情外观
+            if (moveHeaderIntoForm) index++
+            if (!isExpanded) {
+                index += 2 // 内置主题提示和预览
+                if (ready.highTextContrastEnabled) index++
+            }
+            index
+        } else {
+            0
+        }
         val title: @Composable () -> Unit = {
             Column {
                 Text(
@@ -1665,7 +1688,7 @@ private fun ThemeFullEditorContent(
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.semantics { heading() },
                 )
-                if (ready.hasUnsavedChanges) {
+                if (ready.hasUnsavedChanges && ready.unsavedChangeCount > 0) {
                     Text(
                         text = pluralStringResource(
                             R.plurals.theme_editor_unsaved_count,
@@ -1804,6 +1827,7 @@ private fun ThemeFullEditorContent(
                     VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
                     LazyColumn(
+                        state = rememberLazyListState(initialFirstVisibleItemIndex = initialItemIndex),
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight(),
@@ -1828,8 +1852,12 @@ private fun ThemeFullEditorContent(
                                 onExtractSeedFromPhoto = onExtractSeedFromPhoto,
                                 onPickBackground = onPickBackground,
                                 onOpenColorPicker = onOpenColorPicker,
-                                onRequestRestoreAll = onRequestRestoreAll,
                             )
+                        }
+                        if (ready.section == ThemeEditorSection.DETAIL) {
+                            item(key = "reading_preferences") {
+                                DetailReadingSectionContent(ready, viewModel, onRequestRestoreAll)
+                            }
                         }
                         item(key = "nav_spacer") {
                             Spacer(modifier = Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
@@ -1847,6 +1875,7 @@ private fun ThemeFullEditorContent(
                 }
 
                 LazyColumn(
+                    state = rememberLazyListState(initialFirstVisibleItemIndex = initialItemIndex),
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(innerPadding)
@@ -1904,8 +1933,13 @@ private fun ThemeFullEditorContent(
                                 onExtractSeedFromPhoto = onExtractSeedFromPhoto,
                                 onPickBackground = onPickBackground,
                                 onOpenColorPicker = onOpenColorPicker,
-                                onRequestRestoreAll = onRequestRestoreAll,
                             )
+                        }
+                    }
+
+                    if (ready.section == ThemeEditorSection.DETAIL) {
+                        item(key = "reading_preferences") {
+                            DetailReadingSectionContent(ready, viewModel, onRequestRestoreAll, formModifier)
                         }
                     }
 
@@ -1929,7 +1963,6 @@ private fun ActiveEditorSectionBody(
     onExtractSeedFromPhoto: () -> Unit,
     onPickBackground: (ThemeBackgroundScope) -> Unit,
     onOpenColorPicker: (EditorColorDialogTarget) -> Unit,
-    onRequestRestoreAll: () -> Unit,
 ) {
     when (ready.section) {
         ThemeEditorSection.GLOBAL -> GlobalEditorSectionContent(
@@ -1956,7 +1989,6 @@ private fun ActiveEditorSectionBody(
             viewModel = viewModel,
             onPickDetailBackground = { onPickBackground(ThemeBackgroundScope.DETAIL) },
             onOpenColorPicker = onOpenColorPicker,
-            onRequestRestoreAll = onRequestRestoreAll,
         )
     }
 }

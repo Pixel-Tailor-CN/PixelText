@@ -75,6 +75,7 @@ import vip.mystery0.pixel.text.domain.theme.ThemeListColorField
 import vip.mystery0.pixel.text.domain.theme.ThemeMode
 import vip.mystery0.pixel.text.domain.theme.ThemeToggleOverride
 import vip.mystery0.pixel.text.ui.component.theme.ThemeSegmentedSelector
+import vip.mystery0.pixel.text.ui.component.theme.displayName
 import vip.mystery0.pixel.text.ui.component.theme.toThemeHex
 import vip.mystery0.pixel.text.ui.theme.BackgroundCustomizationUiStatus
 import vip.mystery0.pixel.text.ui.theme.resolveConversationDetailDefaultColors
@@ -570,12 +571,9 @@ internal fun DetailEditorSectionContent(
     viewModel: ThemeEditorViewModel,
     onPickDetailBackground: () -> Unit,
     onOpenColorPicker: (EditorColorDialogTarget) -> Unit,
-    onRequestRestoreAll: () -> Unit,
 ) {
     val visuals = ready.previewVisuals
     val visualEnabled = !ready.highTextContrastEnabled && !ready.isSaving && !ready.isTargetMissing
-    val readingEnabled = !ready.isSaving && !ready.isTargetMissing
-    val modeLabel = modeDisplayLabel(ready.previewMode)
     val detailBgSlot = ready.backgroundStatus(ThemeBackgroundScope.DETAIL, ready.previewMode)
     val defaults = resolveConversationDetailDefaultColors(
         colorScheme = detailColorScheme,
@@ -686,7 +684,19 @@ internal fun DetailEditorSectionContent(
                 },
             )
         }
+    }
+}
 
+@Composable
+internal fun DetailReadingSectionContent(
+    ready: ThemeEditorUiState.Ready,
+    viewModel: ThemeEditorViewModel,
+    onRequestRestoreAll: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val readingEnabled = !ready.isSaving && !ready.isTargetMissing
+    val modeLabel = modeDisplayLabel(ready.previewMode)
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(18.dp)) {
         // 个人阅读偏好（所有主题共用，高对比度模式下始终可用）
         Surface(
             modifier = Modifier.fillMaxWidth(),
@@ -1343,7 +1353,7 @@ private fun formatColorReferenceLabel(reference: ThemeColorReference?): String {
     return when (reference.type) {
         ThemeColorType.MATERIAL_ROLE -> {
             val role = MaterialColorRole.fromStorageValue(reference.value)
-            role?.let { "MD3 · ${it.storageValue}" }
+            role?.displayName()
                 ?: stringResource(R.string.theme_color_label_follow_global)
         }
         ThemeColorType.CUSTOM_ARGB -> reference.value.ifBlank {

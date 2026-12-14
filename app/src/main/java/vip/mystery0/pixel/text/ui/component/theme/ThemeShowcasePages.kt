@@ -35,16 +35,18 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -114,7 +116,11 @@ internal fun ShowcaseConversationListPage(
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val showFullChrome = maxHeight >= FULL_LIST_CHROME_MIN_HEIGHT
         val showTopBar = maxHeight >= COMPACT_LIST_TOP_BAR_THRESHOLD
-        val largeFont = LocalDensity.current.fontScale >= 1.3f
+        val rowPadding = if (maxHeight < ThemeShowcaseDefaults.CompactPreviewHeight || showFullChrome) {
+            4.dp
+        } else {
+            8.dp
+        }
 
         Column(modifier = Modifier.fillMaxSize()) {
             if (showTopBar) {
@@ -146,21 +152,31 @@ internal fun ShowcaseConversationListPage(
                     )
                 }
 
-                Column(
+                // 为浮动按钮单独留位，按自然行高逐行放置，剩余空间不足时跳过整行。
+                Layout(
                     modifier = Modifier
                         .fillMaxSize()
-                        .verticalScroll(rememberScrollState()),
-                ) {
-                    rows.forEach { item ->
-                        ShowcaseConversationRowItem(
-                            item = item,
-                            listStyle = listStyle,
-                            largeFont = largeFont,
-                            highTextContrastEnabled = highTextContrastEnabled,
-                        )
-                    }
-                    if (showFullChrome) {
-                        Spacer(modifier = Modifier.height(48.dp))
+                        .padding(bottom = if (showFullChrome) 48.dp else 0.dp),
+                    content = {
+                        rows.forEach { item ->
+                            ShowcaseConversationRowItem(
+                                item = item,
+                                listStyle = listStyle,
+                                verticalPadding = rowPadding,
+                                highTextContrastEnabled = highTextContrastEnabled,
+                            )
+                        }
+                    },
+                ) { measurables, constraints ->
+                    val rowConstraints = constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity)
+                    val items = measurables.map { it.measure(rowConstraints) }
+                    layout(constraints.maxWidth, constraints.maxHeight) {
+                        var top = 0
+                        for (item in items) {
+                            if (top + item.height > constraints.maxHeight) break
+                            item.placeRelative(0, top)
+                            top += item.height
+                        }
                     }
                 }
 
@@ -206,7 +222,7 @@ internal fun ShowcaseConversationListPage(
 private fun ShowcaseConversationRowItem(
     item: SyntheticConversationRow,
     listStyle: ResolvedConversationListStyle,
-    largeFont: Boolean,
+    verticalPadding: Dp,
     highTextContrastEnabled: Boolean,
 ) {
     val colorSpec = tween<Color>(ThemeShowcaseDefaults.COLOR_ANIMATION_MILLIS)
@@ -259,7 +275,7 @@ private fun ShowcaseConversationRowItem(
                 Modifier
             },
         )
-        .padding(horizontal = 12.dp, vertical = 9.dp)
+        .padding(horizontal = 12.dp, vertical = verticalPadding)
 
     Row(
         modifier = rowModifier,
@@ -301,7 +317,7 @@ private fun ShowcaseConversationRowItem(
                         MaterialTheme.typography.bodyMedium
                     },
                     color = senderColor,
-                    maxLines = if (largeFont) 2 else 1,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
@@ -336,7 +352,7 @@ private fun ShowcaseConversationRowItem(
                     text = item.snippet,
                     style = MaterialTheme.typography.bodySmall,
                     color = summaryColor,
-                    maxLines = if (largeFont) 2 else 1,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
@@ -410,6 +426,18 @@ internal fun ShowcaseConversationDetailPage(
     background: LoadedThemeBackground,
     highTextContrastEnabled: Boolean,
 ) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        ShowcaseDetailContent(detailStyle, background, highTextContrastEnabled, maxHeight)
+    }
+}
+
+@Composable
+private fun ShowcaseDetailContent(
+    detailStyle: ResolvedConversationDetailStyle,
+    background: LoadedThemeBackground,
+    highTextContrastEnabled: Boolean,
+    height: Dp,
+) {
     val msg1 = stringResource(R.string.settings_preview_msg_1)
     val msg2 = stringResource(R.string.settings_preview_msg_2)
     val msg3 = stringResource(R.string.settings_preview_msg_3)
@@ -423,28 +451,30 @@ internal fun ShowcaseConversationDetailPage(
     )
 
     Column(modifier = Modifier.fillMaxSize()) {
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            color = MaterialTheme.colorScheme.background,
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+        if (height >= 188.dp) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color = MaterialTheme.colorScheme.background,
             ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.size(16.dp),
-                )
-                Text(
-                    text = stringResource(R.string.theme_showcase_list_sender_1),
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.onBackground,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.theme_showcase_list_sender_1),
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.onBackground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
 
@@ -461,14 +491,15 @@ internal fun ShowcaseConversationDetailPage(
                 )
             }
 
+            // 先为收发双方平分空间，只有高预览框才展示第三条消息。
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
             ) {
                 ShowcaseMessageBubble(
+                    modifier = Modifier.weight(1f, fill = false),
                     content = msg1,
                     isReceived = true,
                     timeLabel = SYNTHETIC_TIME_10_21,
@@ -480,6 +511,7 @@ internal fun ShowcaseConversationDetailPage(
                     highTextContrastEnabled = highTextContrastEnabled,
                 )
                 ShowcaseMessageBubble(
+                    modifier = Modifier.weight(1f, fill = false),
                     content = msg2,
                     isReceived = false,
                     timeLabel = SYNTHETIC_TIME_10_22,
@@ -490,57 +522,62 @@ internal fun ShowcaseConversationDetailPage(
                     textColor = detailStyle.originalMessage.sentTextColor,
                     highTextContrastEnabled = highTextContrastEnabled,
                 )
-                ShowcaseMessageBubble(
-                    content = msg3,
-                    isReceived = true,
-                    timeLabel = SYNTHETIC_TIME_10_23,
-                    simName = sim1,
-                    showSimInfo = detailStyle.showSimInfo,
-                    textScale = detailStyle.textScale,
-                    bubbleColor = detailStyle.originalMessage.receivedBubbleColor,
-                    textColor = detailStyle.originalMessage.receivedTextColor,
-                    highTextContrastEnabled = highTextContrastEnabled,
-                )
+                if (height >= 300.dp) {
+                    ShowcaseMessageBubble(
+                        modifier = Modifier.weight(1f, fill = false),
+                        content = msg3,
+                        isReceived = true,
+                        timeLabel = SYNTHETIC_TIME_10_23,
+                        simName = sim1,
+                        showSimInfo = detailStyle.showSimInfo,
+                        textScale = detailStyle.textScale,
+                        bubbleColor = detailStyle.originalMessage.receivedBubbleColor,
+                        textColor = detailStyle.originalMessage.receivedTextColor,
+                        highTextContrastEnabled = highTextContrastEnabled,
+                    )
+                }
             }
         }
 
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            color = MaterialTheme.colorScheme.background,
-        ) {
+        if (height >= 150.dp) {
             Surface(
-                color = inputBackgroundColor,
-                shape = RoundedCornerShape(24.dp),
-                border = if (highTextContrastEnabled) {
-                    BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-                } else {
-                    null
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                modifier = Modifier.fillMaxWidth(),
+                color = MaterialTheme.colorScheme.background,
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                Surface(
+                    color = inputBackgroundColor,
+                    shape = RoundedCornerShape(24.dp),
+                    border = if (highTextContrastEnabled) {
+                        BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                    } else {
+                        null
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
                 ) {
-                    Text(
-                        text = detailStyle.inputPlaceholder.ifBlank {
-                            stringResource(R.string.settings_input_placeholder_default_hint)
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.Send,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(16.dp),
-                    )
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = detailStyle.inputPlaceholder.ifBlank {
+                                stringResource(R.string.settings_input_placeholder_default_hint)
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.Send,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
                 }
             }
         }
@@ -558,6 +595,7 @@ private fun ShowcaseMessageBubble(
     bubbleColor: Color,
     textColor: Color,
     highTextContrastEnabled: Boolean,
+    modifier: Modifier = Modifier,
 ) {
     val animatedBubbleColor by animateColorAsState(
         targetValue = bubbleColor,
@@ -571,12 +609,6 @@ private fun ShowcaseMessageBubble(
     )
 
     val baseStyle = MaterialTheme.typography.bodyMedium
-    val scaledFontSize = remember(baseStyle.fontSize, textScale) {
-        baseStyle.fontSize.scaledBy(textScale)
-    }
-    val scaledLineHeight = remember(baseStyle.lineHeight, textScale) {
-        baseStyle.lineHeight.scaledBy(textScale)
-    }
 
     val alignment = if (isReceived) Alignment.Start else Alignment.End
     val arrangement = if (isReceived) Arrangement.Start else Arrangement.End
@@ -587,11 +619,11 @@ private fun ShowcaseMessageBubble(
     }
 
     Column(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         horizontalAlignment = alignment,
     ) {
         Box(
-            modifier = Modifier.fillMaxWidth(0.86f),
+            modifier = Modifier.weight(1f, fill = false).fillMaxWidth(0.86f),
             contentAlignment = if (isReceived) Alignment.CenterStart else Alignment.CenterEnd,
         ) {
             Surface(
@@ -604,22 +636,30 @@ private fun ShowcaseMessageBubble(
                 },
                 modifier = Modifier.widthIn(max = 280.dp),
             ) {
-                Text(
-                    text = content,
-                    style = baseStyle.copy(
-                        color = animatedTextColor,
-                        fontSize = scaledFontSize,
-                        lineHeight = scaledLineHeight,
-                    ),
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                )
+                BoxWithConstraints(modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)) {
+                    // 时间和 SIM 标记已占位，正文按剩余高度显示整行，至少保留一行。
+                    val lineHeight = with(LocalDensity.current) { baseStyle.lineHeight.toPx() }
+                    val scale = minOf(textScale, constraints.maxHeight / lineHeight)
+                    val scaledLineHeight = baseStyle.lineHeight.scaledBy(scale)
+                    val linePixels = with(LocalDensity.current) { scaledLineHeight.roundToPx() }
+                    Text(
+                        text = content,
+                        style = baseStyle.copy(
+                            color = animatedTextColor,
+                            fontSize = baseStyle.fontSize.scaledBy(scale),
+                            lineHeight = scaledLineHeight,
+                        ),
+                        maxLines = (constraints.maxHeight / linePixels.coerceAtLeast(1)).coerceAtLeast(1),
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
 
         Row(
             modifier = Modifier
                 .fillMaxWidth(0.86f)
-                .padding(top = 3.dp),
+                .padding(top = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = arrangement,
         ) {
