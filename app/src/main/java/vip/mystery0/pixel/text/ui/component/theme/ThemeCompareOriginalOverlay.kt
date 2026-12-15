@@ -478,7 +478,7 @@ private fun ThemeCompareField.labelRes(): Int = when (this) {
     ThemeCompareField.LIGHT_SEED,
     ThemeCompareField.DARK_SEED,
     -> R.string.theme_compare_field_seed_color
-    ThemeCompareField.SHAPES_CORNERS -> R.string.theme_editor_tab_shapes
+    ThemeCompareField.SHAPES_CORNERS -> R.string.theme_element_corners_section
     ThemeCompareField.TYPOGRAPHY -> R.string.theme_typography_section
     ThemeCompareField.CHROME -> R.string.theme_chrome_section
     ThemeCompareField.GLOBAL_BACKGROUND -> R.string.theme_compare_field_global_bg

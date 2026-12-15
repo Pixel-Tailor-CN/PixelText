@@ -259,13 +259,13 @@ fun computeThemeCompareChanges(
         add(ThemeCompareDiffEntry(ThemeEditorSection.GLOBAL, null, ThemeCompareField.AMOLED_DARK, ThemeCompareChangeKind.MODIFIED))
     }
     if (!overrides.shapes.isEmpty() && original.shapes != effective.shapes) {
-        add(ThemeCompareDiffEntry(ThemeEditorSection.SHAPES_TYPOGRAPHY, null, ThemeCompareField.SHAPES_CORNERS, ThemeCompareChangeKind.MODIFIED))
+        add(ThemeCompareDiffEntry(ThemeEditorSection.GLOBAL, null, ThemeCompareField.SHAPES_CORNERS, ThemeCompareChangeKind.MODIFIED))
     }
     if (!overrides.typography.isEmpty() && original.typography != effective.typography) {
-        add(ThemeCompareDiffEntry(ThemeEditorSection.SHAPES_TYPOGRAPHY, null, ThemeCompareField.TYPOGRAPHY, ThemeCompareChangeKind.MODIFIED))
+        add(ThemeCompareDiffEntry(ThemeEditorSection.GLOBAL, null, ThemeCompareField.TYPOGRAPHY, ThemeCompareChangeKind.MODIFIED))
     }
     if (!overrides.chrome.isEmpty() && original.chrome != effective.chrome) {
-        add(ThemeCompareDiffEntry(ThemeEditorSection.SHAPES_TYPOGRAPHY, null, ThemeCompareField.CHROME, ThemeCompareChangeKind.MODIFIED))
+        add(ThemeCompareDiffEntry(ThemeEditorSection.GLOBAL, null, ThemeCompareField.CHROME, ThemeCompareChangeKind.MODIFIED))
     }
     if (overrides.colorSource.useSameSeed != ThemeToggleOverride.UNSET &&
         original.colorSource.useSameSeed != effective.colorSource.useSameSeed
@@ -424,7 +424,7 @@ fun computeThemeCompareChanges(
         (original.detail.smartCardStyle != effective.detail.smartCardStyle ||
             original.detail.smartCardOpacity != effective.detail.smartCardOpacity)
     ) {
-        add(ThemeCompareDiffEntry(ThemeEditorSection.DETAIL, null, ThemeCompareField.DETAIL_SMART_CARD, ThemeCompareChangeKind.MODIFIED))
+        add(ThemeCompareDiffEntry(ThemeEditorSection.SMART_CARDS, null, ThemeCompareField.DETAIL_SMART_CARD, ThemeCompareChangeKind.MODIFIED))
     }
     if (overrides.detail.inputPlaceholder != null && original.detail.inputPlaceholder != effective.detail.inputPlaceholder) {
         add(ThemeCompareDiffEntry(ThemeEditorSection.DETAIL, null, ThemeCompareField.DETAIL_PLACEHOLDER, ThemeCompareChangeKind.MODIFIED))

@@ -2182,6 +2182,50 @@ class ThemeEditorViewModel : ViewModel {
         publishReadyState()
     }
 
+    fun restoreSmartCards() {
+        val current = editableSessionOrNull() ?: return
+        when (val m = current.mode) {
+            is SessionMode.Creation -> {
+                val baseDetail = m.initialTemplate.detail
+                val baseShapes = m.initialTemplate.shapes
+                m.draftVisuals = m.draftVisuals.copy(
+                    detail = m.draftVisuals.detail.copy(
+                        smartCardStyle = baseDetail.smartCardStyle,
+                        smartCardOpacity = baseDetail.smartCardOpacity,
+                    ),
+                    shapes = m.draftVisuals.shapes.copy(
+                        cardCornerDp = baseShapes.cardCornerDp,
+                    ),
+                )
+            }
+            is SessionMode.EditBuiltin -> {
+                val baseDetail = m.baseVisuals.detail
+                val baseShapes = m.baseVisuals.shapes
+                m.draftVisuals = m.draftVisuals.copy(
+                    detail = m.draftVisuals.detail.copy(
+                        smartCardStyle = baseDetail.smartCardStyle,
+                        smartCardOpacity = baseDetail.smartCardOpacity,
+                    ),
+                    shapes = m.draftVisuals.shapes.copy(
+                        cardCornerDp = baseShapes.cardCornerDp,
+                    ),
+                )
+            }
+            is SessionMode.EditExisting -> {
+                m.draftOverrides = m.draftOverrides.copy(
+                    detail = m.draftOverrides.detail.copy(
+                        smartCardStyle = null,
+                        smartCardOpacity = null,
+                    ),
+                    shapes = m.draftOverrides.shapes.copy(
+                        cardCornerDp = null,
+                    ),
+                )
+            }
+        }
+        publishReadyState()
+    }
+
     fun restoreBackground(scope: ThemeBackgroundScope, mode: ThemeMode) {
         val current = editableSessionOrNull() ?: return
         cancelPick(PickSlotKey.Background(scope, mode))
@@ -3001,7 +3045,7 @@ class ThemeEditorViewModel : ViewModel {
 
     private fun scopeForSection(section: ThemeEditorSection): ThemeBackgroundScope = when (section) {
         ThemeEditorSection.GLOBAL,
-        ThemeEditorSection.SHAPES_TYPOGRAPHY,
+        ThemeEditorSection.SMART_CARDS,
         -> ThemeBackgroundScope.GLOBAL
         ThemeEditorSection.LIST -> ThemeBackgroundScope.LIST
         ThemeEditorSection.DETAIL -> ThemeBackgroundScope.DETAIL

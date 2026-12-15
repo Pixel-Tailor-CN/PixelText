@@ -9,12 +9,12 @@ enum class ThemePreviewPage {
     VERIFICATION_CODE,
 }
 
-/** 主题编辑器四大分区：色彩背景、形状排版、会话列表、会话详情。 */
+/** 主题编辑器四大分区：全局、会话列表、会话详情、智能卡片。 */
 enum class ThemeEditorSection {
     GLOBAL,
-    SHAPES_TYPOGRAPHY,
     LIST,
     DETAIL,
+    SMART_CARDS,
 }
 
 /** 会话列表可单独覆盖的颜色字段。 */

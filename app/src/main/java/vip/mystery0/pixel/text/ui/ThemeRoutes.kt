@@ -42,10 +42,9 @@ internal fun themeEditorLaunchSpec(
 ): ThemeEditorLaunchSpec? {
     return when (source) {
         "edit" -> {
-            val initial = if (section == null) {
-                ThemeEditorSection.GLOBAL
-            } else {
-                ThemeEditorSection.entries.firstOrNull { it.name.lowercase() == section } ?: return null
+            val initial = when (section) {
+                null, "shapes_typography" -> ThemeEditorSection.GLOBAL
+                else -> ThemeEditorSection.entries.firstOrNull { it.name.lowercase() == section } ?: return null
             }
             ThemeEditorLaunchSpec.EditInstalled(decodeThemeId(id) ?: return null, initial)
         }

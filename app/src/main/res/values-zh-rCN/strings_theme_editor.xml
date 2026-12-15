@@ -124,10 +124,10 @@
     </plurals>
     <string name="theme_editor_high_contrast_banner">系统高对比度文字已开启，自定义颜色和背景已暂停，关闭后自动恢复。</string>
     <string name="theme_editor_builtin_notice">内置默认主题不可覆盖，保存修改将创建为新主题。</string>
-    <string name="theme_editor_tab_global">色彩背景</string>
-    <string name="theme_editor_tab_shapes">形状排版</string>
+    <string name="theme_editor_tab_global">全局</string>
     <string name="theme_editor_tab_list">会话列表</string>
     <string name="theme_editor_tab_detail">会话详情</string>
+    <string name="theme_editor_tab_smart_cards">智能卡片</string>
     <string name="theme_editor_collapse_preview">收起预览</string>
     <string name="theme_editor_expand_preview">展开预览</string>
     <string name="theme_editor_saved_applied">已保存并应用</string>
@@ -157,7 +157,7 @@
     <string name="theme_amoled_dark_title">纯黑暗黑模式</string>
     <string name="theme_amoled_dark_sub">暗黑模式使用纯黑背景以适配 OLED 屏幕</string>
     <string name="theme_global_bg_section">全局背景</string>
-    <string name="theme_global_bg_scope">仅作用于会话列表与会话详情的内容区</string>
+    <string name="theme_global_bg_scope">作用于会话列表、会话详情与智能卡片的内容区</string>
     <string name="theme_global_bg_active">已设置背景图片</string>
     <string name="theme_global_bg_none">不使用图片</string>
     <string name="theme_global_bg_missing">全局背景图片缺失或损坏</string>
@@ -193,6 +193,8 @@
     <string name="theme_font_scale_title">主题字体字号</string>
     <string name="theme_line_height_title">自定义行距</string>
     <string name="theme_chrome_section">导航与悬浮按钮</string>
+    <string name="theme_list_fab_section">悬浮新建按钮</string>
+    <string name="theme_global_surface_blend_section">栏位融合</string>
     <string name="theme_fab_shape_title">新建按钮形状</string>
     <string name="theme_fab_shape_rounded">圆角矩形</string>
     <string name="theme_fab_shape_pill">胶囊</string>
@@ -296,6 +298,7 @@
     <string name="theme_restore_shared_list">恢复列表共用项为原版</string>
     <string name="theme_restore_mode_detail">恢复详情%1$s为原版</string>
     <string name="theme_restore_shared_detail">恢复详情共用项为原版</string>
+    <string name="theme_restore_smart_cards">恢复智能卡片为原版</string>
     <string name="theme_restore_all_draft">恢复整个主题为原版</string>
     <string name="theme_restore_all_draft_summary">清空当前草稿的全部视觉修改，保留显示名称</string>
     <string name="theme_restore_all_draft_confirm_body">将清除当前草稿中日间与暗黑模式的全部修改，保留显示名称。点击「保存」后生效。</string>

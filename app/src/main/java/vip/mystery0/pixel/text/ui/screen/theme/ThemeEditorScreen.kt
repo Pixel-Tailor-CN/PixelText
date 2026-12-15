@@ -317,9 +317,8 @@ fun ThemeEditorScreen(
             when (ready.section) {
                 ThemeEditorSection.LIST -> viewModel.setPreviewPage(ThemePreviewPage.CONVERSATIONS)
                 ThemeEditorSection.DETAIL -> viewModel.setPreviewPage(ThemePreviewPage.DETAIL)
-                ThemeEditorSection.GLOBAL,
-                ThemeEditorSection.SHAPES_TYPOGRAPHY,
-                -> Unit
+                ThemeEditorSection.SMART_CARDS -> viewModel.setPreviewPage(ThemePreviewPage.VERIFICATION_CODE)
+                ThemeEditorSection.GLOBAL -> Unit
             }
         }
     }
@@ -504,7 +503,7 @@ fun ThemeEditorScreen(
             val capturedTargetId = state.targetThemeId
             val activeBgScope = when (state.section) {
                 ThemeEditorSection.GLOBAL,
-                ThemeEditorSection.SHAPES_TYPOGRAPHY,
+                ThemeEditorSection.SMART_CARDS,
                 -> ThemeBackgroundScope.GLOBAL
                 ThemeEditorSection.LIST -> ThemeBackgroundScope.LIST
                 ThemeEditorSection.DETAIL -> ThemeBackgroundScope.DETAIL
@@ -1809,8 +1808,6 @@ private fun ThemeFullEditorContent(
                                                     viewModel.restoreGlobalShared()
                                                 },
                                             )
-                                        }
-                                        ThemeEditorSection.SHAPES_TYPOGRAPHY -> {
                                             DropdownMenuItem(
                                                 text = { Text(stringResource(R.string.theme_restore_shapes_typography)) },
                                                 leadingIcon = { Icon(Icons.Rounded.RestartAlt, null) },
@@ -1853,6 +1850,16 @@ private fun ThemeFullEditorContent(
                                                 onClick = {
                                                     showOverflowMenu = false
                                                     viewModel.restoreDetailShared()
+                                                },
+                                            )
+                                        }
+                                        ThemeEditorSection.SMART_CARDS -> {
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(R.string.theme_restore_smart_cards)) },
+                                                leadingIcon = { Icon(Icons.Rounded.RestartAlt, null) },
+                                                onClick = {
+                                                    showOverflowMenu = false
+                                                    viewModel.restoreSmartCards()
                                                 },
                                             )
                                         }
@@ -1929,9 +1936,8 @@ private fun ThemeFullEditorContent(
                 when (next) {
                     ThemeEditorSection.LIST -> viewModel.setPreviewPage(ThemePreviewPage.CONVERSATIONS)
                     ThemeEditorSection.DETAIL -> viewModel.setPreviewPage(ThemePreviewPage.DETAIL)
-                    ThemeEditorSection.GLOBAL,
-                    ThemeEditorSection.SHAPES_TYPOGRAPHY,
-                    -> Unit
+                    ThemeEditorSection.SMART_CARDS -> viewModel.setPreviewPage(ThemePreviewPage.VERIFICATION_CODE)
+                    ThemeEditorSection.GLOBAL -> Unit
                 }
             }
 
@@ -2149,10 +2155,6 @@ private fun ActiveEditorSectionBody(
             onExtractSeedFromPhoto = onExtractSeedFromPhoto,
             onPickGlobalBackground = { onPickBackground(ThemeBackgroundScope.GLOBAL) },
         )
-        ThemeEditorSection.SHAPES_TYPOGRAPHY -> ShapesTypographyEditorSectionContent(
-            ready = ready,
-            viewModel = viewModel,
-        )
         ThemeEditorSection.LIST -> ListEditorSectionContent(
             ready = ready,
             globalColorScheme = globalColorScheme,
@@ -2169,6 +2171,11 @@ private fun ActiveEditorSectionBody(
             onPickDetailBackground = { onPickBackground(ThemeBackgroundScope.DETAIL) },
             onOpenColorPicker = onOpenColorPicker,
         )
+        ThemeEditorSection.SMART_CARDS -> SmartCardsEditorSectionContent(
+            ready = ready,
+            globalBgStatus = activeBgUiStatus,
+            viewModel = viewModel,
+        )
     }
 }
 
@@ -2179,9 +2186,9 @@ private fun EditorSectionTabBar(
 ) {
     val tabs = listOf(
         ThemeEditorSection.GLOBAL to R.string.theme_editor_tab_global,
-        ThemeEditorSection.SHAPES_TYPOGRAPHY to R.string.theme_editor_tab_shapes,
         ThemeEditorSection.LIST to R.string.theme_editor_tab_list,
         ThemeEditorSection.DETAIL to R.string.theme_editor_tab_detail,
+        ThemeEditorSection.SMART_CARDS to R.string.theme_editor_tab_smart_cards,
     )
     val selectedIndex = tabs.indexOfFirst { it.first == section }.coerceAtLeast(0)
     PrimaryTabRow(
@@ -2195,6 +2202,9 @@ private fun EditorSectionTabBar(
                 text = {
                     Text(
                         text = stringResource(labelRes),
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            platformStyle = PlatformTextStyle(includeFontPadding = false),
+                        ),
                         maxLines = 1,
                     )
                 },

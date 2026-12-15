@@ -125,10 +125,10 @@
     </plurals>
     <string name="theme_editor_high_contrast_banner">System high-contrast text is on. Custom colors and backgrounds are paused and restore automatically when turned off.</string>
     <string name="theme_editor_builtin_notice">Built-in default cannot be overwritten. Saving will create a new theme.</string>
-    <string name="theme_editor_tab_global">Colors</string>
-    <string name="theme_editor_tab_shapes">Shapes</string>
+    <string name="theme_editor_tab_global">Global</string>
     <string name="theme_editor_tab_list">List</string>
     <string name="theme_editor_tab_detail">Detail</string>
+    <string name="theme_editor_tab_smart_cards">Cards</string>
     <string name="theme_editor_collapse_preview">Hide preview</string>
     <string name="theme_editor_expand_preview">Show preview</string>
     <string name="theme_editor_saved_applied">Saved and applied</string>
@@ -158,7 +158,7 @@
     <string name="theme_amoled_dark_title">Pure black dark mode</string>
     <string name="theme_amoled_dark_sub">Use true black background in dark mode for OLED displays</string>
     <string name="theme_global_bg_section">Global background</string>
-    <string name="theme_global_bg_scope">Applies to conversation list and detail content areas only</string>
+    <string name="theme_global_bg_scope">Applies to conversation list, detail, and smart cards backgrounds</string>
     <string name="theme_global_bg_active">Background image set</string>
     <string name="theme_global_bg_none">No background image</string>
     <string name="theme_global_bg_missing">Global background image is missing or unreadable</string>
@@ -194,6 +194,8 @@
     <string name="theme_font_scale_title">Font size scale</string>
     <string name="theme_line_height_title">Line height</string>
     <string name="theme_chrome_section">Navigation &amp; FAB</string>
+    <string name="theme_list_fab_section">Floating action button</string>
+    <string name="theme_global_surface_blend_section">Bar surface blend</string>
     <string name="theme_fab_shape_title">FAB shape</string>
     <string name="theme_fab_shape_rounded">Rounded</string>
     <string name="theme_fab_shape_pill">Pill</string>
@@ -297,6 +299,7 @@
     <string name="theme_restore_shared_list">Reset list shared options</string>
     <string name="theme_restore_mode_detail">Reset detail (%1$s)</string>
     <string name="theme_restore_shared_detail">Reset detail shared options</string>
+    <string name="theme_restore_smart_cards">Reset smart cards</string>
     <string name="theme_restore_all_draft">Restore entire theme to original</string>
     <string name="theme_restore_all_draft_summary">Clears all visual edits in this draft while keeping your display name</string>
     <string name="theme_restore_all_draft_confirm_body">Clears all changes in this editor draft (light and dark). Your display name stays unchanged. Tap Save to apply.</string>

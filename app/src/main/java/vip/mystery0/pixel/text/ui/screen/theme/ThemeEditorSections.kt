@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -194,7 +195,7 @@ private val CuratedDarkGradients = listOf(
     GradientPreset(0xFF1B1328.toInt(), 0xFF0F2130.toInt(), 45),
 )
 
-// region Tab 1: 色彩与背景
+// region Tab 1: 全局（色彩背景、形状排版、栏位融合）
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -209,7 +210,43 @@ internal fun GlobalEditorSectionContent(
 ) {
     val visuals = ready.previewVisuals
     val colorSource = visuals.colorSource
-    val visualEnabled = !ready.highTextContrastEnabled && !ready.isSaving && !ready.isTargetMissing
+    val shapes = visuals.shapes
+    val typography = visuals.typography
+    val chrome = visuals.chrome
+    val enabled = !ready.isSaving && !ready.isTargetMissing
+    val visualEnabled = !ready.highTextContrastEnabled && enabled
+
+    val sharpPreset = ThemeShapes(
+        bubbleCornerDp = 8f,
+        bubbleTailStyle = ThemeBubbleTailStyle.SHARP,
+        bubbleTailCornerDp = 2f,
+        cardCornerDp = 8f,
+        inputCornerDp = 12f,
+        containerCornerDp = 10f,
+        buttonCornerDp = 8f,
+        avatarShape = ThemeAvatarShape.ROUNDED_SQUARE,
+    )
+    val standardPreset = ThemeShapes()
+    val softPreset = ThemeShapes(
+        bubbleCornerDp = 22f,
+        bubbleTailStyle = ThemeBubbleTailStyle.CORNER_TAIL,
+        bubbleTailCornerDp = 6f,
+        cardCornerDp = 22f,
+        inputCornerDp = 28f,
+        containerCornerDp = 24f,
+        buttonCornerDp = 22f,
+        avatarShape = ThemeAvatarShape.SOFT_SQUARE,
+    )
+    val pillPreset = ThemeShapes(
+        bubbleCornerDp = 26f,
+        bubbleTailStyle = ThemeBubbleTailStyle.SYMMETRIC,
+        bubbleTailCornerDp = 12f,
+        cardCornerDp = 26f,
+        inputCornerDp = 28f,
+        containerCornerDp = 28f,
+        buttonCornerDp = 28f,
+        avatarShape = ThemeAvatarShape.CIRCLE,
+    )
 
     Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
         EditorSectionBlock(title = stringResource(R.string.theme_global_color_section)) {
@@ -262,34 +299,39 @@ internal fun GlobalEditorSectionContent(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 42.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                FlowRow(
-                                    itemVerticalAlignment = Alignment.CenterVertically,
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.theme_global_seed_color_title),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = if (visualEnabled) {
+                                        MaterialTheme.colorScheme.onSurface
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                                    },
+                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
                                     Text(
-                                        text = stringResource(R.string.theme_global_seed_color_title),
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        color = if (visualEnabled) {
-                                            MaterialTheme.colorScheme.onSurface
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-                                        },
+                                        text = activeSeed?.let { Color(it).toThemeHex() }
+                                            ?: stringResource(R.string.theme_global_seed_unset),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                     if (seedModified) {
                                         ModifiedBadge(stringResource(R.string.theme_badge_modified))
                                     }
                                 }
-                                Text(
-                                    text = activeSeed?.let { Color(it).toThemeHex() }
-                                        ?: stringResource(R.string.theme_global_seed_unset),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 if (seedModified && visualEnabled) {
@@ -363,7 +405,12 @@ internal fun GlobalEditorSectionContent(
                                     modifier = Modifier.size(16.dp),
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text(stringResource(R.string.theme_action_pick_color))
+                                Text(
+                                    text = stringResource(R.string.theme_action_pick_color),
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        platformStyle = PlatformTextStyle(includeFontPadding = false),
+                                    ),
+                                )
                             }
                             OutlinedButton(
                                 onClick = onExtractSeedFromPhoto,
@@ -375,7 +422,12 @@ internal fun GlobalEditorSectionContent(
                                     modifier = Modifier.size(16.dp),
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text(stringResource(R.string.theme_action_extract_from_photo))
+                                Text(
+                                    text = stringResource(R.string.theme_action_extract_from_photo),
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        platformStyle = PlatformTextStyle(includeFontPadding = false),
+                                    ),
+                                )
                             }
                         }
                     }
@@ -424,14 +476,23 @@ internal fun GlobalEditorSectionContent(
             }
         }
 
-        EditorSectionBlock(title = stringResource(R.string.theme_global_bg_section)) {
-            val slotStatus = ready.backgroundStatus(ThemeBackgroundScope.GLOBAL, ready.previewMode)
+        val globalBgSlot = ready.backgroundStatus(ThemeBackgroundScope.GLOBAL, ready.previewMode)
+        EditorSectionBlock(
+            title = stringResource(R.string.theme_global_bg_section),
+            headerTrailing = {
+                BackgroundOverrideHeaderTrailing(
+                    overrideKind = globalBgSlot.overrideKind,
+                    canUndo = visualEnabled && globalBgSlot.overrideKind != ThemeBackgroundOverrideKind.UNCHANGED,
+                    onUndo = { viewModel.restoreBackground(ThemeBackgroundScope.GLOBAL, ready.previewMode) },
+                )
+            },
+        ) {
             BackgroundControlBlock(
                 scope = ThemeBackgroundScope.GLOBAL,
                 allowInherit = false,
                 previewMode = ready.previewMode,
                 backgrounds = visuals.globalBackground,
-                slotStatus = slotStatus,
+                slotStatus = globalBgSlot,
                 bgStatus = globalBgStatus,
                 scopeNote = stringResource(R.string.theme_global_bg_scope),
                 visualEnabled = visualEnabled,
@@ -439,58 +500,7 @@ internal fun GlobalEditorSectionContent(
                 onPickBackground = onPickGlobalBackground,
             )
         }
-    }
-}
 
-// endregion
-
-// region Tab 2: 形状与排版
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun ShapesTypographyEditorSectionContent(
-    ready: ThemeEditorUiState.Ready,
-    viewModel: ThemeEditorViewModel,
-) {
-    val shapes = ready.previewVisuals.shapes
-    val typography = ready.previewVisuals.typography
-    val chrome = ready.previewVisuals.chrome
-    val enabled = !ready.isSaving && !ready.isTargetMissing
-    val visualEnabled = !ready.highTextContrastEnabled && enabled
-
-    val sharpPreset = ThemeShapes(
-        bubbleCornerDp = 8f,
-        bubbleTailStyle = ThemeBubbleTailStyle.SHARP,
-        bubbleTailCornerDp = 2f,
-        cardCornerDp = 8f,
-        inputCornerDp = 12f,
-        containerCornerDp = 10f,
-        buttonCornerDp = 8f,
-        avatarShape = ThemeAvatarShape.ROUNDED_SQUARE,
-    )
-    val standardPreset = ThemeShapes()
-    val softPreset = ThemeShapes(
-        bubbleCornerDp = 22f,
-        bubbleTailStyle = ThemeBubbleTailStyle.CORNER_TAIL,
-        bubbleTailCornerDp = 6f,
-        cardCornerDp = 22f,
-        inputCornerDp = 28f,
-        containerCornerDp = 24f,
-        buttonCornerDp = 22f,
-        avatarShape = ThemeAvatarShape.SOFT_SQUARE,
-    )
-    val pillPreset = ThemeShapes(
-        bubbleCornerDp = 26f,
-        bubbleTailStyle = ThemeBubbleTailStyle.SYMMETRIC,
-        bubbleTailCornerDp = 12f,
-        cardCornerDp = 26f,
-        inputCornerDp = 28f,
-        containerCornerDp = 28f,
-        buttonCornerDp = 28f,
-        avatarShape = ThemeAvatarShape.CIRCLE,
-    )
-
-    Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
         EditorSectionBlock(title = stringResource(R.string.theme_shape_presets_section)) {
             EditorGroupedItem(first = true, last = true) {
                 FlowRow(
@@ -511,85 +521,22 @@ internal fun ShapesTypographyEditorSectionContent(
                             selected = shapes == preset,
                             onClick = { viewModel.applyShapePreset(preset) },
                             enabled = enabled,
-                            label = { Text(label) },
+                            label = {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        platformStyle = PlatformTextStyle(includeFontPadding = false),
+                                    ),
+                                )
+                            },
                         )
                     }
                 }
             }
         }
 
-        EditorSectionBlock(title = stringResource(R.string.theme_bubble_corners_section)) {
-            EditorGroupedItem(first = true, last = false) {
-                EditorChipGroupRow(
-                    title = stringResource(R.string.theme_bubble_tail_style_title),
-                    options = listOf(
-                        ThemeBubbleTailStyle.CORNER_TAIL to stringResource(R.string.theme_bubble_tail_corner),
-                        ThemeBubbleTailStyle.SYMMETRIC to stringResource(R.string.theme_bubble_tail_symmetric),
-                        ThemeBubbleTailStyle.SPEECH_TAIL to stringResource(R.string.theme_bubble_tail_speech),
-                        ThemeBubbleTailStyle.SHARP to stringResource(R.string.theme_bubble_tail_sharp),
-                    ),
-                    selected = shapes.bubbleTailStyle,
-                    enabled = enabled,
-                    onSelect = viewModel::setBubbleTailStyle,
-                )
-            }
-            EditorGroupedItem(
-                first = false,
-                last = shapes.bubbleTailStyle != ThemeBubbleTailStyle.CORNER_TAIL,
-            ) {
-                EditorSliderRow(
-                    title = stringResource(R.string.theme_bubble_corner_radius_title),
-                    valueLabel = "${shapes.bubbleCornerDp.roundToInt()} dp",
-                    value = shapes.bubbleCornerDp,
-                    range = MIN_BUBBLE_CORNER_DP..MAX_BUBBLE_CORNER_DP,
-                    enabled = enabled && shapes.bubbleTailStyle != ThemeBubbleTailStyle.SHARP,
-                    showReset = shapes.bubbleCornerDp != DEFAULT_BUBBLE_CORNER_DP,
-                    onReset = { viewModel.setBubbleCornerDp(DEFAULT_BUBBLE_CORNER_DP) },
-                    onValueChange = { viewModel.setBubbleCornerDp(it.roundToInt().toFloat()) },
-                )
-            }
-            if (shapes.bubbleTailStyle == ThemeBubbleTailStyle.CORNER_TAIL) {
-                EditorGroupedItem(first = false, last = true) {
-                    EditorSliderRow(
-                        title = stringResource(R.string.theme_bubble_tail_corner_title),
-                        valueLabel = "${shapes.bubbleTailCornerDp.roundToInt()} dp",
-                        value = shapes.bubbleTailCornerDp,
-                        range = MIN_BUBBLE_TAIL_CORNER_DP..MAX_BUBBLE_TAIL_CORNER_DP,
-                        enabled = enabled,
-                        showReset = shapes.bubbleTailCornerDp != DEFAULT_BUBBLE_TAIL_CORNER_DP,
-                        onReset = { viewModel.setBubbleTailCornerDp(DEFAULT_BUBBLE_TAIL_CORNER_DP) },
-                        onValueChange = { viewModel.setBubbleTailCornerDp(it.roundToInt().toFloat()) },
-                    )
-                }
-            }
-        }
-
         EditorSectionBlock(title = stringResource(R.string.theme_element_corners_section)) {
             EditorGroupedItem(first = true, last = false) {
-                EditorSliderRow(
-                    title = stringResource(R.string.theme_card_corner_radius_title),
-                    valueLabel = "${shapes.cardCornerDp.roundToInt()} dp",
-                    value = shapes.cardCornerDp,
-                    range = MIN_CARD_CORNER_DP..MAX_CARD_CORNER_DP,
-                    enabled = enabled,
-                    showReset = shapes.cardCornerDp != DEFAULT_CARD_CORNER_DP,
-                    onReset = { viewModel.setCardCornerDp(DEFAULT_CARD_CORNER_DP) },
-                    onValueChange = { viewModel.setCardCornerDp(it.roundToInt().toFloat()) },
-                )
-            }
-            EditorGroupedItem(first = false, last = false) {
-                EditorSliderRow(
-                    title = stringResource(R.string.theme_input_corner_radius_title),
-                    valueLabel = "${shapes.inputCornerDp.roundToInt()} dp",
-                    value = shapes.inputCornerDp,
-                    range = MIN_INPUT_CORNER_DP..MAX_INPUT_CORNER_DP,
-                    enabled = enabled,
-                    showReset = shapes.inputCornerDp != DEFAULT_INPUT_CORNER_DP,
-                    onReset = { viewModel.setInputCornerDp(DEFAULT_INPUT_CORNER_DP) },
-                    onValueChange = { viewModel.setInputCornerDp(it.roundToInt().toFloat()) },
-                )
-            }
-            EditorGroupedItem(first = false, last = false) {
                 EditorSliderRow(
                     title = stringResource(R.string.theme_container_corner_radius_title),
                     valueLabel = "${shapes.containerCornerDp.roundToInt()} dp",
@@ -655,35 +602,8 @@ internal fun ShapesTypographyEditorSectionContent(
             }
         }
 
-        EditorSectionBlock(title = stringResource(R.string.theme_chrome_section)) {
-            EditorGroupedItem(first = true, last = false) {
-                EditorChipGroupRow(
-                    title = stringResource(R.string.theme_fab_shape_title),
-                    options = listOf(
-                        ThemeFabShape.ROUNDED to stringResource(R.string.theme_fab_shape_rounded),
-                        ThemeFabShape.PILL to stringResource(R.string.theme_fab_shape_pill),
-                        ThemeFabShape.CIRCLE to stringResource(R.string.theme_fab_shape_circle),
-                    ),
-                    selected = chrome.fabShape,
-                    enabled = enabled,
-                    onSelect = viewModel::setFabShape,
-                )
-            }
-            EditorGroupedItem(first = false, last = false) {
-                EditorChipGroupRow(
-                    title = stringResource(R.string.theme_fab_color_role_title),
-                    options = listOf(
-                        ThemeFabColorRole.TERTIARY_CONTAINER to stringResource(R.string.theme_fab_role_tertiary),
-                        ThemeFabColorRole.PRIMARY_CONTAINER to stringResource(R.string.theme_fab_role_primary_container),
-                        ThemeFabColorRole.PRIMARY to stringResource(R.string.theme_fab_role_primary),
-                        ThemeFabColorRole.SECONDARY_CONTAINER to stringResource(R.string.theme_fab_role_secondary),
-                    ),
-                    selected = chrome.fabColorRole,
-                    enabled = visualEnabled,
-                    onSelect = viewModel::setFabColorRole,
-                )
-            }
-            EditorGroupedItem(first = false, last = true) {
+        EditorSectionBlock(title = stringResource(R.string.theme_global_surface_blend_section)) {
+            EditorGroupedItem(first = true, last = true) {
                 EditorChipGroupRow(
                     title = stringResource(R.string.theme_surface_blend_title),
                     options = listOf(
@@ -701,7 +621,7 @@ internal fun ShapesTypographyEditorSectionContent(
 
 // endregion
 
-// region Tab 3: 会话列表
+// region Tab 2: 会话列表
 
 @Composable
 internal fun ListEditorSectionContent(
@@ -785,7 +705,46 @@ internal fun ListEditorSectionContent(
             }
         }
 
-        EditorSectionBlock(title = stringResource(R.string.theme_list_bg_section)) {
+        EditorSectionBlock(title = stringResource(R.string.theme_list_fab_section)) {
+            EditorGroupedItem(first = true, last = false) {
+                EditorChipGroupRow(
+                    title = stringResource(R.string.theme_fab_shape_title),
+                    options = listOf(
+                        ThemeFabShape.ROUNDED to stringResource(R.string.theme_fab_shape_rounded),
+                        ThemeFabShape.PILL to stringResource(R.string.theme_fab_shape_pill),
+                        ThemeFabShape.CIRCLE to stringResource(R.string.theme_fab_shape_circle),
+                    ),
+                    selected = visuals.chrome.fabShape,
+                    enabled = enabled,
+                    onSelect = viewModel::setFabShape,
+                )
+            }
+            EditorGroupedItem(first = false, last = true) {
+                EditorChipGroupRow(
+                    title = stringResource(R.string.theme_fab_color_role_title),
+                    options = listOf(
+                        ThemeFabColorRole.TERTIARY_CONTAINER to stringResource(R.string.theme_fab_role_tertiary),
+                        ThemeFabColorRole.PRIMARY_CONTAINER to stringResource(R.string.theme_fab_role_primary_container),
+                        ThemeFabColorRole.PRIMARY to stringResource(R.string.theme_fab_role_primary),
+                        ThemeFabColorRole.SECONDARY_CONTAINER to stringResource(R.string.theme_fab_role_secondary),
+                    ),
+                    selected = visuals.chrome.fabColorRole,
+                    enabled = visualEnabled,
+                    onSelect = viewModel::setFabColorRole,
+                )
+            }
+        }
+
+        EditorSectionBlock(
+            title = stringResource(R.string.theme_list_bg_section),
+            headerTrailing = {
+                BackgroundOverrideHeaderTrailing(
+                    overrideKind = listBgSlot.overrideKind,
+                    canUndo = visualEnabled && listBgSlot.overrideKind != ThemeBackgroundOverrideKind.UNCHANGED,
+                    onUndo = { viewModel.restoreBackground(ThemeBackgroundScope.LIST, ready.previewMode) },
+                )
+            },
+        ) {
             BackgroundControlBlock(
                 scope = ThemeBackgroundScope.LIST,
                 allowInherit = true,
@@ -897,7 +856,7 @@ internal fun ListEditorSectionContent(
 
 // endregion
 
-// region Tab 4: 会话详情
+// region Tab 3: 会话详情
 
 @Composable
 internal fun DetailEditorSectionContent(
@@ -937,6 +896,20 @@ internal fun DetailEditorSectionContent(
                 )
             }
             EditorGroupedItem(first = false, last = false) {
+                EditorChipGroupRow(
+                    title = stringResource(R.string.theme_bubble_tail_style_title),
+                    options = listOf(
+                        ThemeBubbleTailStyle.CORNER_TAIL to stringResource(R.string.theme_bubble_tail_corner),
+                        ThemeBubbleTailStyle.SYMMETRIC to stringResource(R.string.theme_bubble_tail_symmetric),
+                        ThemeBubbleTailStyle.SPEECH_TAIL to stringResource(R.string.theme_bubble_tail_speech),
+                        ThemeBubbleTailStyle.SHARP to stringResource(R.string.theme_bubble_tail_sharp),
+                    ),
+                    selected = visuals.shapes.bubbleTailStyle,
+                    enabled = enabled,
+                    onSelect = viewModel::setBubbleTailStyle,
+                )
+            }
+            EditorGroupedItem(first = false, last = false) {
                 EditorSliderRow(
                     title = stringResource(R.string.theme_bubble_corner_radius_title),
                     valueLabel = "${visuals.shapes.bubbleCornerDp.roundToInt()} dp",
@@ -947,6 +920,20 @@ internal fun DetailEditorSectionContent(
                     onReset = { viewModel.setBubbleCornerDp(DEFAULT_BUBBLE_CORNER_DP) },
                     onValueChange = { viewModel.setBubbleCornerDp(it.roundToInt().toFloat()) },
                 )
+            }
+            if (visuals.shapes.bubbleTailStyle == ThemeBubbleTailStyle.CORNER_TAIL) {
+                EditorGroupedItem(first = false, last = false) {
+                    EditorSliderRow(
+                        title = stringResource(R.string.theme_bubble_tail_corner_title),
+                        valueLabel = "${visuals.shapes.bubbleTailCornerDp.roundToInt()} dp",
+                        value = visuals.shapes.bubbleTailCornerDp,
+                        range = MIN_BUBBLE_TAIL_CORNER_DP..MAX_BUBBLE_TAIL_CORNER_DP,
+                        enabled = enabled,
+                        showReset = visuals.shapes.bubbleTailCornerDp != DEFAULT_BUBBLE_TAIL_CORNER_DP,
+                        onReset = { viewModel.setBubbleTailCornerDp(DEFAULT_BUBBLE_TAIL_CORNER_DP) },
+                        onValueChange = { viewModel.setBubbleTailCornerDp(it.roundToInt().toFloat()) },
+                    )
+                }
             }
             EditorGroupedItem(first = false, last = false) {
                 val opacityActive = visualEnabled && (detailBgActive || visuals.detail.bubbleStyle == ThemeBubbleStyle.OUTLINED_TRANSLUCENT)
@@ -980,7 +967,16 @@ internal fun DetailEditorSectionContent(
             }
         }
 
-        EditorSectionBlock(title = stringResource(R.string.theme_detail_bg_section)) {
+        EditorSectionBlock(
+            title = stringResource(R.string.theme_detail_bg_section),
+            headerTrailing = {
+                BackgroundOverrideHeaderTrailing(
+                    overrideKind = detailBgSlot.overrideKind,
+                    canUndo = visualEnabled && detailBgSlot.overrideKind != ThemeBackgroundOverrideKind.UNCHANGED,
+                    onUndo = { viewModel.restoreBackground(ThemeBackgroundScope.DETAIL, ready.previewMode) },
+                )
+            },
+        ) {
             BackgroundControlBlock(
                 scope = ThemeBackgroundScope.DETAIL,
                 allowInherit = true,
@@ -1154,6 +1150,18 @@ internal fun DetailEditorSectionContent(
                 )
             }
             EditorGroupedItem(first = false, last = false) {
+                EditorSliderRow(
+                    title = stringResource(R.string.theme_input_corner_radius_title),
+                    valueLabel = "${visuals.shapes.inputCornerDp.roundToInt()} dp",
+                    value = visuals.shapes.inputCornerDp,
+                    range = MIN_INPUT_CORNER_DP..MAX_INPUT_CORNER_DP,
+                    enabled = enabled,
+                    showReset = visuals.shapes.inputCornerDp != DEFAULT_INPUT_CORNER_DP,
+                    onReset = { viewModel.setInputCornerDp(DEFAULT_INPUT_CORNER_DP) },
+                    onValueChange = { viewModel.setInputCornerDp(it.roundToInt().toFloat()) },
+                )
+            }
+            EditorGroupedItem(first = false, last = false) {
                 EditorColorRow(
                     title = stringResource(R.string.theme_detail_send_btn_color),
                     status = ready.detailColorStatus(ready.previewMode, ThemeDetailColorField.SEND_BUTTON),
@@ -1182,7 +1190,9 @@ internal fun DetailEditorSectionContent(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 42.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -1236,7 +1246,28 @@ internal fun DetailEditorSectionContent(
                 }
             }
         }
+    }
+}
 
+// endregion
+
+// region Tab 4: 智能卡片
+
+@Composable
+internal fun SmartCardsEditorSectionContent(
+    ready: ThemeEditorUiState.Ready,
+    globalBgStatus: BackgroundCustomizationUiStatus,
+    viewModel: ThemeEditorViewModel,
+) {
+    val visuals = ready.previewVisuals
+    val enabled = !ready.isSaving && !ready.isTargetMissing
+    val visualEnabled = !ready.highTextContrastEnabled && enabled
+    val globalBgSlot = ready.backgroundStatus(ThemeBackgroundScope.GLOBAL, ready.previewMode)
+    val detailBgSlot = ready.backgroundStatus(ThemeBackgroundScope.DETAIL, ready.previewMode)
+    val anyCardBackdropActive = (globalBgSlot.resolved.hasVisualBackdrop && !globalBgStatus.isBackgroundMissingOrInvalid) ||
+        detailBgSlot.resolved.hasVisualBackdrop
+
+    Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
         EditorSectionBlock(title = stringResource(R.string.theme_smart_card_section)) {
             EditorGroupedItem(first = true, last = false) {
                 EditorChipGroupRow(
@@ -1251,8 +1282,20 @@ internal fun DetailEditorSectionContent(
                     onSelect = viewModel::setDetailSmartCardStyle,
                 )
             }
+            EditorGroupedItem(first = false, last = false) {
+                EditorSliderRow(
+                    title = stringResource(R.string.theme_card_corner_radius_title),
+                    valueLabel = "${visuals.shapes.cardCornerDp.roundToInt()} dp",
+                    value = visuals.shapes.cardCornerDp,
+                    range = MIN_CARD_CORNER_DP..MAX_CARD_CORNER_DP,
+                    enabled = enabled,
+                    showReset = visuals.shapes.cardCornerDp != DEFAULT_CARD_CORNER_DP,
+                    onReset = { viewModel.setCardCornerDp(DEFAULT_CARD_CORNER_DP) },
+                    onValueChange = { viewModel.setCardCornerDp(it.roundToInt().toFloat()) },
+                )
+            }
             EditorGroupedItem(first = false, last = true) {
-                val cardOpacityActive = visualEnabled && detailBgActive
+                val cardOpacityActive = visualEnabled && anyCardBackdropActive
                 EditorSliderRow(
                     title = stringResource(R.string.theme_smart_card_opacity_title),
                     valueLabel = if (cardOpacityActive) {
@@ -1326,12 +1369,6 @@ private fun BackgroundControlBlock(
                     .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                BackgroundOverrideHeader(
-                    overrideKind = slotStatus.overrideKind,
-                    canUndo = visualEnabled && slotStatus.overrideKind != ThemeBackgroundOverrideKind.UNCHANGED,
-                    onUndo = { viewModel.restoreBackground(scope, previewMode) },
-                )
-
                 val options = buildList {
                     if (allowInherit) {
                         add(ThemeBackgroundKind.INHERIT to stringResource(R.string.theme_bg_mode_inherit))
@@ -1424,7 +1461,12 @@ private fun BackgroundControlBlock(
                                 modifier = Modifier.size(16.dp),
                             )
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(stringResource(R.string.theme_action_choose_photo))
+                            Text(
+                                text = stringResource(R.string.theme_action_choose_photo),
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    platformStyle = PlatformTextStyle(includeFontPadding = false),
+                                ),
+                            )
                         }
                         BackgroundBlurSlider(
                             blurRadiusDp = slotStatus.selected.blurRadiusDp,
@@ -1509,7 +1551,9 @@ private fun BackgroundBlurSlider(
     val clamped = blurRadiusDp.coerceIn(MIN_THEME_BLUR_RADIUS_DP, MAX_THEME_BLUR_RADIUS_DP)
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 32.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -1518,11 +1562,27 @@ private fun BackgroundBlurSlider(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurface,
             )
-            Text(
-                text = "${clamped.roundToInt()} dp",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary,
-            )
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = if (enabled) {
+                    MaterialTheme.colorScheme.secondaryContainer
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerHighest
+                },
+            ) {
+                Text(
+                    text = "${clamped.roundToInt()} dp",
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        platformStyle = PlatformTextStyle(includeFontPadding = false),
+                    ),
+                    color = if (enabled) {
+                        MaterialTheme.colorScheme.onSecondaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                    },
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                )
+            }
         }
         Slider(
             value = clamped,
@@ -1542,7 +1602,9 @@ private fun BackgroundScrimSlider(
     val clamped = scrimOpacity.coerceIn(MIN_THEME_SCRIM_OPACITY, MAX_THEME_SCRIM_OPACITY)
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 32.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -1551,11 +1613,27 @@ private fun BackgroundScrimSlider(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurface,
             )
-            Text(
-                text = "${(clamped * 100f).roundToInt()}%",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary,
-            )
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = if (enabled) {
+                    MaterialTheme.colorScheme.secondaryContainer
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerHighest
+                },
+            ) {
+                Text(
+                    text = "${(clamped * 100f).roundToInt()}%",
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        platformStyle = PlatformTextStyle(includeFontPadding = false),
+                    ),
+                    color = if (enabled) {
+                        MaterialTheme.colorScheme.onSecondaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                    },
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                )
+            }
         }
         Slider(
             value = clamped,
@@ -1573,17 +1651,35 @@ private fun BackgroundScrimSlider(
 @Composable
 internal fun EditorSectionBlock(
     title: String,
+    headerTrailing: (@Composable RowScope.() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-            color = MaterialTheme.colorScheme.primary,
+        Row(
             modifier = Modifier
-                .padding(horizontal = 8.dp, vertical = 4.dp)
-                .semantics { heading() },
-        )
+                .fillMaxWidth()
+                .heightIn(min = 32.dp)
+                .padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    platformStyle = PlatformTextStyle(includeFontPadding = false),
+                ),
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.semantics { heading() },
+            )
+            if (headerTrailing != null) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    content = headerTrailing,
+                )
+            }
+        }
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             content()
         }
@@ -1674,7 +1770,9 @@ private fun EditorSliderRow(
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 32.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -1844,31 +1942,31 @@ private fun EditorColorRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .defaultMinSize(minHeight = 58.dp)
+            .defaultMinSize(minHeight = 64.dp)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            FlowRow(
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
-                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = title,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+                    text = valueText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.5f),
                 )
                 if (badgeText != null) {
                     ModifiedBadge(badgeText)
                 }
             }
-            Text(
-                text = valueText,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.5f),
-            )
         }
         if (status.overrideKind != ThemeFieldOverrideKind.UNCHANGED && enabled) {
             IconButton(
@@ -1894,7 +1992,7 @@ private fun EditorColorRow(
 }
 
 @Composable
-private fun BackgroundOverrideHeader(
+private fun BackgroundOverrideHeaderTrailing(
     overrideKind: ThemeBackgroundOverrideKind,
     canUndo: Boolean,
     onUndo: () -> Unit,
@@ -1908,26 +2006,20 @@ private fun BackgroundOverrideHeader(
         ThemeBackgroundOverrideKind.GRADIENT,
         -> stringResource(R.string.theme_badge_modified)
     }
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (badgeText != null) {
-            ModifiedBadge(badgeText)
-        } else {
-            Spacer(modifier = Modifier.width(1.dp))
-        }
-        if (canUndo) {
-            TextButton(onClick = onUndo) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.Undo,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(stringResource(R.string.theme_action_undo_field))
-            }
+    if (badgeText != null) {
+        ModifiedBadge(badgeText)
+    }
+    if (canUndo) {
+        IconButton(
+            onClick = onUndo,
+            modifier = Modifier.size(32.dp),
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.Undo,
+                contentDescription = stringResource(R.string.theme_action_undo_field),
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(16.dp),
+            )
         }
     }
 }
