@@ -296,7 +296,12 @@ fun ThemeLibraryScreen(
                     )
                 }
             },
-            snackbarHost = { SnackbarHost(snackbarHostState) },
+            snackbarHost = {
+                SnackbarHost(
+                    hostState = snackbarHostState,
+                    modifier = if (readyState == null) Modifier.navigationBarsPadding() else Modifier,
+                )
+            },
             containerColor = MaterialTheme.colorScheme.background,
             contentWindowInsets = WindowInsets(0.dp),
         ) { innerPadding ->

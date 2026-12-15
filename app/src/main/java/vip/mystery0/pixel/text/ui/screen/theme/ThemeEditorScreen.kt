@@ -920,7 +920,12 @@ private fun ThemeCreationFormScreen(
                     ),
                 )
             },
-            snackbarHost = { SnackbarHost(snackbarHostState) },
+            snackbarHost = {
+                SnackbarHost(
+                    hostState = snackbarHostState,
+                    modifier = Modifier.navigationBarsPadding().imePadding(),
+                )
+            },
             containerColor = MaterialTheme.colorScheme.background,
             contentWindowInsets = WindowInsets(0.dp),
         ) { innerPadding ->
@@ -1923,7 +1928,12 @@ private fun ThemeFullEditorContent(
                     ),
                 )
             },
-            snackbarHost = { SnackbarHost(snackbarHostState) },
+            snackbarHost = {
+                SnackbarHost(
+                    hostState = snackbarHostState,
+                    modifier = Modifier.navigationBarsPadding().imePadding(),
+                )
+            },
             containerColor = MaterialTheme.colorScheme.background,
             contentWindowInsets = WindowInsets(0.dp),
         ) { innerPadding ->

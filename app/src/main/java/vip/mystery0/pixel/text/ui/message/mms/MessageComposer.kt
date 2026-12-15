@@ -52,6 +52,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -236,11 +237,21 @@ fun MessageComposer(
                         }
                     }
                 } else {
+                    val bodyText = draft?.body ?: initialBody
+                    var measuredMultiline by remember { mutableStateOf(false) }
+                    val isMultiline = bodyText.isNotEmpty() && (bodyText.contains('\n') || measuredMultiline)
                     val inputTextStyle = MaterialTheme.typography.bodyLarge.copy(
                         color = MaterialTheme.colorScheme.onSurface,
                         platformStyle = PlatformTextStyle(includeFontPadding = false),
+                        lineHeightStyle = LineHeightStyle(
+                            alignment = LineHeightStyle.Alignment.Center,
+                            trim = LineHeightStyle.Trim.None,
+                        ),
                     )
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = if (isMultiline) Alignment.Bottom else Alignment.CenterVertically,
+                    ) {
                         IconButton(
                             onClick = { menu = true },
                             enabled = enabled,
@@ -249,12 +260,13 @@ fun MessageComposer(
                             Icon(Icons.Default.Add, stringResource(R.string.msg_composer_add_attachment_cd))
                         }
                         BasicTextField(
-                            value = draft?.body ?: initialBody,
+                            value = bodyText,
                             onValueChange = { viewModel.edit { draft -> draft.copy(body = it) } },
                             enabled = enabled,
                             maxLines = 6,
                             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                             textStyle = inputTextStyle,
+                            onTextLayout = { measuredMultiline = it.lineCount > 1 },
                             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                             modifier = Modifier
                                 .weight(1f)
@@ -264,10 +276,10 @@ fun MessageComposer(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .heightIn(min = 48.dp)
-                                        .padding(vertical = 12.dp),
+                                        .padding(vertical = 8.dp),
                                     contentAlignment = Alignment.CenterStart,
                                 ) {
-                                    if ((draft?.body ?: initialBody).isEmpty()) {
+                                    if (bodyText.isEmpty()) {
                                         Text(
                                             text = if (isMms) stringResource(R.string.msg_composer_placeholder_mms) else resolvedPlaceholder,
                                             style = inputTextStyle.copy(color = MaterialTheme.colorScheme.onSurfaceVariant),

@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -32,6 +33,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -51,18 +53,18 @@ import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SheetValue
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -76,7 +78,6 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import vip.mystery0.pixel.text.ui.component.ExpressivePullToRefreshBox
-import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -110,8 +111,10 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.core.content.PermissionChecker
 import androidx.core.content.ContextCompat
@@ -352,14 +355,13 @@ fun ConversationListScreen(
         previousSuccessfulFirstThreadId = currentSuccessfulFirstThreadId
     }
 
-    val sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden)
     val coroutineScope = rememberCoroutineScope()
     var transientSnackbarJob by remember { mutableStateOf<Job?>(null) }
-    var showMenuSheet by remember { mutableStateOf(false) }
+    var showOverflowMenu by remember { mutableStateOf(false) }
     var deleteCandidateThreadIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
 
     val promptAllowedNow = allowEngagementPrompt && hasPermission && !selectionMode &&
-        !showReadSmsPermissionDialog && !showMenuSheet && deleteCandidateThreadIds.isEmpty() && markAllReadProgress == null &&
+        !showReadSmsPermissionDialog && !showOverflowMenu && deleteCandidateThreadIds.isEmpty() && markAllReadProgress == null &&
         (initialization?.isCurrent != false) && uiState is ConversationListUiState.Success
     LaunchedEffect(promptEntryToken, promptAllowedNow) {
         if (promptEntryToken > 0 && promptAllowedNow) engagementPromptViewModel.showIfEligible()
@@ -488,12 +490,23 @@ fun ConversationListScreen(
                             IconButton(onClick = onNavigateToSearch) {
                                 Icon(Icons.Rounded.Search, contentDescription = stringResource(R.string.conv_cd_search))
                             }
-                            IconButton(onClick = { showMenuSheet = true }) {
-                                Icon(
-                                    Icons.Rounded.MoreVert,
-                                    contentDescription = stringResource(R.string.conv_cd_more_options)
-                                )
-                            }
+                            HomeOverflowMenuButton(
+                                expanded = showOverflowMenu,
+                                onExpandedChange = { showOverflowMenu = it },
+                                contentDescription = stringResource(R.string.conv_cd_more_options),
+                                isDefaultSmsApp = isDefaultSmsRoleHeld,
+                                showDebugMenu = showDebugMenu,
+                                onMockClicked = onNavigateToMock,
+                                onArchiveClicked = onNavigateToArchive,
+                                onSpamClicked = onNavigateToSpam,
+                                onMarkAllReadClicked = viewModel::markAllConversationsAsRead,
+                                onSettingsClicked = onNavigateToSettings,
+                                onSetDefaultSmsAppClicked = {
+                                    if (!isDefaultSmsRoleHeld) {
+                                        defaultSmsAppLauncher.launch(context.createDefaultSmsAppRequestIntent())
+                                    }
+                                },
+                            )
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
@@ -844,44 +857,6 @@ fun ConversationListScreen(
                 }
             }
         )
-    }
-
-    if (showMenuSheet) {
-        ModalBottomSheet(
-            onDismissRequest = { showMenuSheet = false },
-            sheetState = sheetState
-        ) {
-            MenuSheetContent(
-                isDefaultSmsApp = isDefaultSmsRoleHeld,
-                showDebugMenu = showDebugMenu,
-                onMockClicked = {
-                    showMenuSheet = false
-                    onNavigateToMock()
-                },
-                onArchiveClicked = {
-                    showMenuSheet = false
-                    onNavigateToArchive()
-                },
-                onSpamClicked = {
-                    showMenuSheet = false
-                    onNavigateToSpam()
-                },
-                onMarkAllReadClicked = {
-                    showMenuSheet = false
-                    viewModel.markAllConversationsAsRead()
-                },
-                onSettingsClicked = {
-                    showMenuSheet = false
-                    onNavigateToSettings()
-                },
-                onSetDefaultSmsAppClicked = {
-                    if (!isDefaultSmsRoleHeld) {
-                        showMenuSheet = false
-                        defaultSmsAppLauncher.launch(context.createDefaultSmsAppRequestIntent())
-                    }
-                }
-            )
-        }
     }
 
 }
@@ -1285,7 +1260,10 @@ fun ConversationItem(
 }
 
 @Composable
-fun MenuSheetContent(
+fun HomeOverflowMenuButton(
+    expanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
+    contentDescription: String,
     isDefaultSmsApp: Boolean,
     showDebugMenu: Boolean,
     onMockClicked: () -> Unit,
@@ -1293,88 +1271,186 @@ fun MenuSheetContent(
     onSpamClicked: () -> Unit,
     onMarkAllReadClicked: () -> Unit,
     onSettingsClicked: () -> Unit,
-    onSetDefaultSmsAppClicked: () -> Unit
+    onSetDefaultSmsAppClicked: () -> Unit,
 ) {
-    val menuItemColors = ListItemDefaults.colors(
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+    val renderState = LocalResolvedThemeRenderState.current
+    val menuCorner = (renderState?.shapes?.containerCornerDp ?: 20.dp).coerceIn(14.dp, 22.dp)
+    val itemTextStyle = MaterialTheme.typography.bodyLarge.copy(
+        platformStyle = PlatformTextStyle(includeFontPadding = false),
     )
+    val itemPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp)
+    val dividerColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
-    ) {
-        ListItem(
-            modifier = Modifier
-                .alpha(if (isDefaultSmsApp) 0.38f else 1f)
-                .clickable(enabled = !isDefaultSmsApp) { onSetDefaultSmsAppClicked() },
-            leadingContent = {
-                        Icon(
-                            Icons.AutoMirrored.Rounded.Message,
-                            contentDescription = null
-                        )
-                    },
-            trailingContent = null,
-            overlineContent = null,
-            supportingContent = null,
-            colors = menuItemColors,
-            content = { Text(stringResource(R.string.conv_menu_set_default_sms_app)) },
-        )
-        ListItem(
-            modifier = Modifier.clickable { onArchiveClicked() },
-            leadingContent = { Icon(Icons.Rounded.Archive, contentDescription = null) },
-            trailingContent = null,
-            overlineContent = null,
-            supportingContent = null,
-            colors = menuItemColors,
-            content = { Text(stringResource(R.string.conv_menu_archived_messages)) },
-        )
-        ListItem(
-            modifier = Modifier.clickable { onMarkAllReadClicked() },
-            leadingContent = { Icon(Icons.Rounded.DoneAll, contentDescription = null) },
-            trailingContent = null,
-            overlineContent = null,
-            supportingContent = null,
-            colors = menuItemColors,
-            content = { Text(stringResource(R.string.conv_menu_mark_all_read)) },
-        )
-        ListItem(
-            modifier = Modifier.clickable { onSpamClicked() },
-            leadingContent = { Icon(Icons.Rounded.Security, contentDescription = null) },
-            trailingContent = null,
-            overlineContent = null,
-            supportingContent = null,
-            colors = menuItemColors,
-            content = { Text(stringResource(R.string.conv_menu_spam_blocking)) },
-        )
-        ListItem(
-            modifier = Modifier.clickable { onSettingsClicked() },
-            leadingContent = { Icon(Icons.Rounded.Settings, contentDescription = null) },
-            trailingContent = null,
-            overlineContent = null,
-            supportingContent = null,
-            colors = menuItemColors,
-            content = { Text(stringResource(R.string.conv_action_settings)) },
-        )
-        if (showDebugMenu) {
-            ListItem(
-                modifier = Modifier.clickable { onMockClicked() },
-                leadingContent = {
-                                Icon(
-                                    Icons.Rounded.Build,
-                                    contentDescription = null
-                                )
-                            },
-                trailingContent = null,
-                overlineContent = null,
-                supportingContent = null,
-                colors = menuItemColors,
-                content = { Text(stringResource(R.string.conv_menu_mock)) },
+    Box {
+        IconButton(
+            onClick = { onExpandedChange(true) },
+            colors = if (expanded) {
+                IconButtonDefaults.iconButtonColors(
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                )
+            } else {
+                IconButtonDefaults.iconButtonColors()
+            },
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.MoreVert,
+                contentDescription = contentDescription,
             )
         }
-        Spacer(
-            modifier = Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars)
-        )
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { onExpandedChange(false) },
+            offset = DpOffset(x = 0.dp, y = 4.dp),
+            shape = RoundedCornerShape(menuCorner),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            tonalElevation = 2.dp,
+            shadowElevation = 6.dp,
+            modifier = Modifier.widthIn(min = 204.dp),
+        ) {
+            if (!isDefaultSmsApp) {
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = stringResource(R.string.conv_menu_set_default_sms_app),
+                            style = itemTextStyle.copy(fontWeight = FontWeight.Medium),
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.Message,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    },
+                    contentPadding = itemPadding,
+                    onClick = {
+                        onExpandedChange(false)
+                        onSetDefaultSmsAppClicked()
+                    },
+                )
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
+                    color = dividerColor,
+                )
+            }
+
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        text = stringResource(R.string.conv_menu_mark_all_read),
+                        style = itemTextStyle,
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Rounded.DoneAll,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                },
+                contentPadding = itemPadding,
+                onClick = {
+                    onExpandedChange(false)
+                    onMarkAllReadClicked()
+                },
+            )
+
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
+                color = dividerColor,
+            )
+
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        text = stringResource(R.string.conv_menu_archived_messages),
+                        style = itemTextStyle,
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Rounded.Archive,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                },
+                contentPadding = itemPadding,
+                onClick = {
+                    onExpandedChange(false)
+                    onArchiveClicked()
+                },
+            )
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        text = stringResource(R.string.conv_menu_spam_blocking),
+                        style = itemTextStyle,
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Rounded.Security,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                },
+                contentPadding = itemPadding,
+                onClick = {
+                    onExpandedChange(false)
+                    onSpamClicked()
+                },
+            )
+
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
+                color = dividerColor,
+            )
+
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        text = stringResource(R.string.conv_action_settings),
+                        style = itemTextStyle,
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Rounded.Settings,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                },
+                contentPadding = itemPadding,
+                onClick = {
+                    onExpandedChange(false)
+                    onSettingsClicked()
+                },
+            )
+            if (showDebugMenu) {
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = stringResource(R.string.conv_menu_mock),
+                            style = itemTextStyle,
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Rounded.Build,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    },
+                    contentPadding = itemPadding,
+                    onClick = {
+                        onExpandedChange(false)
+                        onMockClicked()
+                    },
+                )
+            }
+        }
     }
 }
 

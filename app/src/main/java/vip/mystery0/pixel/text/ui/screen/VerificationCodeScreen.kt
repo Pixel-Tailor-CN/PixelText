@@ -25,14 +25,11 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SheetValue
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -40,7 +37,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.rememberBottomSheetState
 import vip.mystery0.pixel.text.ui.component.AppEmptyState
 import vip.mystery0.pixel.text.ui.component.ExpressivePullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -106,8 +102,7 @@ fun VerificationCodeScreen(
     val state by viewModel.uiState.collectAsState()
     val listState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
     val snackbarHostState = remember { SnackbarHostState() }
-    var showMenuSheet by remember { mutableStateOf(false) }
-    val menuSheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden)
+    var showOverflowMenu by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val resources = LocalResources.current
     var accessRefreshKey by remember { mutableIntStateOf(0) }
@@ -179,9 +174,23 @@ fun VerificationCodeScreen(
             TopAppBar(
                 title = { Text(stringResource(R.string.conv_verification_codes_title)) },
                 actions = {
-                    IconButton(onClick = { showMenuSheet = true }) {
-                        Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.conv_cd_more))
-                    }
+                    HomeOverflowMenuButton(
+                        expanded = showOverflowMenu,
+                        onExpandedChange = { showOverflowMenu = it },
+                        contentDescription = stringResource(R.string.conv_cd_more),
+                        isDefaultSmsApp = isDefaultSms,
+                        showDebugMenu = isDebugModeEnabled(),
+                        onMockClicked = onNavigateToMock,
+                        onArchiveClicked = onNavigateToArchive,
+                        onSpamClicked = onNavigateToSpam,
+                        onMarkAllReadClicked = conversationListViewModel::markAllConversationsAsRead,
+                        onSettingsClicked = onNavigateToSettings,
+                        onSetDefaultSmsAppClicked = {
+                            if (!isDefaultSms) {
+                                requestDefaultSmsRole(context, roleLauncher::launch)
+                            }
+                        },
+                    )
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = if (chrome.surfaceBlend == ThemeSurfaceBlend.SEAMLESS) {
@@ -291,44 +300,6 @@ fun VerificationCodeScreen(
                     .padding(top = 12.dp))
             }
             }
-        }
-    }
-
-    if (showMenuSheet) {
-        ModalBottomSheet(
-            onDismissRequest = { showMenuSheet = false },
-            sheetState = menuSheetState,
-        ) {
-            MenuSheetContent(
-                isDefaultSmsApp = isDefaultSms,
-                showDebugMenu = isDebugModeEnabled(),
-                onMockClicked = {
-                    showMenuSheet = false
-                    onNavigateToMock()
-                },
-                onArchiveClicked = {
-                    showMenuSheet = false
-                    onNavigateToArchive()
-                },
-                onSpamClicked = {
-                    showMenuSheet = false
-                    onNavigateToSpam()
-                },
-                onMarkAllReadClicked = {
-                    showMenuSheet = false
-                    conversationListViewModel.markAllConversationsAsRead()
-                },
-                onSettingsClicked = {
-                    showMenuSheet = false
-                    onNavigateToSettings()
-                },
-                onSetDefaultSmsAppClicked = {
-                    if (!isDefaultSms) {
-                        showMenuSheet = false
-                        requestDefaultSmsRole(context, roleLauncher::launch)
-                    }
-                },
-            )
         }
     }
 }
