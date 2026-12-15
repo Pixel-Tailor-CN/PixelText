@@ -3,7 +3,10 @@ package vip.mystery0.pixel.text.data.theme
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import java.net.URLDecoder
+import java.nio.charset.StandardCharsets
 import java.util.Locale
+import vip.mystery0.pixel.text.domain.theme.THEME_PACKAGE_EXTENSION
 import vip.mystery0.pixel.text.domain.theme.THEME_PACKAGE_MIME_TYPE
 
 enum class ExternalThemeIntentRejectReason {
@@ -72,6 +75,16 @@ class ThemeUriOpenException(
 object ThemePackageExternalIntentParser {
     private const val ACTION_VIEW = "android.intent.action.VIEW"
     private const val BASE_PACKAGE_PREFIX = "vip.mystery0.pixel.text"
+    private const val THEME_PACKAGE_DOT_EXTENSION = ".$THEME_PACKAGE_EXTENSION"
+    private val ALLOWED_GENERIC_MIME_TYPES = setOf(
+        "application/octet-stream",
+        "application/zip",
+        "application/x-zip-compressed",
+        "application/x-zip",
+        "application/binary",
+        "application/unknown",
+        "*/*",
+    )
 
     fun preFilter(raw: ExternalThemeIntentRawInput): ExternalThemeIntentPreFilterResult {
         if (raw.action != ACTION_VIEW) {
@@ -99,7 +112,7 @@ object ThemePackageExternalIntentParser {
             return ExternalThemeIntentPreFilterResult.Rejected(ExternalThemeIntentRejectReason.OWN_PRIVATE_PROVIDER)
         }
         val declared = normalizeMimeType(raw.declaredMimeType)
-        if (declared != null && declared != THEME_PACKAGE_MIME_TYPE) {
+        if (declared != null && declared != THEME_PACKAGE_MIME_TYPE && declared !in ALLOWED_GENERIC_MIME_TYPES) {
             return ExternalThemeIntentPreFilterResult.Rejected(ExternalThemeIntentRejectReason.UNSUPPORTED_MIME_TYPE)
         }
         return ExternalThemeIntentPreFilterResult.NeedsProviderCheck(raw)
@@ -110,26 +123,46 @@ object ThemePackageExternalIntentParser {
         resolvedProviderMimeType: String?,
         resolvedProviderPackage: String?,
         providerMimeDenied: Boolean = false,
+        resolvedDisplayName: String? = null,
     ): ExternalThemeIntentResult {
         if (isOwnPrivateAuthority(raw.dataAuthority, resolvedProviderPackage, raw.appPackageName)) {
             return ExternalThemeIntentResult.Rejected(ExternalThemeIntentRejectReason.OWN_PRIVATE_PROVIDER)
         }
         val declared = normalizeMimeType(raw.declaredMimeType)
-        if (declared != null) {
-            if (declared != THEME_PACKAGE_MIME_TYPE) {
-                return ExternalThemeIntentResult.Rejected(ExternalThemeIntentRejectReason.UNSUPPORTED_MIME_TYPE)
-            }
-        } else {
+        val providerMime = normalizeMimeType(resolvedProviderMimeType)
+        val effectiveMime = declared ?: providerMime
+        if (effectiveMime == THEME_PACKAGE_MIME_TYPE) {
+            // 专用 MIME 直接放行。
+        } else if (effectiveMime == null || effectiveMime in ALLOWED_GENERIC_MIME_TYPES) {
             if (providerMimeDenied) {
                 return ExternalThemeIntentResult.Rejected(ExternalThemeIntentRejectReason.PERMISSION_DENIED)
             }
-            if (normalizeMimeType(resolvedProviderMimeType) != THEME_PACKAGE_MIME_TYPE) {
+            if (!hasThemePackageExtension(raw.dataUriString, resolvedDisplayName)) {
                 return ExternalThemeIntentResult.Rejected(ExternalThemeIntentRejectReason.UNSUPPORTED_MIME_TYPE)
             }
+        } else {
+            return ExternalThemeIntentResult.Rejected(ExternalThemeIntentRejectReason.UNSUPPORTED_MIME_TYPE)
         }
         val dataUri = raw.dataUriString?.takeIf { it.isNotBlank() }
             ?: return ExternalThemeIntentResult.Rejected(ExternalThemeIntentRejectReason.MISSING_URI)
         return ExternalThemeIntentResult.Accepted(dataUri)
+    }
+
+    internal fun hasThemePackageExtension(
+        uriString: String?,
+        displayName: String? = null,
+    ): Boolean {
+        if (endsWithThemeExtension(displayName)) return true
+        if (uriString.isNullOrBlank()) return false
+        val pathPart = uriString.substringBefore('#').substringBefore('?')
+        if (endsWithThemeExtension(pathPart)) return true
+        val decoded = runCatching { URLDecoder.decode(pathPart, StandardCharsets.UTF_8.name()) }.getOrNull()
+        return endsWithThemeExtension(decoded)
+    }
+
+    private fun endsWithThemeExtension(value: String?): Boolean {
+        val trimmed = value?.trim()?.takeIf { it.isNotEmpty() } ?: return false
+        return trimmed.lowercase(Locale.ROOT).endsWith(THEME_PACKAGE_DOT_EXTENSION)
     }
 
     fun validate(input: ExternalThemeIntentInput): ExternalThemeIntentResult {

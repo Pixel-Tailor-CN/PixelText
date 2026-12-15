@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.DocumentsContract
+import android.provider.OpenableColumns
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
 import java.io.File
@@ -106,12 +107,21 @@ class AndroidThemePackageUriGateway(
         } else {
             null
         }
+        val effectiveDeclaredOrResolved = raw.declaredMimeType?.takeIf { it.isNotBlank() } ?: resolvedMime
+        val needsDisplayNameCheck = !effectiveDeclaredOrResolved.equals(THEME_PACKAGE_MIME_TYPE, ignoreCase = true) &&
+            !ThemePackageExternalIntentParser.hasThemePackageExtension(raw.dataUriString)
+        val resolvedDisplayName = if (needsDisplayNameCheck && !providerMimeDenied) {
+            queryDisplayName(uri) { providerMimeDenied = true }
+        } else {
+            null
+        }
         currentCoroutineContext().ensureActive()
         ThemePackageExternalIntentParser.completeWithProviderInfo(
             raw = raw,
             resolvedProviderMimeType = resolvedMime,
             resolvedProviderPackage = resolvedPackage,
             providerMimeDenied = providerMimeDenied,
+            resolvedDisplayName = resolvedDisplayName,
         )
     }
 
@@ -236,6 +246,31 @@ class AndroidThemePackageUriGateway(
             logger.warning("saf failed document cleanup error type=${error::class.java.simpleName}")
             false
         }
+
+    private fun queryDisplayName(
+        uri: Uri,
+        onPermissionDenied: () -> Unit,
+    ): String? = try {
+        contentResolver.query(
+            uri,
+            arrayOf(OpenableColumns.DISPLAY_NAME),
+            null,
+            null,
+            null,
+        )?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (index >= 0) cursor.getString(index) else null
+            } else {
+                null
+            }
+        }
+    } catch (_: SecurityException) {
+        onPermissionDenied()
+        null
+    } catch (_: Throwable) {
+        null
+    }
 
     @Suppress("DEPRECATION")
     private fun resolveProviderPackage(authority: String): String? = runCatching {

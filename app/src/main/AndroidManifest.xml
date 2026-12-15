@@ -910,12 +910,42 @@
             android:exported="true"
             android:launchMode="singleTop"
             android:theme="@style/Theme.PixelText">
+            <!-- Pixel Text 专用主题包 MIME -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="content" />
                 <data android:mimeType="application/vnd.pixeltext.theme+zip" />
+            </intent-filter>
+            <!-- 通过扩展名 .pttheme 打开（带任意/通用 MIME，覆盖文件管理器、聊天应用与浏览器） -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" />
+                <data android:host="*" />
+                <data android:mimeType="*/*" />
+                <data android:pathSuffix=".pttheme" />
+                <data android:pathSuffix=".PTTHEME" />
+            </intent-filter>
+            <!-- 通过扩展名 .pttheme 打开（无声明 MIME） -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" />
+                <data android:host="*" />
+                <data android:pathSuffix=".pttheme" />
+                <data android:pathSuffix=".PTTHEME" />
+            </intent-filter>
+            <!-- 兼容系统“下载”/DocumentsUI/网盘等不透明 ID URI（以 application/octet-stream 发出，入口内再按文件名校验 .pttheme） -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" />
+                <data android:mimeType="application/octet-stream" />
             </intent-filter>
         </activity>
 

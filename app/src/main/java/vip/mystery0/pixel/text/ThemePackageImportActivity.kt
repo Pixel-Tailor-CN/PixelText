@@ -15,7 +15,7 @@ import vip.mystery0.pixel.text.util.AppLocaleManager
 import vip.mystery0.pixel.text.viewmodel.ThemeImportViewModel
 
 /**
- * 专用外部 `.pttheme` 文件预览与安装入口（`ACTION_VIEW + content + application/vnd.pixeltext.theme+zip`）。
+ * 专用外部 `.pttheme` 文件预览与安装入口（`ACTION_VIEW + content`，支持专用 MIME 与 `.pttheme` 扩展名）。
  * 严格隔离于短信/设置/发送链路，不向任何其他页面转发私有 URI 或外部参数。
  *
  * 旋转重建时沿用存活的 ViewModel 会话；若进程被杀后从最近任务重建，新 ViewModel 尚未开始，
