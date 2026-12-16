@@ -92,6 +92,21 @@ class SenderWhitelistRepositoryImpl(
             }
         }
 
+    /**
+     * 只读的本地放行判定：镜像行已落库的放行结果，加上本地白名单规则。
+     * 纠正预览等入口在缺少默认短信角色或读取权限时也能使用，不触发镜像同步。
+     */
+    override suspend fun isLocallyAllowed(messageId: Long, sender: String): Boolean =
+        withContext(Dispatchers.IO) {
+            decisionMutex.withLock {
+                // 规则随主库迁移落库；逐条放行结果由镜像行保存，两者都不依赖系统 Provider。
+                if (decisions.rows(listOf(messageId)).any { it.spamAllowedSource != null }) return@withLock true
+                val rules = dao.getRules()
+                if (rules.isEmpty() || sender.isBlank()) return@withLock false
+                compile(rules).any { it.matches(sender) }
+            }
+        }
+
     // 放行字段属于消息行，删除和身份变化由镜像事务清理，迟到的回调不能清除新消息。
     override suspend fun forget(messageIds: Collection<Long>) = Unit
 

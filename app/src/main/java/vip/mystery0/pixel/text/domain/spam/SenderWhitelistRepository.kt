@@ -60,6 +60,11 @@ interface SenderWhitelistRepository {
     suspend fun delete(id: Long)
     suspend fun allowedMessageIds(messageIds: Collection<Long>): Set<Long>
     suspend fun isAllowed(messageId: Long): Boolean = messageId in allowedMessageIds(listOf(messageId))
+    /**
+     * 只读的本地放行判定：镜像已落库的放行决定与本地规则匹配。
+     * 供纠正预览等只读入口使用，不核对默认短信角色，也不改写任何状态。
+     */
+    suspend fun isLocallyAllowed(messageId: Long, sender: String): Boolean
     /** 与规则修改串行化；自动已读、删除和通知只能在最终放行判定后执行。 */
     suspend fun <T> withMessageDecision(messageId: Long, action: suspend (allowed: Boolean) -> T): T
     suspend fun forget(messageIds: Collection<Long>)

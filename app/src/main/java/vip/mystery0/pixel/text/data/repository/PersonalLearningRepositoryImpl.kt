@@ -130,14 +130,17 @@ class PersonalLearningRepositoryImpl(
             dao.links() to dao.samples().associate { it.id to (it.label == LearningLabel.SPAM.name) }
         }
         val ids = links.map { it.sourceId }.distinct()
+        // 缺少默认短信角色时无法核对 Provider，但镜像当前身份仍可用于本机学习投影；
+        // 此时保留未完成标记，待系统访问恢复后补一次完整核对。
+        val providerReady = messageSource.providerReady
         // 修正可能来自尚未同步的消息；正文身份只在写入时核对。
-        for (id in ids) {
+        if (providerReady) for (id in ids) {
             if (id == 0L || id == Long.MIN_VALUE) continue
             val key = SourceMessageKey(if (id > 0) MessageTransport.SMS else MessageTransport.MMS, kotlin.math.abs(id))
             check(synchronizer.refreshInitializationMessage(key)) { "message synchronization incomplete" }
         }
         // 关键词优先于人工纠正，不能让新消息先落入纠正结果后跳过规则匹配。
-        if (ids.isNotEmpty()) refreshKeywords(ids)
+        if (providerReady && ids.isNotEmpty()) refreshKeywords(ids)
         MirrorSynchronizationLock.mutex.withLock {
             val versions = decisions.allRows().associate { it.messageId to (it.localId to it.messageRevision) }
             val current = messageSource.keys(ids)
@@ -148,10 +151,10 @@ class PersonalLearningRepositoryImpl(
             }.toMap()
             mirror.withTransaction {
                 decisions.replaceCorrections(corrections, versions)
-                mirror.syncDao().putState(MirrorSyncStateEntity(CORRECTION_STATE, complete = true))
+                if (providerReady) mirror.syncDao().putState(MirrorSyncStateEntity(CORRECTION_STATE, complete = true))
             }
         }
-        correctionsChecked = true
+        correctionsChecked = providerReady
     }
     override suspend fun correction(key: LearningMessageKey): LearningLabel? =
         dao.correction(key.sourceType, key.sourceId, key.fingerprint)?.let(LearningLabel::valueOf)

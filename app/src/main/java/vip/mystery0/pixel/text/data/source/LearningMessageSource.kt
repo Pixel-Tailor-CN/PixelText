@@ -16,8 +16,13 @@ class LearningMessageSource(
     private val mirror: MessageMirrorRepository? = null,
     private val context: Context? = null,
 ) {
+    /** 缺少默认短信角色或读取权限时不访问系统 Provider；镜像可用时改用镜像当前身份。 */
+    val providerReady: Boolean
+        get() = context == null || context.smsAccessState() == SmsAccessState.READY
+
     suspend fun keys(ids: Collection<Long>): Map<Long, LearningMessageKey> {
         if (ids.isEmpty()) return emptyMap()
+        if (!providerReady && mirror != null) return localKeys(ids)
         context?.requireSmsAccess()
         return buildMap {
         for (batch in ids.filter { it > 0 }.chunked(500)) {
@@ -46,4 +51,17 @@ class LearningMessageSource(
         }
         }
     }
+
+    /** 仅依据镜像正文身份生成指纹，供无法访问系统 Provider 时继续写入本机投影。 */
+    private suspend fun localKeys(ids: Collection<Long>): Map<Long, LearningMessageKey> =
+        mirror?.getConversationMessagesByIds(ids)?.associate { snapshot ->
+            val message = snapshot.message
+            message.id to LearningMessageKey.create(
+                if (message.isMms) "MMS" else "SMS",
+                message.id,
+                message.sender,
+                message.timestamp,
+                message.content,
+            )
+        }.orEmpty()
 }

@@ -115,7 +115,7 @@ class PersonalLearningViewModel(
                         ModelContract.normalize(it.text) == normalized
                     }
                     val ruleConflict = when {
-                        whitelist.isAllowed(message.id) -> LearningRuleConflict.WHITELIST
+                        whitelist.isLocallyAllowed(message.id, message.sender) -> LearningRuleConflict.WHITELIST
                         mirrorDatabase.spamDao().rows(listOf(message.id)).any { it.spamKeywordId != null } -> LearningRuleConflict.KEYWORD
                         else -> null
                     }
