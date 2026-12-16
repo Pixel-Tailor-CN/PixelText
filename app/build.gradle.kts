@@ -45,7 +45,9 @@ kotlin {
 android {
     namespace = packageName
     compileSdk {
-        version = release(libs.versions.android.compileSdk.get().toInt())
+        version = release(libs.versions.android.compileSdk.get().toInt()) {
+            minorApiLevel = libs.versions.android.compileSdkMinor.get().toInt()
+        }
     }
 
     defaultConfig {
