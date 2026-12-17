@@ -825,13 +825,14 @@
             </intent-filter>
         </activity>
 
-        <!-- 5. BroadcastReceiver for notification actions (mark read / reply) -->
+        <!-- 5. BroadcastReceiver for notification actions (mark read / reply / delete) -->
         <receiver
             android:name=".receiver.NotificationActionReceiver"
             android:exported="false">
             <intent-filter>
                 <action android:name="${applicationId}.action.MARK_READ" />
                 <action android:name="${applicationId}.action.REPLY_SMS" />
+                <action android:name="${applicationId}.action.DELETE_MESSAGE" />
             </intent-filter>
         </receiver>
 

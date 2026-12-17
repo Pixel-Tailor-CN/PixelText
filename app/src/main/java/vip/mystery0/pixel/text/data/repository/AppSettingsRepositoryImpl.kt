@@ -17,9 +17,11 @@ import vip.mystery0.pixel.text.domain.settings.NotificationQuickActionConfig
 import vip.mystery0.pixel.text.domain.settings.NotificationQuickActionType
 import vip.mystery0.pixel.text.domain.settings.SpamAutoAction
 import vip.mystery0.pixel.text.domain.settings.SmsNotificationIcon
+import vip.mystery0.pixel.text.domain.settings.defaultEnabled
 import vip.mystery0.pixel.text.domain.settings.defaultLabelTemplate
 import vip.mystery0.pixel.text.domain.settings.defaultOrder
 import vip.mystery0.pixel.text.domain.settings.normalizeNotificationQuickActionConfigs
+import vip.mystery0.pixel.text.domain.settings.preferenceEnabledKey
 import vip.mystery0.pixel.text.domain.settings.preferenceLabelKey
 import vip.mystery0.pixel.text.domain.settings.preferenceOrderKey
 
@@ -153,6 +155,7 @@ class AppSettingsRepositoryImpl(context: Context) : AppSettingsRepository {
             normalizedConfigs.forEach { config ->
                 putString(config.type.preferenceLabelKey(), config.labelTemplate.trim())
                 putInt(config.type.preferenceOrderKey(), config.order)
+                putBoolean(config.type.preferenceEnabledKey(), config.enabled)
             }
         }
     }
@@ -327,7 +330,8 @@ class AppSettingsRepositoryImpl(context: Context) : AppSettingsRepository {
                     type.defaultLabelTemplate()
                 )
                     ?: type.defaultLabelTemplate(),
-                order = prefs.getInt(type.preferenceOrderKey(), type.defaultOrder())
+                order = prefs.getInt(type.preferenceOrderKey(), type.defaultOrder()),
+                enabled = prefs.getBoolean(type.preferenceEnabledKey(), type.defaultEnabled()),
             )
         }.normalizeNotificationQuickActionConfigs()
     }
@@ -447,6 +451,10 @@ class AppSettingsRepositoryImpl(context: Context) : AppSettingsRepository {
     /** 备份恢复使用同步提交，只有持久化成功才更新状态。 */
     fun restorePortablePreferences(entries: List<vip.mystery0.pixel.text.data.backup.PortablePreference>): Boolean {
         val editor = prefs.edit()
+        val presentKeys = entries.mapTo(mutableSetOf()) { it.key }
+        vip.mystery0.pixel.text.data.backup.OPTIONAL_PORTABLE_PREFERENCE_KEYS
+            .filter { it !in presentKeys }
+            .forEach(editor::remove)
         entries.forEach { entry ->
             if (entry.key in setOf("personal_learning_enabled", "learning_auto_desensitize_enabled")) return@forEach
             when (entry.type) {

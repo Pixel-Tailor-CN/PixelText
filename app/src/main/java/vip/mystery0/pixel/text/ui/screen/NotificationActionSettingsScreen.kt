@@ -32,6 +32,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -56,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import org.koin.androidx.compose.koinViewModel
 import vip.mystery0.pixel.text.R
+import vip.mystery0.pixel.text.domain.settings.MAX_VISIBLE_NOTIFICATION_ACTIONS
 import vip.mystery0.pixel.text.domain.settings.NOTIFICATION_CODE_PLACEHOLDER
 import vip.mystery0.pixel.text.domain.settings.NotificationQuickActionConfig
 import vip.mystery0.pixel.text.domain.settings.NotificationQuickActionType
@@ -82,7 +84,8 @@ fun NotificationActionSettingsScreen(
             val config = NotificationQuickActionConfig(
                 type = draft.type,
                 labelTemplate = draft.labelTemplate.trim(),
-                order = draftActions.indexOfFirst { it.type == draft.type }.coerceAtLeast(0)
+                order = draftActions.indexOfFirst { it.type == draft.type }.coerceAtLeast(0),
+                enabled = draft.enabled,
             )
             draft.type to config.validationError()
         }
@@ -167,6 +170,15 @@ fun NotificationActionSettingsScreen(
                     actions = draftActions,
                     validationErrors = validationErrors,
                     onActionsChange = { draftActions = it },
+                    onEnabledChange = { type, enabled ->
+                        draftActions = draftActions.map { action ->
+                            if (action.type == type) {
+                                action.copy(enabled = enabled)
+                            } else {
+                                action
+                            }
+                        }
+                    },
                     onLabelChange = { type, label ->
                         draftActions = draftActions.map { action ->
                             if (action.type == type) {
@@ -293,23 +305,43 @@ private fun NotificationPreviewCard(actions: List<NotificationQuickActionConfig>
                     )
                 }
             }
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                actions.forEach { action ->
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                    ) {
-                        Text(
-                            text = action.renderLabel("123456"),
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                            style = MaterialTheme.typography.labelLarge
-                        )
+            val enabledActions = actions.filter { it.enabled }
+            val visibleActions = enabledActions.take(MAX_VISIBLE_NOTIFICATION_ACTIONS)
+            if (visibleActions.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.settings_notif_action_preview_empty),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    visibleActions.forEach { action ->
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                        ) {
+                            Text(
+                                text = action.renderLabel("123456"),
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                style = MaterialTheme.typography.labelLarge
+                            )
+                        }
                     }
                 }
+            }
+            if (enabledActions.size > MAX_VISIBLE_NOTIFICATION_ACTIONS) {
+                Text(
+                    text = stringResource(
+                        R.string.settings_notif_action_limit_hint,
+                        MAX_VISIBLE_NOTIFICATION_ACTIONS,
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }
@@ -320,6 +352,7 @@ private fun ReorderableNotificationActionList(
     actions: List<NotificationActionDraft>,
     validationErrors: Map<NotificationQuickActionType, String?>,
     onActionsChange: (List<NotificationActionDraft>) -> Unit,
+    onEnabledChange: (NotificationQuickActionType, Boolean) -> Unit,
     onLabelChange: (NotificationQuickActionType, String) -> Unit,
 ) {
     val latestActions by rememberUpdatedState(actions)
@@ -352,8 +385,10 @@ private fun ReorderableNotificationActionList(
                         }
                         .zIndex(if (isDragging) 1f else 0f),
                     type = action.type,
+                    enabled = action.enabled,
                     labelTemplate = action.labelTemplate,
                     error = validationErrors[action.type],
+                    onEnabledChange = { onEnabledChange(action.type, it) },
                     onLabelChange = { onLabelChange(action.type, it) },
                     dragHandleModifier = Modifier.pointerInput(action.type) {
                         detectDragGesturesAfterLongPress(
@@ -421,8 +456,10 @@ private fun ReorderableNotificationActionList(
 private fun NotificationActionEditorCard(
     modifier: Modifier,
     type: NotificationQuickActionType,
+    enabled: Boolean,
     labelTemplate: String,
     error: String?,
+    onEnabledChange: (Boolean) -> Unit,
     onLabelChange: (String) -> Unit,
     dragHandleModifier: Modifier = Modifier,
 ) {
@@ -440,8 +477,8 @@ private fun NotificationActionEditorCard(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                verticalAlignment = Alignment.Top
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(
                     modifier = Modifier.weight(1f),
@@ -449,9 +486,25 @@ private fun NotificationActionEditorCard(
                 ) {
                     Text(
                         text = type.settingTitle(),
-                        style = MaterialTheme.typography.titleSmall
+                        style = MaterialTheme.typography.titleSmall,
+                        color = if (enabled) {
+                            MaterialTheme.colorScheme.onSurface
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
                     )
+                    if (type == NotificationQuickActionType.DELETE && enabled) {
+                        Text(
+                            text = stringResource(R.string.settings_notif_action_delete_warning),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
+                Switch(
+                    checked = enabled,
+                    onCheckedChange = onEnabledChange,
+                )
                 Box(
                     modifier = dragHandleModifier
                         .size(40.dp)
@@ -472,6 +525,7 @@ private fun NotificationActionEditorCard(
                 value = labelTemplate,
                 onValueChange = onLabelChange,
                 modifier = Modifier.fillMaxWidth(),
+                enabled = enabled,
                 singleLine = true,
                 isError = error != null,
                 label = { Text(stringResource(R.string.settings_notif_action_label)) },
@@ -495,7 +549,8 @@ private fun List<NotificationActionDraft>.toConfigs(): List<NotificationQuickAct
         NotificationQuickActionConfig(
             type = draft.type,
             labelTemplate = draft.labelTemplate.trim(),
-            order = index
+            order = index,
+            enabled = draft.enabled,
         )
     }
 }
@@ -504,7 +559,8 @@ private fun List<NotificationQuickActionConfig>.toDrafts(): List<NotificationAct
     return map { config ->
         NotificationActionDraft(
             type = config.type,
-            labelTemplate = config.labelTemplate.ifBlank { config.type.defaultLabelTemplate() }
+            labelTemplate = config.labelTemplate.ifBlank { config.type.defaultLabelTemplate() },
+            enabled = config.enabled,
         )
     }
 }
@@ -518,6 +574,7 @@ private fun MutableList<NotificationActionDraft>.move(fromIndex: Int, toIndex: I
 private data class NotificationActionDraft(
     val type: NotificationQuickActionType,
     val labelTemplate: String,
+    val enabled: Boolean,
 )
 
 private data class DragState(

@@ -4,12 +4,14 @@ import vip.mystery0.pixel.text.R
 import vip.mystery0.pixel.text.util.AppStrings
 
 const val NOTIFICATION_CODE_PLACEHOLDER = "{code}"
+const val MAX_VISIBLE_NOTIFICATION_ACTIONS = 3
 private const val NOTIFICATION_ACTION_LABEL_MAX_UNITS = 8
 
 enum class NotificationQuickActionType(val storageValue: String) {
     MARK_READ("mark_read"),
     COPY_CODE("copy_code"),
-    REPLY("reply");
+    REPLY("reply"),
+    DELETE("delete");
 
 }
 
@@ -17,6 +19,7 @@ data class NotificationQuickActionConfig(
     val type: NotificationQuickActionType,
     val labelTemplate: String,
     val order: Int,
+    val enabled: Boolean = type.defaultEnabled(),
 )
 
 fun defaultNotificationQuickActionConfigs(): List<NotificationQuickActionConfig> {
@@ -24,7 +27,8 @@ fun defaultNotificationQuickActionConfigs(): List<NotificationQuickActionConfig>
         NotificationQuickActionConfig(
             type = type,
             labelTemplate = type.defaultLabelTemplate(),
-            order = index
+            order = index,
+            enabled = type.defaultEnabled(),
         )
     }
 }
@@ -43,7 +47,8 @@ fun List<NotificationQuickActionConfig>.normalizeNotificationQuickActionConfigs(
                     ?.trim()
                     ?.ifBlank { fallback.labelTemplate }
                     ?: fallback.labelTemplate,
-                order = current?.order ?: fallback.order
+                order = current?.order ?: fallback.order,
+                enabled = current?.enabled ?: fallback.enabled,
             )
         )
     }
@@ -73,7 +78,8 @@ fun NotificationQuickActionConfig.validationErrorRes(): Int? {
     return when (type) {
         NotificationQuickActionType.COPY_CODE -> validateCopyCodeLabelRes(trimmedLabel)
         NotificationQuickActionType.MARK_READ,
-        NotificationQuickActionType.REPLY -> validateNormalLabelRes(trimmedLabel)
+        NotificationQuickActionType.REPLY,
+        NotificationQuickActionType.DELETE -> validateNormalLabelRes(trimmedLabel)
     }
 }
 
@@ -88,6 +94,8 @@ fun NotificationQuickActionType.defaultLabelTemplate(): String {
             AppStrings.get(R.string.domain_notification_action_copy_code)
         NotificationQuickActionType.REPLY ->
             AppStrings.get(R.string.domain_notification_action_reply)
+        NotificationQuickActionType.DELETE ->
+            AppStrings.get(R.string.domain_notification_action_delete)
     }
 }
 
@@ -101,6 +109,9 @@ fun NotificationQuickActionType.preferenceLabelKey(): String {
 
         NotificationQuickActionType.REPLY ->
             AppSettingsKeys.KEY_NOTIFICATION_ACTION_REPLY_LABEL
+
+        NotificationQuickActionType.DELETE ->
+            AppSettingsKeys.KEY_NOTIFICATION_ACTION_DELETE_LABEL
     }
 }
 
@@ -114,6 +125,25 @@ fun NotificationQuickActionType.preferenceOrderKey(): String {
 
         NotificationQuickActionType.REPLY ->
             AppSettingsKeys.KEY_NOTIFICATION_ACTION_REPLY_ORDER
+
+        NotificationQuickActionType.DELETE ->
+            AppSettingsKeys.KEY_NOTIFICATION_ACTION_DELETE_ORDER
+    }
+}
+
+fun NotificationQuickActionType.preferenceEnabledKey(): String {
+    return when (this) {
+        NotificationQuickActionType.MARK_READ ->
+            AppSettingsKeys.KEY_NOTIFICATION_ACTION_MARK_READ_ENABLED
+
+        NotificationQuickActionType.COPY_CODE ->
+            AppSettingsKeys.KEY_NOTIFICATION_ACTION_COPY_CODE_ENABLED
+
+        NotificationQuickActionType.REPLY ->
+            AppSettingsKeys.KEY_NOTIFICATION_ACTION_REPLY_ENABLED
+
+        NotificationQuickActionType.DELETE ->
+            AppSettingsKeys.KEY_NOTIFICATION_ACTION_DELETE_ENABLED
     }
 }
 
@@ -122,6 +152,17 @@ fun NotificationQuickActionType.defaultOrder(): Int {
         NotificationQuickActionType.MARK_READ -> 0
         NotificationQuickActionType.COPY_CODE -> 1
         NotificationQuickActionType.REPLY -> 2
+        NotificationQuickActionType.DELETE -> 3
+    }
+}
+
+fun NotificationQuickActionType.defaultEnabled(): Boolean {
+    return when (this) {
+        NotificationQuickActionType.MARK_READ,
+        NotificationQuickActionType.COPY_CODE,
+        NotificationQuickActionType.REPLY -> true
+
+        NotificationQuickActionType.DELETE -> false
     }
 }
 

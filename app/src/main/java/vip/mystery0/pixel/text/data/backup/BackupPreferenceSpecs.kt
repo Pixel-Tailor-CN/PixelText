@@ -8,8 +8,10 @@ import vip.mystery0.pixel.text.domain.settings.NotificationQuickActionConfig
 import vip.mystery0.pixel.text.domain.settings.NotificationQuickActionType
 import vip.mystery0.pixel.text.domain.settings.SmsNotificationIcon
 import vip.mystery0.pixel.text.domain.settings.SpamAutoAction
+import vip.mystery0.pixel.text.domain.settings.defaultEnabled
 import vip.mystery0.pixel.text.domain.settings.defaultLabelTemplate
 import vip.mystery0.pixel.text.domain.settings.defaultOrder
+import vip.mystery0.pixel.text.domain.settings.preferenceEnabledKey
 import vip.mystery0.pixel.text.domain.settings.preferenceLabelKey
 import vip.mystery0.pixel.text.domain.settings.preferenceOrderKey
 import vip.mystery0.pixel.text.domain.settings.validationErrorRes
@@ -58,8 +60,19 @@ internal val PORTABLE_PREFERENCE_SHAPES: List<PortablePreference> = buildList {
     for (type in NotificationQuickActionType.entries) {
         add(PortablePreference(type.preferenceLabelKey(), "string", ""))
         add(PortablePreference(type.preferenceOrderKey(), "int", type.defaultOrder().toString()))
+        bool(type.preferenceEnabledKey(), type.defaultEnabled())
     }
 }
+
+/** 兼容旧版备份：新增的删除按钮与快捷操作开关在旧备份中允许缺失，恢复时回退默认值。 */
+internal val OPTIONAL_PORTABLE_PREFERENCE_KEYS: Set<String> = buildSet {
+    add(NotificationQuickActionType.DELETE.preferenceLabelKey())
+    add(NotificationQuickActionType.DELETE.preferenceOrderKey())
+    NotificationQuickActionType.entries.forEach { add(it.preferenceEnabledKey()) }
+}
+
+private val REQUIRED_PORTABLE_PREFERENCE_KEYS: Set<String> =
+    PORTABLE_PREFERENCE_SHAPES.mapTo(mutableSetOf()) { it.key } - OPTIONAL_PORTABLE_PREFERENCE_KEYS
 
 private val PORTABLE_PREFERENCE_SHAPE_BY_KEY: Map<String, PortablePreference> =
     PORTABLE_PREFERENCE_SHAPES.associateBy { it.key }
@@ -90,9 +103,11 @@ internal fun validatePortablePreferences(
         )
     }
     val keys = preferences.map { it.key }
+    val keySet = keys.toSet()
     backupFailureRequire(
-        keys.toSet().size == keys.size &&
-            keys.toSet() == PORTABLE_PREFERENCE_SHAPE_BY_KEY.keys,
+        keySet.size == keys.size &&
+            keySet.containsAll(REQUIRED_PORTABLE_PREFERENCE_KEYS) &&
+            PORTABLE_PREFERENCE_SHAPE_BY_KEY.keys.containsAll(keySet),
         BackupFailureReason.SETTINGS_INVALID,
     )
     preferences.forEach { entry ->

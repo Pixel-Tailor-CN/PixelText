@@ -6,6 +6,7 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.app.role.RoleManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -24,12 +25,15 @@ import vip.mystery0.pixel.text.R
 import vip.mystery0.pixel.text.domain.model.ParsedResult
 import vip.mystery0.pixel.text.domain.parser.MessageParser
 import vip.mystery0.pixel.text.domain.settings.AppSettingsKeys
+import vip.mystery0.pixel.text.domain.settings.MAX_VISIBLE_NOTIFICATION_ACTIONS
 import vip.mystery0.pixel.text.domain.settings.NotificationQuickActionConfig
 import vip.mystery0.pixel.text.domain.settings.NotificationQuickActionType
 import vip.mystery0.pixel.text.domain.settings.SmsNotificationIcon
+import vip.mystery0.pixel.text.domain.settings.defaultEnabled
 import vip.mystery0.pixel.text.domain.settings.defaultLabelTemplate
 import vip.mystery0.pixel.text.domain.settings.defaultOrder
 import vip.mystery0.pixel.text.domain.settings.normalizeNotificationQuickActionConfigs
+import vip.mystery0.pixel.text.domain.settings.preferenceEnabledKey
 import vip.mystery0.pixel.text.domain.settings.preferenceLabelKey
 import vip.mystery0.pixel.text.domain.settings.preferenceOrderKey
 import vip.mystery0.pixel.text.domain.settings.renderLabel
@@ -186,11 +190,43 @@ object SmsNotificationHelper {
             ).build()
         }
 
+        val deleteAction = messageUri
+            ?.takeIf {
+                actionConfigByType[NotificationQuickActionType.DELETE]?.enabled == true &&
+                    NotificationActionReceiver.messageIdFromUri(it) != null &&
+                    isDefaultSmsRoleHeld(context)
+            }
+            ?.let { uri ->
+                val deleteIntent = Intent(context, NotificationActionReceiver::class.java).apply {
+                    action = NotificationActionReceiver.ACTION_DELETE_MESSAGE
+                    putExtra(NotificationActionReceiver.EXTRA_NOTIFICATION_ID, notificationId)
+                    putExtra(NotificationActionReceiver.EXTRA_THREAD_ID, threadId)
+                    putExtra(NotificationActionReceiver.EXTRA_MESSAGE_URI, uri)
+                }
+                val deletePendingIntent = PendingIntent.getBroadcast(
+                    context,
+                    notificationId * 10 + 4,
+                    deleteIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                NotificationCompat.Action.Builder(
+                    0,
+                    actionConfigByType[NotificationQuickActionType.DELETE]?.labelTemplate
+                        ?: NotificationQuickActionType.DELETE.defaultLabelTemplate(),
+                    deletePendingIntent
+                )
+                    .setAuthenticationRequired(true)
+                    .build()
+            }
+
         val actionMap = buildMap {
             put(NotificationQuickActionType.MARK_READ, markReadAction)
             put(NotificationQuickActionType.REPLY, replyAction)
             copyCodeAction?.let {
                 put(NotificationQuickActionType.COPY_CODE, it)
+            }
+            deleteAction?.let {
+                put(NotificationQuickActionType.DELETE, it)
             }
         }
         val orderedActions = orderNotificationActions(actionConfigs, actionMap)
@@ -243,7 +279,8 @@ object SmsNotificationHelper {
                             actions = orderNotificationActions(
                                 actionConfigs,
                                 actionMap.filterKeys {
-                                    it != NotificationQuickActionType.COPY_CODE
+                                    it != NotificationQuickActionType.COPY_CODE &&
+                                        it != NotificationQuickActionType.DELETE
                                 }
                             )
                         )
@@ -336,9 +373,15 @@ object SmsNotificationHelper {
                     type.preferenceLabelKey(),
                     type.defaultLabelTemplate()
                 ) ?: type.defaultLabelTemplate(),
-                order = prefs.getInt(type.preferenceOrderKey(), type.defaultOrder())
+                order = prefs.getInt(type.preferenceOrderKey(), type.defaultOrder()),
+                enabled = prefs.getBoolean(type.preferenceEnabledKey(), type.defaultEnabled()),
             )
         }.normalizeNotificationQuickActionConfigs()
+    }
+
+    private fun isDefaultSmsRoleHeld(context: Context): Boolean {
+        return context.getSystemService(RoleManager::class.java)
+            ?.isRoleHeld(RoleManager.ROLE_SMS) == true
     }
 
     /** 读取当前短信通知小图标；无效或旧版本设置会回退到默认图标。 */
@@ -356,7 +399,12 @@ object SmsNotificationHelper {
         actionConfigs: List<NotificationQuickActionConfig>,
         actions: Map<NotificationQuickActionType, NotificationCompat.Action>,
     ): List<NotificationCompat.Action> {
-        return actionConfigs.mapNotNull { config -> actions[config.type] }
+        return actionConfigs
+            .asSequence()
+            .filter { it.enabled }
+            .mapNotNull { config -> actions[config.type] }
+            .take(MAX_VISIBLE_NOTIFICATION_ACTIONS)
+            .toList()
     }
 
     fun cancelThreadNotification(context: Context, threadId: Long) {

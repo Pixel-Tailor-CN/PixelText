@@ -65,6 +65,10 @@ class NotificationActionReceiver : BroadcastReceiver(), KoinComponent {
         const val ACTION_COPY_VERIFICATION_CODE =
             "${BuildConfig.APPLICATION_ID}.action.COPY_VERIFICATION_CODE"
 
+        /** 删除当前通知对应的单条短信 / 彩信 */
+        const val ACTION_DELETE_MESSAGE =
+            "${BuildConfig.APPLICATION_ID}.action.DELETE_MESSAGE"
+
         /** Intent extra：通知 ID，用于 cancel / update */
         const val EXTRA_NOTIFICATION_ID = "extra_notification_id"
 
@@ -94,6 +98,16 @@ class NotificationActionReceiver : BroadcastReceiver(), KoinComponent {
         private val replyRequestCounter = AtomicInteger(0)
         private val replySendStates = ConcurrentHashMap<Int, ReplySendState>()
         private val replyDeliveryStates = ConcurrentHashMap<Int, ReplyDeliveryState>()
+
+        internal fun messageIdFromUri(messageUri: String): Long? {
+            val uri = runCatching { messageUri.toUri() }.getOrNull() ?: return null
+            val id = uri.lastPathSegment?.toLongOrNull() ?: return null
+            return when (uri.authority) {
+                "sms" -> id
+                "mms" -> -id
+                else -> null
+            }
+        }
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -148,6 +162,11 @@ class NotificationActionReceiver : BroadcastReceiver(), KoinComponent {
                 }
             }
 
+            ACTION_DELETE_MESSAGE -> {
+                val messageUri = intent.getStringExtra(EXTRA_MESSAGE_URI)
+                deleteMessageAsync(context, notificationId, messageUri)
+            }
+
             ACTION_REPLY_SMS_SENT -> handleReplySmsSent(context, intent, resultCode)
 
             ACTION_REPLY_SMS_DELIVERED -> handleReplySmsDelivered(context, intent, resultCode)
@@ -193,10 +212,35 @@ class NotificationActionReceiver : BroadcastReceiver(), KoinComponent {
         }
     }
 
-    private fun messageIdFromUri(messageUri: String): Long? {
-        val uri = runCatching { messageUri.toUri() }.getOrNull() ?: return null
-        val id = uri.lastPathSegment?.toLongOrNull() ?: return null
-        return if (uri.authority == "mms") -id else id
+    private fun deleteMessageAsync(
+        context: Context,
+        notificationId: Int,
+        messageUri: String?,
+    ) {
+        val messageId = messageUri?.let(::messageIdFromUri)
+        if (messageId == null) {
+            Log.w(TAG, "delete skipped reason=invalid_message_uri")
+            return
+        }
+        val roles = context.getSystemService(RoleManager::class.java)
+        if (roles?.isRoleHeld(RoleManager.ROLE_SMS) != true) {
+            Log.w(TAG, "delete skipped reason=sms_role_unavailable message_id=$messageId")
+            return
+        }
+        val pendingResult = goAsync()
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            try {
+                val deletedCount = messageRepository.deleteMessages(setOf(messageId))
+                if (deletedCount == 0) {
+                    Log.d(TAG, "delete completed with zero rows message_id=$messageId")
+                }
+                cancelNotification(context, notificationId)
+            } catch (e: Exception) {
+                Log.e(TAG, "failed to delete message message_id=$messageId", e)
+            } finally {
+                pendingResult.finish()
+            }
+        }
     }
 
     // -------------------------------------------------------------------------

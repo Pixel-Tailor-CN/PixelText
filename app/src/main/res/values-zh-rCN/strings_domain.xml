@@ -202,6 +202,7 @@
     <string name="domain_notification_action_mark_read">已阅</string>
     <string name="domain_notification_action_copy_code">复制 {code}</string>
     <string name="domain_notification_action_reply">回复</string>
+    <string name="domain_notification_action_delete">删除</string>
     <string name="domain_notification_action_error_empty">文案不能为空</string>
     <string name="domain_notification_action_error_no_placeholder">该按钮不支持 {code} 占位符</string>
     <string name="domain_notification_action_error_too_long">文案最多 4 个中文或 8 个英文</string>

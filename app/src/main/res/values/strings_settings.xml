@@ -506,6 +506,11 @@
     <string name="settings_notif_action_type_mark_read">Mark read button</string>
     <string name="settings_notif_action_type_copy_code">Copy code button</string>
     <string name="settings_notif_action_type_reply">Reply button</string>
+    <string name="settings_notif_action_type_delete">Delete button</string>
+    <string name="settings_notif_action_summary_none">No quick actions enabled</string>
+    <string name="settings_notif_action_preview_empty">No quick action buttons enabled</string>
+    <string name="settings_notif_action_limit_hint">Android shows up to %1$d buttons per notification. Drag to prioritize.</string>
+    <string name="settings_notif_action_delete_warning">Deletes this message immediately without confirmation. Requires unlocking on the lock screen.</string>
 
     <!-- OpenSourceScreen -->
     <string name="settings_oss_link_error">Unable to open link; try visiting the project homepage</string>

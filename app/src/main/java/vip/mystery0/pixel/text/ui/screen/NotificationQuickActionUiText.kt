@@ -10,10 +10,15 @@ internal fun NotificationQuickActionType.settingTitle(): String {
         NotificationQuickActionType.MARK_READ -> R.string.settings_notif_action_type_mark_read
         NotificationQuickActionType.COPY_CODE -> R.string.settings_notif_action_type_copy_code
         NotificationQuickActionType.REPLY -> R.string.settings_notif_action_type_reply
+        NotificationQuickActionType.DELETE -> R.string.settings_notif_action_type_delete
     }
     return AppStrings.get(resId)
 }
 
 internal fun List<NotificationQuickActionConfig>.settingsSummary(): String {
-    return joinToString(separator = " · ") { it.labelTemplate }
+    val enabled = filter { it.enabled }
+    if (enabled.isEmpty()) {
+        return AppStrings.get(R.string.settings_notif_action_summary_none)
+    }
+    return enabled.joinToString(separator = " · ") { it.labelTemplate }
 }

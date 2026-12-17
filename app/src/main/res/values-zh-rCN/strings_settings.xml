@@ -506,6 +506,11 @@
     <string name="settings_notif_action_type_mark_read">已阅按钮</string>
     <string name="settings_notif_action_type_copy_code">验证码复制按钮</string>
     <string name="settings_notif_action_type_reply">回复按钮</string>
+    <string name="settings_notif_action_type_delete">删除按钮</string>
+    <string name="settings_notif_action_summary_none">已全部关闭</string>
+    <string name="settings_notif_action_preview_empty">未启用快捷操作按钮</string>
+    <string name="settings_notif_action_limit_hint">系统最多显示前 %1$d 个按钮，拖动排序可调整优先级。</string>
+    <string name="settings_notif_action_delete_warning">点击后直接删除该条短信且无法撤销，锁屏时需先解锁。</string>
 
     <!-- OpenSourceScreen -->
     <string name="settings_oss_link_error">无法打开此链接，请尝试项目主页</string>
