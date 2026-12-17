@@ -5,7 +5,6 @@ import android.app.Application
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.ContextCompat
@@ -126,16 +125,11 @@ class ConversationDetailViewModel(
     }
 
     init {
-        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            ContextCompat.RECEIVER_NOT_EXPORTED
-        } else {
-            0
-        }
         ContextCompat.registerReceiver(
             getApplication(),
             spamDetectionReceiver,
             IntentFilter(SpamDetectionWorker.ACTION_SPAM_DETECTED),
-            flags
+            ContextCompat.RECEIVER_NOT_EXPORTED,
         )
     }
 
