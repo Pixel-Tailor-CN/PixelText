@@ -54,6 +54,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -95,10 +96,13 @@ fun VerificationCodeScreen(
     modifier: Modifier = Modifier,
     viewModel: VerificationCodeViewModel = koinViewModel(),
     conversationListViewModel: ConversationListViewModel,
+    snackbarHostState: SnackbarHostState? = null,
+    bottomBarContentPadding: Dp = 0.dp,
 ) {
     val state by viewModel.uiState.collectAsState()
     val listState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
-    val snackbarHostState = remember { SnackbarHostState() }
+    val localSnackbarHostState = remember { SnackbarHostState() }
+    val activeSnackbarHostState = snackbarHostState ?: localSnackbarHostState
     var showOverflowMenu by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -129,7 +133,7 @@ fun VerificationCodeScreen(
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             when (event) {
-                is VerificationCodeEvent.ShowMessage -> snackbarHostState.showSnackbar(event.message)
+                is VerificationCodeEvent.ShowMessage -> activeSnackbarHostState.showSnackbar(event.message)
             }
         }
     }
@@ -144,7 +148,7 @@ fun VerificationCodeScreen(
 
                 is MarkAllReadResultEvent.Failure -> event.reason
             }
-            snackbarHostState.showSnackbar(message)
+            activeSnackbarHostState.showSnackbar(message)
         }
     }
     ObserveListScrollDirection(listState, onScrollDirectionChanged = onScrollDirectionChanged)
@@ -166,7 +170,11 @@ fun VerificationCodeScreen(
     Scaffold(
         modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        snackbarHost = {
+            if (snackbarHostState == null) {
+                SnackbarHost(localSnackbarHostState)
+            }
+        },
         topBar = {
             TopAppBar(
                 windowInsets = TopAppBarDefaults.windowInsets.union(
@@ -236,7 +244,7 @@ fun VerificationCodeScreen(
                     else -> LazyColumn(
                         state = listState,
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(bottom = 12.dp),
+                        contentPadding = PaddingValues(bottom = bottomBarContentPadding + 12.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         state.pages.forEach { page ->

@@ -134,6 +134,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -230,6 +231,7 @@ fun ConversationListScreen(
     engagementPromptViewModel: EngagementPromptViewModel = koinViewModel(),
     onScrollDirectionChanged: (isScrollingDown: Boolean) -> Unit = {},
     onFloatingActionButtonVisibilityChanged: (Boolean) -> Unit = {},
+    bottomBarContentPadding: Dp = 0.dp,
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -649,7 +651,9 @@ fun ConversationListScreen(
                                                 }) {
                                                     Text(stringResource(R.string.conv_set_as_default_sms_app))
                                                 }
-                                                Spacer(Modifier.height(24.dp))
+                                                Spacer(Modifier.height(24.dp + bottomBarContentPadding))
+                                            } else if (bottomBarContentPadding > 0.dp) {
+                                                Spacer(Modifier.height(bottomBarContentPadding))
                                             }
                                         }
                                     }
@@ -658,7 +662,7 @@ fun ConversationListScreen(
                                     LazyColumn(
                                         state = listState,
                                         modifier = Modifier.fillMaxSize(),
-                                        contentPadding = PaddingValues(bottom = 88.dp),
+                                        contentPadding = PaddingValues(bottom = bottomBarContentPadding + 88.dp),
                                     ) {
                                         item(key = "engagement_prompt") { promptCard() }
                                         item(key = "empty_conversations") { emptyContent(false) }
@@ -679,7 +683,7 @@ fun ConversationListScreen(
                                 LazyColumn(
                                     state = listState,
                                     modifier = Modifier.fillMaxSize(),
-                                    contentPadding = PaddingValues(bottom = 88.dp),
+                                    contentPadding = PaddingValues(bottom = bottomBarContentPadding + 88.dp),
                                 ) {
                                     if (showPrompt) {
                                         item(key = "engagement_prompt") { promptCard() }
