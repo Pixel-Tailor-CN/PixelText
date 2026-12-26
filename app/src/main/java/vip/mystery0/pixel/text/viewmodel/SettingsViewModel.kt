@@ -239,6 +239,30 @@ class SettingsViewModel(
         }
     }
 
+    fun checkReleaseResourceUpdate(releaseId: Long) {
+        if (_resourceUpdateState.value is ResourceUpdateState.Busy) return
+        if (releaseId <= 0L) {
+            _resourceUpdateState.value =
+                ResourceUpdateState.Error(AppStrings.get(R.string.domain_hub_invalid_release_id))
+            return
+        }
+        _resourceUpdateState.value = ResourceUpdateState.Checking
+        viewModelScope.launch {
+            runCatching { hubResourceRepository.fetchReleaseResourceUpdate(releaseId) }
+                .onSuccess { result ->
+                    pendingManifest = result.manifest
+                    _resourceUpdateState.value = ResourceUpdateState.Available(result.detail)
+                }
+                .onFailure { error ->
+                    pendingManifest = null
+                    _resourceUpdateState.value =
+                        ResourceUpdateState.Error(
+                            error.message ?: AppStrings.get(R.string.sys_settings_check_update_failed)
+                        )
+                }
+        }
+    }
+
     fun installResourceUpdates() {
         val manifest = pendingManifest ?: return
         if (_resourceUpdateState.value is ResourceUpdateState.Busy) return

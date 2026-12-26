@@ -36,6 +36,21 @@ class HubResourceRepository(
         manifest.spamModel?.let(store::requireCompatible)
     }
 
+    suspend fun fetchReleaseResourceUpdate(releaseId: Long): ResourceUpdateAvailability.Available {
+        val manifest = client.fetchReleaseManifest(releaseId).also {
+            it.spamModel?.let(store::requireCompatible)
+        }
+        if (manifest.rules == null && manifest.spamModel == null) {
+            throw IllegalStateException(
+                AppStrings.get(R.string.domain_hub_no_compatible_resources),
+            )
+        }
+        return ResourceUpdateAvailability.Available(
+            manifest = manifest,
+            detail = manifest.toResourceUpdateDetail()
+        )
+    }
+
     suspend fun checkResourceUpdateAvailability(): ResourceUpdateAvailability {
         val manifest = checkManifest()
         if (manifest.rules == null && manifest.spamModel == null) {

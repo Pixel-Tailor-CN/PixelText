@@ -59,6 +59,7 @@ import androidx.compose.material.icons.automirrored.rounded.Rule
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.rounded.DashboardCustomize
 import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Star
@@ -323,6 +324,9 @@ fun SettingsScreen(
     var showVerificationCodeRetentionDaysDialog by remember { mutableStateOf(false) }
     var verificationCodeRetentionDaysInput by remember { mutableStateOf("") }
     var verificationCodeRetentionDaysError by remember { mutableStateOf<String?>(null) }
+    var showDebugReleaseDownloadDialog by remember { mutableStateOf(false) }
+    var debugReleaseIdInput by remember { mutableStateOf("") }
+    var debugReleaseIdError by remember { mutableStateOf<String?>(null) }
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions(),
         onResult = {
@@ -1105,6 +1109,20 @@ fun SettingsScreen(
             )))
             if (showDebugResourceActions) {
                 add(SettingsSection("debug", resources.getString(R.string.settings_section_debug), listOf(
+                    SettingsEntry("debug_download_release_by_id") {
+                        Preference(
+                            title = { Text(stringResource(R.string.settings_debug_download_release_title)) },
+                            summary = { Text(stringResource(R.string.settings_debug_download_release_summary)) },
+                            enabled = resourceUpdateEnabled,
+                            icon = {
+                                Icon(Icons.Rounded.Download, contentDescription = null)
+                            },
+                            onClick = {
+                                debugReleaseIdError = null
+                                showDebugReleaseDownloadDialog = true
+                            }
+                        )
+                    },
                     SettingsEntry("debug_delete_downloaded_model") {
                         Preference(
                             title = { Text(stringResource(R.string.settings_debug_delete_model_title)) },
@@ -1740,6 +1758,51 @@ fun SettingsScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showVerificationCodeRetentionDaysDialog = false }) {
+                    Text(stringResource(R.string.settings_action_cancel))
+                }
+            },
+        )
+    }
+
+    if (showDebugReleaseDownloadDialog) {
+        AlertDialog(
+            onDismissRequest = { showDebugReleaseDownloadDialog = false },
+            title = { Text(stringResource(R.string.settings_debug_download_release_dialog_title)) },
+            text = {
+                OutlinedTextField(
+                    value = debugReleaseIdInput,
+                    onValueChange = { input ->
+                        if (input.any { !it.isDigit() }) return@OutlinedTextField
+                        debugReleaseIdInput = input
+                        debugReleaseIdError = null
+                    },
+                    label = { Text(stringResource(R.string.settings_debug_download_release_id_label)) },
+                    supportingText = debugReleaseIdError?.let { error ->
+                        { Text(error) }
+                    },
+                    isError = debugReleaseIdError != null,
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val releaseId = debugReleaseIdInput.trim().toLongOrNull()
+                        if (releaseId == null || releaseId <= 0L) {
+                            debugReleaseIdError =
+                                resources.getString(R.string.settings_debug_download_release_id_error)
+                            return@TextButton
+                        }
+                        showDebugReleaseDownloadDialog = false
+                        viewModel.checkReleaseResourceUpdate(releaseId)
+                    },
+                ) {
+                    Text(stringResource(R.string.settings_action_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDebugReleaseDownloadDialog = false }) {
                     Text(stringResource(R.string.settings_action_cancel))
                 }
             },

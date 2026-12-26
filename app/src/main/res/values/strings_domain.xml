@@ -125,6 +125,12 @@
     <string name="domain_hub_report_unknown_error">Server did not confirm result; please try again later</string>
     <string name="domain_hub_protocol_v2_unavailable_status">Resource protocol v2 unavailable status=%1$d</string>
     <string name="domain_hub_protocol_v2_unavailable_empty">Resource protocol v2 unavailable empty body</string>
+    <string name="domain_hub_invalid_release_id">Invalid release ID</string>
+    <string name="domain_hub_release_invalid_request">Invalid release request parameters</string>
+    <string name="domain_hub_release_not_found">Resource release not found</string>
+    <string name="domain_hub_release_unavailable">This resource release is unavailable or its artifacts are invalid</string>
+    <string name="domain_hub_release_incompatible">This resource release is incompatible with the current app version or model contract</string>
+    <string name="domain_hub_release_service_unavailable">Resource download service is temporarily unavailable</string>
 
     <string name="domain_hub_no_compatible_resources">No compatible resources available yet; continuing with current resources</string>
     <string name="domain_hub_already_latest">Rules and model are already up to date</string>

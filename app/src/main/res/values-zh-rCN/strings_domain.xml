@@ -125,6 +125,12 @@
     <string name="domain_hub_report_unknown_error">服务暂未确认结果，请稍后重试</string>
     <string name="domain_hub_protocol_v2_unavailable_status">资源协议 v2 暂不可用 status=%1$d</string>
     <string name="domain_hub_protocol_v2_unavailable_empty">资源协议 v2 暂不可用 empty body</string>
+    <string name="domain_hub_invalid_release_id">发布资源 ID 无效</string>
+    <string name="domain_hub_release_invalid_request">请求参数无效</string>
+    <string name="domain_hub_release_not_found">未找到指定的发布资源</string>
+    <string name="domain_hub_release_unavailable">该发布资源不可用或产物无效</string>
+    <string name="domain_hub_release_incompatible">该发布资源与当前应用版本或模型契约不兼容</string>
+    <string name="domain_hub_release_service_unavailable">资源下载服务暂不可用</string>
 
     <string name="domain_hub_no_compatible_resources">暂未提供兼容资源，继续使用当前资源</string>
     <string name="domain_hub_already_latest">当前规则和模型已经是最新版本</string>

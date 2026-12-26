@@ -19,6 +19,7 @@ import retrofit2.http.GET
 import retrofit2.http.Multipart
 import retrofit2.http.POST
 import retrofit2.http.Part
+import retrofit2.http.Path
 import retrofit2.http.Streaming
 import retrofit2.http.Url
 import retrofit2.http.Query
@@ -48,6 +49,13 @@ class PixelTextHubClient(
 
     suspend fun fetchManifest(): HubResourceManifest = withContext(Dispatchers.IO) {
         bodyOrThrow(service.fetchManifest(BuildConfig.VERSION_CODE, 2)).toDomain()
+    }
+
+    suspend fun fetchReleaseManifest(releaseId: Long): HubResourceManifest = withContext(Dispatchers.IO) {
+        require(releaseId > 0L) { AppStrings.get(R.string.domain_hub_invalid_release_id) }
+        releaseBodyOrThrow(
+            service.fetchReleaseManifest(releaseId, BuildConfig.VERSION_CODE, 2)
+        ).toDomain()
     }
 
     suspend fun submitReport(request: SampleReportRequest): SampleReportSubmission = withContext(Dispatchers.IO) {
@@ -269,6 +277,32 @@ class PixelTextHubClient(
         return response.body() ?: throw IllegalStateException(AppStrings.get(R.string.domain_hub_protocol_v2_unavailable_empty))
     }
 
+    private fun <T : Any> releaseBodyOrThrow(response: Response<T>): T {
+        if (response.isSuccessful) {
+            response.errorBody()?.close()
+            return response.body() ?: throw IllegalStateException(
+                AppStrings.get(R.string.domain_hub_protocol_v2_unavailable_empty)
+            )
+        }
+        val serverError = response.errorBody()?.use { body ->
+            runCatching { moshi.adapter(HubErrorResponse::class.java).fromJson(body.string())?.error }.getOrNull()
+        }.orEmpty()
+        val message = when (response.code()) {
+            400 -> if (serverError == "invalid release id") {
+                AppStrings.get(R.string.domain_hub_invalid_release_id)
+            } else {
+                AppStrings.get(R.string.domain_hub_release_invalid_request)
+            }
+            404 -> AppStrings.get(R.string.domain_hub_release_not_found)
+            409 -> AppStrings.get(R.string.domain_hub_release_unavailable)
+            422 -> AppStrings.get(R.string.domain_hub_release_incompatible)
+            503 -> AppStrings.get(R.string.domain_hub_release_service_unavailable)
+            else -> AppStrings.get(R.string.domain_hub_protocol_v2_unavailable_status, response.code())
+        }
+        val detail = serverError.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
+        throw IllegalStateException("$message$detail")
+    }
+
     private fun normalizeBaseUrl(url: String): String {
         return if (url.endsWith('/')) url else "$url/"
     }
@@ -286,6 +320,13 @@ class PixelTextHubClient(
 private interface PixelTextHubService {
     @GET("api/v2/resources/manifest")
     suspend fun fetchManifest(
+        @Query("appVersionCode") appVersionCode: Int,
+        @Query("modelContractVersion") modelContractVersion: Int,
+    ): Response<HubResourceManifestResponse>
+
+    @GET("api/v2/resources/releases/{releaseId}/manifest")
+    suspend fun fetchReleaseManifest(
+        @Path("releaseId") releaseId: Long,
         @Query("appVersionCode") appVersionCode: Int,
         @Query("modelContractVersion") modelContractVersion: Int,
     ): Response<HubResourceManifestResponse>
@@ -431,4 +472,9 @@ internal data class DiagnosticLogUploadResponse(
 internal data class DiagnosticLogErrorDto(
     val error: String? = null,
     val code: String? = null,
+)
+
+@JsonClass(generateAdapter = true)
+internal data class HubErrorResponse(
+    val error: String? = null,
 )

@@ -291,6 +291,11 @@
     <string name="settings_pixel_tailor_summary">Tailoring a clean Android experience for Pixel users in China</string>
     <string name="settings_telegram_channel_title">Telegram channel</string>
     <string name="settings_section_debug">Debug tools</string>
+    <string name="settings_debug_download_release_title">Download resource by release ID</string>
+    <string name="settings_debug_download_release_summary">Fetch and install a specific resource release by ID</string>
+    <string name="settings_debug_download_release_dialog_title">Download resource by release ID</string>
+    <string name="settings_debug_download_release_id_label">Release ID</string>
+    <string name="settings_debug_download_release_id_error">Enter a positive release ID</string>
     <string name="settings_debug_delete_model_title">Delete downloaded model files</string>
     <string name="settings_debug_delete_model_summary">Delete downloaded offline model and vocab, falling back to built-in</string>
     <string name="settings_debug_delete_rules_title">Delete downloaded rule files</string>

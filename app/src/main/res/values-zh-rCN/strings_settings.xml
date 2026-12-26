@@ -291,6 +291,11 @@
     <string name="settings_pixel_tailor_summary">为中国 Pixel 用户精心缝补纯净 Android 体验</string>
     <string name="settings_telegram_channel_title">Telegram 频道</string>
     <string name="settings_section_debug">调试工具</string>
+    <string name="settings_debug_download_release_title">按发布 ID 下载资源</string>
+    <string name="settings_debug_download_release_summary">指定发布资源 ID 拉取并安装测试或历史版本</string>
+    <string name="settings_debug_download_release_dialog_title">指定发布资源 ID</string>
+    <string name="settings_debug_download_release_id_label">发布资源 ID</string>
+    <string name="settings_debug_download_release_id_error">请输入大于 0 的发布资源 ID</string>
     <string name="settings_debug_delete_model_title">删除下载的模型文件</string>
     <string name="settings_debug_delete_model_summary">删除已下载的离线模型和词表，回退到内置模型</string>
     <string name="settings_debug_delete_rules_title">删除下载的智能卡片规则文件</string>
