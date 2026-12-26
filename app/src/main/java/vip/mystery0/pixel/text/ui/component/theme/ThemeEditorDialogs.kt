@@ -1,7 +1,6 @@
 package vip.mystery0.pixel.text.ui.component.theme
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -204,7 +203,7 @@ private fun SegmentedOptionPill(
             enabled -> selectedContainer
             else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
         },
-        animationSpec = tween(ThemeShowcaseDefaults.CONTROL_ANIMATION_MILLIS),
+        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
         label = "segPillContainer",
     )
     val contentColor by animateColorAsState(
@@ -213,7 +212,7 @@ private fun SegmentedOptionPill(
             isSelected -> selectedContent
             else -> MaterialTheme.colorScheme.onSurfaceVariant
         },
-        animationSpec = tween(ThemeShowcaseDefaults.CONTROL_ANIMATION_MILLIS),
+        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
         label = "segPillContent",
     )
 

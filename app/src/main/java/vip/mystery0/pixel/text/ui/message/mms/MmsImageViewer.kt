@@ -1,6 +1,5 @@
 package vip.mystery0.pixel.text.ui.message.mms
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -38,7 +37,6 @@ import vip.mystery0.pixel.text.domain.model.mms.MmsPartContent
 
 @Composable
 fun MmsImageViewer(part: MmsPartContent, onBack: () -> Unit, imageNumber: Int = 1) {
-    BackHandler(onBack = onBack)
     val identity = part.mediaCacheKey()
     var scale by remember(identity) { mutableFloatStateOf(1f) }
     var offset by remember(identity) { mutableStateOf(Offset.Zero) }

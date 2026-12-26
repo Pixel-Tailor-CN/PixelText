@@ -84,12 +84,9 @@ fun SampleReportDetailScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
-                    item { HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant) }
                     if (summary.status != SampleReportStatus.REMOVED) {
                         item {
                             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                                Text(stringResource(R.string.conv_sample_reported_content), style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 SelectionContainer {
                                     Text(report.submittedContent.ifBlank { stringResource(R.string.conv_sample_no_body) },
                                         style = MaterialTheme.typography.bodyLarge)
@@ -101,7 +98,6 @@ fun SampleReportDetailScreen(
                                 }
                             }
                         }
-                        item { HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant) }
                     }
                     item {
                         Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {

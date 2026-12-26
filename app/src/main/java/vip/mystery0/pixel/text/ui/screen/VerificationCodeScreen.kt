@@ -1,33 +1,31 @@
 package vip.mystery0.pixel.text.ui.screen
 
-import androidx.compose.runtime.mutableIntStateOf
-
 import android.app.role.RoleManager
 import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsBottomHeight
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -37,13 +35,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import vip.mystery0.pixel.text.ui.component.AppEmptyState
-import vip.mystery0.pixel.text.ui.component.ExpressivePullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -52,30 +49,33 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.flow.distinctUntilChanged
-import org.koin.androidx.compose.koinViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.flow.distinctUntilChanged
+import org.koin.androidx.compose.koinViewModel
 import vip.mystery0.pixel.text.R
-import vip.mystery0.pixel.text.domain.model.VerificationCodeIndexModel
 import vip.mystery0.pixel.text.domain.model.ParsedResult
+import vip.mystery0.pixel.text.domain.model.VerificationCodeIndexModel
 import vip.mystery0.pixel.text.domain.settings.MessageTimeDisplayFormat
 import vip.mystery0.pixel.text.domain.theme.ThemeMetaStyle
-import vip.mystery0.pixel.text.domain.theme.ThemeSurfaceBlend
 import vip.mystery0.pixel.text.ui.ObserveListScrollDirection
+import vip.mystery0.pixel.text.ui.component.AppEmptyState
+import vip.mystery0.pixel.text.ui.component.ExpressivePullToRefreshBox
 import vip.mystery0.pixel.text.ui.isDefaultSmsApp
 import vip.mystery0.pixel.text.ui.message.MessageMetaChip
 import vip.mystery0.pixel.text.ui.message.cards.VerificationCodeCard
 import vip.mystery0.pixel.text.ui.message.formatMessageTime
 import vip.mystery0.pixel.text.ui.theme.LocalResolvedThemeRenderState
 import vip.mystery0.pixel.text.ui.theme.LocalThemeMode
-import vip.mystery0.pixel.text.ui.theme.ResolvedThemeChrome
 import vip.mystery0.pixel.text.ui.theme.ThemeBackgroundLayer
 import vip.mystery0.pixel.text.ui.theme.rememberResolvedGlobalBackgroundState
 import vip.mystery0.pixel.text.util.isDebugModeEnabled
@@ -83,9 +83,6 @@ import vip.mystery0.pixel.text.viewmodel.ConversationListViewModel
 import vip.mystery0.pixel.text.viewmodel.MarkAllReadResultEvent
 import vip.mystery0.pixel.text.viewmodel.VerificationCodeEvent
 import vip.mystery0.pixel.text.viewmodel.VerificationCodeViewModel
-import java.time.YearMonth
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 @Composable
 fun VerificationCodeScreen(
@@ -165,13 +162,16 @@ fun VerificationCodeScreen(
             }
     }
 
+    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     Scaffold(
-        modifier = modifier,
-        contentWindowInsets = WindowInsets(0),
+        modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            val chrome = LocalResolvedThemeRenderState.current?.chrome ?: ResolvedThemeChrome()
             TopAppBar(
+                windowInsets = TopAppBarDefaults.windowInsets.union(
+                    WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
+                ),
                 title = { Text(stringResource(R.string.conv_verification_codes_title)) },
                 actions = {
                     HomeOverflowMenuButton(
@@ -192,13 +192,8 @@ fun VerificationCodeScreen(
                         },
                     )
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = if (chrome.surfaceBlend == ThemeSurfaceBlend.SEAMLESS) {
-                        MaterialTheme.colorScheme.background
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainer
-                    },
-                ),
+                scrollBehavior = scrollBehavior,
+                colors = conversationTopBarColors(),
             )
         },
     ) { padding ->
@@ -218,87 +213,77 @@ fun VerificationCodeScreen(
                 )
             }
             ExpressivePullToRefreshBox(
-                isRefreshing = state.isRefreshing || state.isRebuilding,
+                isRefreshing = !state.isInitializing && (state.isRefreshing || state.isRebuilding),
                 onRefresh = {
                     if (!state.isRefreshing && !state.isRebuilding) viewModel.refresh()
                 },
                 modifier = Modifier.fillMaxSize(),
             ) {
-            when {
-                state.isInitializing -> CenterMessage(stringResource(R.string.conv_verification_initializing), true)
-                state.errorMessage != null && state.pages.isEmpty() -> CenterMessage(
-                    message = state.errorMessage!!,
-                    loading = false,
-                    actionLabel = stringResource(R.string.conv_verification_check_settings),
-                    onAction = onNavigateToSettings,
-                )
+                when {
+                    state.isInitializing -> CenterMessage(stringResource(R.string.conv_verification_initializing), true)
+                    state.errorMessage != null && state.pages.isEmpty() -> CenterMessage(
+                        message = state.errorMessage!!,
+                        loading = false,
+                        actionLabel = stringResource(R.string.conv_verification_check_settings),
+                        onAction = onNavigateToSettings,
+                    )
 
-                state.pages.isEmpty() -> AppEmptyState(
-                    text = stringResource(R.string.conv_verification_empty),
-                    modifier = Modifier.fillMaxSize(),
-                    hasVisualBackdrop = globalBgStyle.hasVisualBackdrop,
-                )
-                else -> LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxSize(),
-                    reverseLayout = true,
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    item(key = "navigation_bar_spacer") {
-                        Spacer(
-                            Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars)
-                        )
-                    }
-                    state.pages.forEach { page ->
-                        items(page.messages, key = { it.messageId }) { message ->
-                            val showOriginal = state.showOriginalByDefault !=
-                                (message.messageId in state.toggledMessageIds)
-                            Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-                                VerificationIndexCard(
-                                    message = message,
-                                    timeDisplayFormat = state.messageTimeDisplayFormat,
-                                    showOriginal = showOriginal,
-                                    body = state.messageBodies[message.messageId],
-                                    loadingBody = message.messageId in state.loadingBodies,
-                                    onEnsureBodyLoaded = {
-                                        viewModel.ensureMessageBodyLoaded(message.messageId)
+                    state.pages.isEmpty() -> AppEmptyState(
+                        text = stringResource(R.string.conv_verification_empty),
+                        modifier = Modifier.fillMaxSize(),
+                        hasVisualBackdrop = globalBgStyle.hasVisualBackdrop,
+                    )
+                    else -> LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(bottom = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        state.pages.forEach { page ->
+                            stickyHeader(key = "header_${page.month.monthKey}") {
+                                Surface(
+                                    color = if (globalBgStyle.hasVisualBackdrop) {
+                                        MaterialTheme.colorScheme.surface.copy(alpha = 0.72f)
+                                    } else {
+                                        MaterialTheme.colorScheme.surface
                                     },
-                                    onToggle = { viewModel.toggleMessageMode(message.messageId) },
-                                    onNavigate = {
-                                        onNavigateToConversation(
-                                            message.threadId,
-                                            message.address,
-                                            message.messageId,
-                                        )
-                                    },
-                                )
+                                ) {
+                                    Text(
+                                        text = formatMonth(page.month.monthKey),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                                    )
+                                }
                             }
-                        }
-                        stickyHeader(key = "header_${page.month.monthKey}") {
-                            Surface(
-                                color = if (globalBgStyle.hasVisualBackdrop) {
-                                    MaterialTheme.colorScheme.surface.copy(alpha = 0.72f)
-                                } else {
-                                    MaterialTheme.colorScheme.surface
-                                },
-                            ) {
-                                Text(
-                                    text = formatMonth(page.month.monthKey),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                                )
+                            items(page.messages, key = { it.messageId }) { message ->
+                                val showOriginal = state.showOriginalByDefault !=
+                                    (message.messageId in state.toggledMessageIds)
+                                Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                                    VerificationIndexCard(
+                                        message = message,
+                                        timeDisplayFormat = state.messageTimeDisplayFormat,
+                                        showOriginal = showOriginal,
+                                        body = state.messageBodies[message.messageId],
+                                        loadingBody = message.messageId in state.loadingBodies,
+                                        onEnsureBodyLoaded = {
+                                            viewModel.ensureMessageBodyLoaded(message.messageId)
+                                        },
+                                        onToggle = { viewModel.toggleMessageMode(message.messageId) },
+                                        onNavigate = {
+                                            onNavigateToConversation(
+                                                message.threadId,
+                                                message.address,
+                                                message.messageId,
+                                            )
+                                        },
+                                    )
+                                }
                             }
                         }
                     }
                 }
-            }
-            if (state.isRebuilding && state.pages.isNotEmpty()) {
-                CircularProgressIndicator(Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = 12.dp))
-            }
             }
         }
     }
@@ -386,7 +371,7 @@ private fun CenterMessage(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            if (loading) CircularProgressIndicator()
+            if (loading) LoadingIndicator()
             Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (actionLabel != null && onAction != null) {
                 TextButton(onClick = onAction) { Text(actionLabel) }

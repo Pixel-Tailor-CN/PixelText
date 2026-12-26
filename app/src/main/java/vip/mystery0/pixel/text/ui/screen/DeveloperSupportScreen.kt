@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -57,6 +58,7 @@ import org.koin.androidx.compose.koinViewModel
 import vip.mystery0.pixel.text.R
 import vip.mystery0.pixel.text.domain.model.SupportChannelId
 import vip.mystery0.pixel.text.ui.component.AppEmptyState
+import vip.mystery0.pixel.text.ui.component.AppErrorState
 import vip.mystery0.pixel.text.util.openSupportApp
 import vip.mystery0.pixel.text.viewmodel.DeveloperSupportViewModel
 
@@ -109,14 +111,13 @@ fun DeveloperSupportScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                AppEmptyState(
-                    stringResource(
-                        if (state.error) R.string.settings_support_unavailable
-                        else R.string.settings_support_paused,
-                    ),
-                )
                 if (state.error) {
-                    FilledTonalButton(onClick = viewModel::reload) { Text(stringResource(R.string.settings_action_retry)) }
+                    AppErrorState(
+                        message = stringResource(R.string.settings_support_unavailable),
+                        onRetry = viewModel::reload,
+                    )
+                } else {
+                    AppEmptyState(stringResource(R.string.settings_support_paused))
                 }
                 TextButton(onClick = {
                     try {
@@ -228,6 +229,7 @@ fun DeveloperSupportScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(MaterialTheme.colorScheme.surface)
+                    .safeDrawingPadding()
                     .padding(16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {

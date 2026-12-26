@@ -25,6 +25,7 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import vip.mystery0.pixel.text.R
+import vip.mystery0.pixel.text.domain.model.mirror.MirrorAttachmentState
 import vip.mystery0.pixel.text.domain.model.mms.MmsCalendarModel
 import vip.mystery0.pixel.text.domain.model.mms.MmsPartContent
 
@@ -60,12 +61,14 @@ fun MmsCalendarCard(
     }
     Card(modifier.fillMaxWidth().clickable(enabled = interactionEnabled && selectionMode, onClick = onMessageClick),
         colors = CardDefaults.cardColors(
-            containerColor = if (isSelected) MaterialTheme.colorScheme.inverseSurface else MaterialTheme.colorScheme.surfaceContainerHigh,
-            contentColor = if (isSelected) MaterialTheme.colorScheme.inverseOnSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+            containerColor = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
         )) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.msg_mms_calendar_header, part.displayName), style = MaterialTheme.typography.labelLarge)
-            MmsPartStatus(part)
+            if (part.state != MirrorAttachmentState.READY || part.issue != null || part.inlineTextCopy) {
+                MmsPartStatus(part)
+            }
             part.calendarEvents.forEach { event ->
                 Text(event.title ?: stringResource(R.string.msg_mms_calendar_untitled_event), style = MaterialTheme.typography.titleMedium)
                 val zone = event.zoneId?.let(ZoneId::of) ?: ZoneOffset.UTC
@@ -77,7 +80,7 @@ fun MmsCalendarCard(
                 event.location?.let { Text(stringResource(R.string.msg_mms_calendar_location, it)) }
                 event.description?.let { Text(it) }
                 event.recurrence?.let { Text(stringResource(R.string.msg_mms_calendar_recurrence, it), style = MaterialTheme.typography.bodySmall) }
-                event.importWarning?.let { Text(it, color = if (isSelected) MaterialTheme.colorScheme.inverseOnSurface else MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                event.importWarning?.let { Text(it, color = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                 TextButton(enabled = enabled && event.canImport, onClick = {
                     if (event.importWarning != null) confirmEvent = event else insert(event)
                 }) {

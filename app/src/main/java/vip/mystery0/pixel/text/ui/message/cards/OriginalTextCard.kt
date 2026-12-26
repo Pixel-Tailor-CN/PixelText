@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
@@ -67,16 +68,16 @@ fun OriginalTextCard(
     val lineHeightMultiplier = messageStyle?.lineHeightMultiplier ?: 1f
 
     val effectiveBaseBackground = when {
-        isSelected -> colorScheme.inverseSurface
+        isSelected -> colorScheme.secondaryContainer
         bubbleStyle == ThemeBubbleStyle.OUTLINED_TRANSLUCENT -> backgroundColor.copy(alpha = (bubbleOpacity * 0.55f).coerceIn(0.18f, 0.72f))
         bubbleStyle == ThemeBubbleStyle.FLAT_MINIMAL -> backgroundColor.copy(alpha = (bubbleOpacity * 0.85f).coerceIn(0.42f, 1f))
         else -> backgroundColor.copy(alpha = bubbleOpacity)
     }
     val resolvedBackgroundTarget = effectiveBaseBackground
     val resolvedTextTarget =
-        if (isSelected) colorScheme.inverseOnSurface else textColor
+        if (isSelected) colorScheme.onSecondaryContainer else textColor
     val preferredLink = when {
-        isSelected -> colorScheme.inversePrimary
+        isSelected -> colorScheme.primary
         messageStyle?.linkColor != null -> messageStyle.linkColor
         else -> colorScheme.primary
     }
@@ -87,7 +88,7 @@ fun OriginalTextCard(
     )
     val explicitBorder = if (isReceived) messageStyle?.receivedBubbleBorderColor else messageStyle?.sentBubbleBorderColor
     val resolvedBorder: BorderStroke? = when {
-        isSelected -> null
+        isSelected -> messageSelectionBorder(true)
         bubbleStyle == ThemeBubbleStyle.FILLED_OUTLINED -> BorderStroke(
             width = 1.dp,
             color = explicitBorder ?: colorScheme.outlineVariant,
@@ -150,14 +151,18 @@ fun OriginalTextCard(
         Regex("https?://[\\w\\-._~:/?#\\[\\]@!$&'()*+,;=%]+|www\\.[\\w\\-._~:/?#\\[\\]@!$&'()*+,;=%]+|(?<![\\w.])(?=.*[a-zA-Z])(?:[a-zA-Z0-9][a-zA-Z0-9-]*\\.)+[a-zA-Z]{2,}(?:[/?#][\\w\\-._~:/?#\\[\\]@!$&'()*+,;=%]*)?(?![\\w.])")
     }
 
-    // 构建带链接标注的文本
-    val annotatedString = remember(content, linkColor) {
+    val linkRanges = remember(content) {
+        urlPattern.findAll(content).map { it.range }.toList()
+    }
+    val selectionMode = LocalMessageSelectionMode.current
+    val annotatedString = remember(content, linkColor, selectionMode) {
+        if (selectionMode) return@remember AnnotatedString(content)
         buildAnnotatedString {
             var lastIndex = 0
-            urlPattern.findAll(content).forEach { matchResult ->
-                val url = matchResult.value
-                val startIndex = matchResult.range.first
-                val endIndex = matchResult.range.last + 1
+            linkRanges.forEach { range ->
+                val url = content.substring(range)
+                val startIndex = range.first
+                val endIndex = range.last + 1
 
                 // 添加 URL 之前的普通文本
                 if (startIndex > lastIndex) {
@@ -194,6 +199,7 @@ fun OriginalTextCard(
     Surface(
         shape = bubbleShape,
         color = resolvedBackground,
+        contentColor = resolvedText,
         border = resolvedBorder,
         modifier = Modifier.widthIn(max = 320.dp)
     ) {

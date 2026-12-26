@@ -2,7 +2,6 @@
 
 package vip.mystery0.pixel.text.ui.message.mms
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -50,7 +49,6 @@ import vip.mystery0.pixel.text.domain.model.mms.MmsPartContent
 
 @Composable
 fun MmsMediaViewer(part: MmsPartContent, onBack: () -> Unit, controller: MmsPlaybackController = koinInject()) {
-    BackHandler(onBack = onBack)
     MmsPlaybackSession(controller)
     // 切换附件只停止，绝不自动启动新媒体。
     LaunchedEffect(part.mediaCacheKey(), part.state) { controller.onViewerSourceChanged(part) }

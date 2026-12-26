@@ -118,6 +118,7 @@
     <string name="msg_card_flight_boarding_time">Boarding time</string>
 
     <string name="msg_card_train_title">Train Ticket</string>
+    <string name="msg_card_train_intercity">Intercity</string>
 
     <!-- MMS capture & composer -->
     <string name="msg_capture_record_error">Unable to record audio. Check microphone permission or if another app is using it</string>

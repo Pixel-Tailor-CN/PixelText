@@ -26,12 +26,12 @@ import vip.mystery0.pixel.text.R
 @Composable
 fun SpamMessageCard(isSelected: Boolean = false) {
     val backgroundColor by animateColorAsState(
-        targetValue = if (isSelected) MaterialTheme.colorScheme.inverseSurface else MaterialTheme.colorScheme.errorContainer,
+        targetValue = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.errorContainer,
         animationSpec = tween(durationMillis = 200),
         label = "spamBg"
     )
     val contentColor by animateColorAsState(
-        targetValue = if (isSelected) MaterialTheme.colorScheme.inverseOnSurface else MaterialTheme.colorScheme.onErrorContainer,
+        targetValue = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onErrorContainer,
         animationSpec = tween(durationMillis = 200),
         label = "spamContent"
     )
@@ -39,6 +39,8 @@ fun SpamMessageCard(isSelected: Boolean = false) {
     Surface(
         shape = RoundedCornerShape(16.dp, 16.dp, 16.dp, 4.dp),
         color = backgroundColor,
+        contentColor = contentColor,
+        border = messageSelectionBorder(isSelected),
         modifier = Modifier.widthIn(max = 320.dp)
     ) {
         Row(
@@ -65,7 +67,7 @@ fun SpamMessageCard(isSelected: Boolean = false) {
 fun SpamMessageIndicator(isSelected: Boolean = false) {
     val backgroundColor by animateColorAsState(
         targetValue = if (isSelected) {
-            MaterialTheme.colorScheme.inverseSurface
+            MaterialTheme.colorScheme.secondaryContainer
         } else {
             MaterialTheme.colorScheme.errorContainer
         },
@@ -74,7 +76,7 @@ fun SpamMessageIndicator(isSelected: Boolean = false) {
     )
     val contentColor by animateColorAsState(
         targetValue = if (isSelected) {
-            MaterialTheme.colorScheme.inverseOnSurface
+            MaterialTheme.colorScheme.onSecondaryContainer
         } else {
             MaterialTheme.colorScheme.onErrorContainer
         },
@@ -85,6 +87,8 @@ fun SpamMessageIndicator(isSelected: Boolean = false) {
     Surface(
         shape = RoundedCornerShape(12.dp),
         color = backgroundColor,
+        contentColor = contentColor,
+        border = messageSelectionBorder(isSelected),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),

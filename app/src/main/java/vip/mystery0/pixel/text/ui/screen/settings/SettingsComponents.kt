@@ -57,6 +57,7 @@ fun SettingsPreference(
     enabled: Boolean = true,
     onClick: (() -> Unit)? = null,
     external: Boolean = false,
+    showChevron: Boolean = false,
     trailing: (@Composable () -> Unit)? = null,
 ) {
     SettingsRow(
@@ -64,7 +65,7 @@ fun SettingsPreference(
             enabled = enabled, role = Role.Button, onClick = onClick,
         ),
         title = title, summary = summary, icon = icon, enabled = enabled,
-        trailing = trailing ?: if (onClick != null) {
+        trailing = trailing ?: if (onClick != null && (external || showChevron)) {
             {
                 Icon(
                     if (external) Icons.AutoMirrored.Rounded.OpenInNew

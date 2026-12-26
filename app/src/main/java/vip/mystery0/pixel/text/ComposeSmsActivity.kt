@@ -2,17 +2,22 @@ package vip.mystery0.pixel.text
 
 import android.content.Context
 import android.os.Bundle
-import vip.mystery0.pixel.text.util.AppLocaleManager
 import android.provider.Telephony
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.Button
@@ -27,9 +32,6 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,8 +43,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import vip.mystery0.pixel.text.mms.outgoing.MmsRecipient
 import vip.mystery0.pixel.text.ui.ExternalConversationNavigation
+import vip.mystery0.pixel.text.ui.screen.PickRecipientButton
 import vip.mystery0.pixel.text.ui.theme.PixelTextAppTheme
+import vip.mystery0.pixel.text.util.AppLocaleManager
 
 class ComposeSmsActivity : ComponentActivity() {
     override fun attachBaseContext(newBase: Context) {
@@ -50,6 +58,7 @@ class ComposeSmsActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
 
         val externalInput = vip.mystery0.pixel.text.mms.outgoing.MmsExternalInput.parse(intent)
@@ -122,7 +131,8 @@ private fun RecipientEntryScreen(
     inputError: String? = null,
 ) {
     var recipient by rememberSaveable { mutableStateOf("") }
-    val isValidRecipient = vip.mystery0.pixel.text.mms.outgoing.MmsRecipient.normalize(recipient) != null
+    val normalized = MmsRecipient.normalize(recipient)
+    val next: () -> Unit = { normalized?.let(onRecipientConfirmed) }
 
     Scaffold(
         topBar = {
@@ -144,6 +154,9 @@ private fun RecipientEntryScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
+                .consumeWindowInsets(paddingValues)
+                .imePadding()
+                .verticalScroll(rememberScrollState())
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
@@ -158,21 +171,22 @@ private fun RecipientEntryScreen(
                     keyboardType = KeyboardType.Phone,
                     imeAction = ImeAction.Done
                 ),
+                keyboardActions = KeyboardActions(onDone = { next() }),
+                shape = RoundedCornerShape(16.dp),
                 colors = TextFieldDefaults.colors(
-                    focusedContainerColor = Color.Transparent,
-                    unfocusedContainerColor = Color.Transparent,
-                    focusedIndicatorColor = MaterialTheme.colorScheme.primary,
-                    unfocusedIndicatorColor = MaterialTheme.colorScheme.outline
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent,
                 )
             )
             Button(
-                onClick = { onRecipientConfirmed(vip.mystery0.pixel.text.mms.outgoing.MmsRecipient.normalize(recipient) ?: return@Button) },
-                enabled = isValidRecipient,
+                onClick = next,
+                enabled = normalized != null,
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp)
             ) {
                 Text(stringResource(R.string.sys_compose_next))
             }
+            PickRecipientButton { recipient = it }
         }
     }
 }

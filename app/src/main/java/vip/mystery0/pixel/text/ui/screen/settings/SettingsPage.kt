@@ -100,18 +100,21 @@ fun SettingsPage(
                             }
                         }
                         sections.forEach { section ->
-                            item(key = section.key, contentType = "heading") {
-                                Text(
-                                    section.title.orEmpty(),
-                                    modifier = Modifier.padding(top = 24.dp, bottom = 8.dp)
-                                        .semantics { heading() },
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
+                            if (section.title != null) {
+                                item(key = section.key, contentType = "heading") {
+                                    Text(
+                                        section.title,
+                                        modifier = Modifier.padding(top = 24.dp, bottom = 8.dp)
+                                            .semantics { heading() },
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
                             }
                             section.rows.forEachIndexed { index, row ->
                                 item(key = row.key, contentType = "setting") {
-                                    Box(Modifier.padding(bottom = if (index == section.rows.lastIndex) 0.dp else 2.dp)) {
+                                    val top = if (section.title == null && index == 0) 16.dp else 0.dp
+                                    Box(Modifier.padding(top = top, bottom = if (index == section.rows.lastIndex) 0.dp else 2.dp)) {
                                         SettingsRowContainer(index == 0, index == section.rows.lastIndex, content = row.content)
                                     }
                                 }
@@ -150,6 +153,7 @@ private fun CategoryList(
                     SettingsPreference(
                         title = { Text(stringResource(R.string.settings_setup_notice_title)) }, summary = { Text(notice) },
                         icon = { Icon(Icons.Rounded.Security, null) }, onClick = onNoticeClick,
+                        showChevron = !wide,
                     )
                 }
             }
@@ -158,32 +162,35 @@ private fun CategoryList(
             item(key = group) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     categories.forEachIndexed { index, category ->
-                        Box(Modifier.semantics { selected = category == selectedCategory }) {
-                            SettingsRowContainer(index == 0, index == categories.lastIndex,
-                                active = wide && category == selectedCategory) {
+                        val active = wide && category == selectedCategory
+                        Box(Modifier.semantics { selected = active }) {
+                            SettingsRowContainer(index == 0, index == categories.lastIndex, active = active) {
+                                val colors = MaterialTheme.colorScheme
                                 SettingsPreference(
-                                    title = { Text(stringResource(category.titleRes), color = if (category == selectedCategory)
-                                        MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface) },
-                                    summary = { Text(summary(category)) },
+                                    title = {
+                                        Text(stringResource(category.titleRes),
+                                            color = if (active) colors.onSecondaryContainer else colors.onSurface)
+                                    },
+                                    summary = {
+                                        Text(summary(category),
+                                            color = if (active) colors.onSecondaryContainer else colors.onSurfaceVariant)
+                                    },
                                     icon = {
-                                        val colors = MaterialTheme.colorScheme
-                                        val container = when (group) {
-                                            0 -> colors.primaryContainer
-                                            1 -> colors.secondaryContainer
-                                            else -> colors.tertiaryContainer
-                                        }
-                                        val tint = when (group) {
-                                            0 -> colors.onPrimaryContainer
-                                            1 -> colors.onSecondaryContainer
-                                            else -> colors.onTertiaryContainer
+                                        val (container, tint) = when {
+                                            active -> colors.primary to colors.onPrimary
+                                            group == 0 -> colors.primaryContainer to colors.onPrimaryContainer
+                                            group == 1 -> colors.secondaryContainer to colors.onSecondaryContainer
+                                            else -> colors.tertiaryContainer to colors.onTertiaryContainer
                                         }
                                         Box(Modifier.size(32.dp).background(container, CircleShape), contentAlignment = Alignment.Center) {
                                             Icon(category.icon, null, Modifier.size(22.dp), tint = tint)
                                         }
                                     },
                                     onClick = { onSelect(category) },
+                                    showChevron = !wide,
                                     trailing = if (wide) ({
-                                        if (category == selectedCategory) Icon(Icons.Rounded.Check, stringResource(R.string.settings_current_category_cd))
+                                        if (active) Icon(Icons.Rounded.Check, stringResource(R.string.settings_current_category_cd),
+                                            tint = colors.onSecondaryContainer)
                                     }) else null,
                                 )
                             }

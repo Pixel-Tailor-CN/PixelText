@@ -1,6 +1,5 @@
 package vip.mystery0.pixel.text.ui.message.cards
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -9,7 +8,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Inventory
 import androidx.compose.material.icons.rounded.LocationOn
@@ -29,20 +27,21 @@ import vip.mystery0.pixel.text.domain.model.ParsedResult
 
 @Composable
 fun ExpressDeliveryCard(result: ParsedResult.ExpressDelivery, isSelected: Boolean = false) {
-    val themeColor = if (isSelected) MaterialTheme.colorScheme.inverseOnSurface else MaterialTheme.colorScheme.tertiary
+    val themeColor = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.tertiary
     val containerColor = if (isSelected) {
-        MaterialTheme.colorScheme.inverseSurface
+        MaterialTheme.colorScheme.secondaryContainer
     } else {
         smartCardContainerColor(MaterialTheme.colorScheme.tertiary)
     }
-    val onContainerColor = if (isSelected) MaterialTheme.colorScheme.inverseOnSurface else MaterialTheme.colorScheme.onSurface
-    val onContainerVariantColor = if (isSelected) MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.7f) else MaterialTheme.colorScheme.onSurfaceVariant
-    val headerBgColor = if (isSelected) MaterialTheme.colorScheme.inverseSurface else MaterialTheme.colorScheme.tertiaryContainer
+    val onContainerColor = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface
+    val onContainerVariantColor = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.72f) else MaterialTheme.colorScheme.onSurfaceVariant
+    val headerBgColor = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.tertiaryContainer
 
     Surface(
         shape = themeSmartCardShape(),
         color = containerColor,
-        border = themeSmartCardBorder(isSelected = isSelected, selectedColor = containerColor),
+        contentColor = onContainerColor,
+        border = themeSmartCardBorder(isSelected = isSelected),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column {

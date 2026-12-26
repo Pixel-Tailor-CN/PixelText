@@ -18,12 +18,19 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -63,6 +70,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.system.exitProcess
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import vip.mystery0.pixel.text.BuildConfig
@@ -76,7 +84,6 @@ import vip.mystery0.pixel.text.domain.hub.DiagnosticLogSubmission
 import vip.mystery0.pixel.text.ui.screen.formatArchiveSize
 import vip.mystery0.pixel.text.ui.theme.PixelTextTheme
 import vip.mystery0.pixel.text.util.AppLocaleManager
-import kotlin.system.exitProcess
 
 /**
  * 独立 :crash 进程运行的异常报告与诊断日志上传界面，避免主进程崩溃后无法打开反馈页。
@@ -148,7 +155,9 @@ class ErrorReportActivity : ComponentActivity() {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
                             .navigationBarsPadding()
+                            .imePadding()
                             .padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
@@ -238,6 +247,8 @@ class ErrorReportActivity : ComponentActivity() {
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(paddingValues)
+                    .consumeWindowInsets(paddingValues)
+                    .imePadding()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -379,6 +390,7 @@ class ErrorReportActivity : ComponentActivity() {
                     enabled = !isUploading,
                     label = { Text(stringResource(R.string.diag_note_label)) },
                     placeholder = { Text(stringResource(R.string.diag_note_placeholder)) },
+                    supportingText = { Text(stringResource(R.string.diag_note_count, userNote.length)) },
                     minLines = 2,
                     maxLines = 4,
                     modifier = Modifier.fillMaxWidth(),

@@ -29,6 +29,7 @@ import vip.mystery0.pixel.text.R
 import vip.mystery0.pixel.text.data.source.mms.MmsMediaMetadataReader
 import vip.mystery0.pixel.text.data.source.mms.MmsMediaPreview
 import vip.mystery0.pixel.text.data.source.mms.mediaCacheKey
+import vip.mystery0.pixel.text.domain.model.mirror.MirrorAttachmentState
 import vip.mystery0.pixel.text.domain.model.mms.MmsContentKind
 import vip.mystery0.pixel.text.domain.model.mms.MmsPartContent
 import vip.mystery0.pixel.text.domain.model.mms.MmsPartKey
@@ -53,8 +54,8 @@ fun MmsMediaCard(
     Surface(modifier.widthIn(max = 360.dp).clickable(enabled = interactionEnabled && (selectionMode || actionable)) {
         if (selectionMode) onMessageClick() else onOpenPart(part.key)
     }, shape = MaterialTheme.shapes.large,
-        color = if (isSelected) MaterialTheme.colorScheme.inverseSurface else MaterialTheme.colorScheme.surfaceContainerHigh,
-        contentColor = if (isSelected) MaterialTheme.colorScheme.inverseOnSurface else MaterialTheme.colorScheme.onSurface,
+        color = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
     ) {
         Column(Modifier.padding(12.dp)) {
             preview?.thumbnail?.let { Image(it.asImageBitmap(), stringResource(R.string.msg_mms_video_preview_cd, part.displayName),
@@ -73,7 +74,9 @@ fun MmsMediaCard(
                 )
                 MmsAttachmentActions(part, enabled = interactionEnabled && !selectionMode, menuOnly = true)
             }
-            MmsPartStatus(part)
+            if (part.state != MirrorAttachmentState.READY || part.issue != null || part.inlineTextCopy) {
+                MmsPartStatus(part)
+            }
             if (actionable) Text(
                 preview?.error
                     ?: preview?.durationMillis?.let(::formatMediaTime)

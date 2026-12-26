@@ -1,6 +1,5 @@
 package vip.mystery0.pixel.text.ui.message.cards.finance
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -8,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PhoneIphone
 import androidx.compose.material3.MaterialTheme
@@ -31,21 +29,21 @@ import vip.mystery0.pixel.text.ui.message.cards.themeSmartCardShape
 @Composable
 fun PhoneRechargeCard(result: ParsedResult.PhoneRecharge, isSelected: Boolean = false) {
     val baseThemeColor = MaterialTheme.colorScheme.primary
-    val themeColor = if (isSelected) MaterialTheme.colorScheme.inverseOnSurface else baseThemeColor
+    val themeColor = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer else baseThemeColor
     
     val containerColor = if (isSelected) {
-        MaterialTheme.colorScheme.inverseSurface
+        MaterialTheme.colorScheme.secondaryContainer
     } else {
         smartCardContainerColor(baseThemeColor)
     }
-    val onContainerVariantColor = if (isSelected) MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.7f) else MaterialTheme.colorScheme.onSurfaceVariant
+    val onContainerVariantColor = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.72f) else MaterialTheme.colorScheme.onSurfaceVariant
 
     Surface(
         shape = themeSmartCardShape(),
         color = containerColor,
+        contentColor = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
         border = themeSmartCardBorder(
             isSelected = isSelected,
-            selectedColor = containerColor,
             defaultBorderColor = baseThemeColor.copy(alpha = 0.15f),
         ),
         modifier = Modifier.fillMaxWidth()
@@ -53,8 +51,8 @@ fun PhoneRechargeCard(result: ParsedResult.PhoneRecharge, isSelected: Boolean = 
         Column(modifier = Modifier.padding(16.dp)) {
             CardHeader(
                 icon = Icons.Rounded.PhoneIphone,
-                iconTint = if (isSelected) MaterialTheme.colorScheme.inverseOnSurface else MaterialTheme.colorScheme.onPrimaryContainer,
-                iconBg = if (isSelected) MaterialTheme.colorScheme.inverseSurface else MaterialTheme.colorScheme.primaryContainer,
+                iconTint = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onPrimaryContainer,
+                iconBg = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.primaryContainer,
                 title = stringResource(R.string.msg_card_recharge_title),
                 dividerColor = if (isSelected) themeColor.copy(alpha = 0.1f) else baseThemeColor.copy(alpha = 0.1f)
             )
@@ -86,7 +84,7 @@ fun PhoneRechargeCard(result: ParsedResult.PhoneRecharge, isSelected: Boolean = 
                 details = result.details,
                 highlightKey = stringResource(R.string.domain_parser_detail_balance),
                 highlightColor = themeColor,
-                containerColor = if (isSelected) baseThemeColor.copy(alpha = 0.1f) else baseThemeColor.copy(alpha = 0.08f)
+                containerColor = if (isSelected) containerColor else baseThemeColor.copy(alpha = 0.08f)
             )
         }
     }

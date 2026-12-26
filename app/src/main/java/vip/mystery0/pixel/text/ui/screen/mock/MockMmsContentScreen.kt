@@ -1,5 +1,7 @@
 package vip.mystery0.pixel.text.ui.screen.mock
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -9,11 +11,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -21,6 +26,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
@@ -53,26 +59,38 @@ fun MockMmsContentScreen(onBack: () -> Unit, repository: MmsContentRepository = 
         messageId?.let { id -> repository.observe(SourceMessageKey(MessageTransport.MMS, id)).collect { value = it } }
     }
     val opened = model?.parts?.firstOrNull { it.key.partId == openedPartId }
+    val closePart = { openedPartId = null }
+    val navigateBack = if (opened == null) onBack else closePart
+    BackHandler(onBack = navigateBack)
     if (opened != null) {
         when (opened.kind) {
-            MmsContentKind.IMAGE -> MmsImageViewer(opened, onBack = { openedPartId = null })
-            MmsContentKind.AUDIO, MmsContentKind.VIDEO -> MmsMediaViewer(opened, onBack = { openedPartId = null })
-            MmsContentKind.HTML -> MmsHtmlViewer(opened, model?.parts.orEmpty(), onBack = { openedPartId = null })
-            else -> MmsFileCard(opened)
+            MmsContentKind.IMAGE -> return MmsImageViewer(opened, onBack = closePart)
+            MmsContentKind.AUDIO, MmsContentKind.VIDEO -> return MmsMediaViewer(opened, onBack = closePart)
+            MmsContentKind.HTML -> return MmsHtmlViewer(opened, model?.parts.orEmpty(), onBack = closePart)
+            else -> Unit
         }
-        return
     }
-    BackHandler(onBack = onBack)
     Scaffold(topBar = {
         TopAppBar(
-            title = { Text(stringResource(R.string.conv_mock_mms_preview_title)) },
+            title = {
+                Text(stringResource(if (opened == null) R.string.conv_mock_mms_preview_title else R.string.conv_mms_part_title))
+            },
             navigationIcon = {
-                TextButton(onClick = onBack) { Text(stringResource(R.string.conv_cd_back)) }
+                IconButton(onClick = navigateBack) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.conv_cd_back))
+                }
             },
         )
     }) { padding ->
+        if (opened != null) {
+            Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(12.dp)) {
+                MmsFileCard(opened)
+                opened.text?.let { Text(it) }
+            }
+            return@Scaffold
+        }
         Column(Modifier.fillMaxSize().padding(padding).padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(
                     input,
                     onValueChange = { input = it.filter(Char::isDigit) },
@@ -100,7 +118,7 @@ fun MockMmsContentScreen(onBack: () -> Unit, repository: MmsContentRepository = 
                         MmsContentKind.HTML -> MmsHtmlCard(part, onOpenPart = { openedPartId = it.partId })
                         MmsContentKind.CONTACT -> MmsContactCard(part, parts = model?.parts.orEmpty())
                         MmsContentKind.CALENDAR -> MmsCalendarCard(part)
-                        else -> MmsFileCard(part)
+                        else -> MmsFileCard(part, onOpenPart = { openedPartId = it.partId })
                     }
                 }
             }

@@ -1,5 +1,9 @@
 package vip.mystery0.pixel.text.ui.screen
 
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import kotlin.time.Duration.Companion.milliseconds
 
 import android.content.ClipData
@@ -72,6 +76,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
@@ -97,8 +102,10 @@ import vip.mystery0.pixel.text.domain.theme.ThemeAssetRepository
 import vip.mystery0.pixel.text.domain.theme.ThemeBackgroundOrigin
 import vip.mystery0.pixel.text.domain.theme.ThemeBackgroundScope
 import vip.mystery0.pixel.text.domain.theme.ThemeLibraryRepository
+import vip.mystery0.pixel.text.domain.theme.ThemeSurfaceBlend
 import vip.mystery0.pixel.text.domain.theme.effectiveVisuals
 import vip.mystery0.pixel.text.ui.component.AppEmptyState
+import vip.mystery0.pixel.text.ui.component.AppErrorState
 import vip.mystery0.pixel.text.ui.message.MessageItem
 import vip.mystery0.pixel.text.ui.theme.HighTextContrastMonitor
 import vip.mystery0.pixel.text.ui.theme.LocalResolvedThemeRenderState
@@ -144,7 +151,6 @@ fun ConversationDetailScreen(
     themeAssetRepository: ThemeAssetRepository = koinInject(),
     highTextContrastMonitor: HighTextContrastMonitor = koinInject(),
 ) {
-    vip.mystery0.pixel.text.ui.message.mms.MmsPlaybackSession(koinInject())
     val appSettings by settingsRepository.settings.collectAsState()
     val library = LocalThemeLibrary.current
     val mode = LocalThemeMode.current
@@ -247,6 +253,9 @@ fun ConversationDetailScreen(
     var restoreScroll by rememberSaveable(threadId, address, effectiveContentFilter) { mutableStateOf(false) }
     var resumeGeneration by remember { mutableIntStateOf(0) }
     val positionMessages by rememberUpdatedState((uiState as? MessageUiState.Success)?.messages.orEmpty())
+    if (remember(positionMessages) { positionMessages.any { it.isMms } }) {
+        vip.mystery0.pixel.text.ui.message.mms.MmsPlaybackSession(koinInject())
+    }
     DisposableEffect(lifecycleOwner, listState) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_PAUSE && !restoreScroll) {
@@ -520,7 +529,12 @@ fun ConversationDetailScreen(
                 modifier = Modifier.matchParentSize(),
             )
         }
+        val horizontalInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
+        val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(scrollableState = listState)
+        val seamless = renderState.chrome.surfaceBlend == ThemeSurfaceBlend.SEAMLESS
         Scaffold(
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        contentWindowInsets = horizontalInsets,
         snackbarHost = { SnackbarHost(snackbarHostState) { Snackbar(it) } },
         topBar = {
             if (selectedMessageIds.isNotEmpty()) {
@@ -666,8 +680,10 @@ fun ConversationDetailScreen(
                             }
                         }
                     },
+                    scrollBehavior = scrollBehavior,
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     )
                 )
             } else {
@@ -713,8 +729,11 @@ fun ConversationDetailScreen(
                             Icon(Icons.Rounded.Call, contentDescription = stringResource(R.string.conv_cd_call))
                         }
                     },
+                    scrollBehavior = scrollBehavior,
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = MaterialTheme.colorScheme.background,
+                        scrolledContainerColor = if (seamless) MaterialTheme.colorScheme.background
+                            else MaterialTheme.colorScheme.surfaceContainer,
                     )
                 )
             }
@@ -726,7 +745,8 @@ fun ConversationDetailScreen(
                     .background(
                         if (hasEffectiveBackground) androidx.compose.ui.graphics.Color.Transparent
                         else MaterialTheme.colorScheme.background,
-                    ),
+                    )
+                    .windowInsetsPadding(horizontalInsets),
             ) {
                 outgoing.filter { !it.deleted && it.sourceId == null && it.snapshot.recipientAddress == vip.mystery0.pixel.text.mms.outgoing.MmsRecipient.normalize(address) }
                     .forEach { vip.mystery0.pixel.text.ui.message.mms.OutgoingMmsStatus(it) }
@@ -759,15 +779,17 @@ fun ConversationDetailScreen(
     ) { paddingValues ->
         when (val state = uiState) {
             is MessageUiState.Loading -> {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Box(modifier = Modifier.fillMaxSize().padding(paddingValues), contentAlignment = Alignment.Center) {
                     LoadingIndicator()
                 }
             }
 
             is MessageUiState.Error -> {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(stringResource(R.string.conv_load_failed, state.message), color = MaterialTheme.colorScheme.error)
-                }
+                AppErrorState(
+                    message = stringResource(R.string.conv_load_failed, state.message),
+                    modifier = Modifier.fillMaxSize().padding(paddingValues),
+                    onRetry = { viewModel.loadThread(threadId, address, effectiveContentFilter) },
+                )
             }
 
             is MessageUiState.Success -> {
@@ -851,7 +873,7 @@ fun ConversationDetailScreen(
                             val isSelected = selectedMessageIds.contains(message.id)
                             val allowTextSelection = isSelected && selectedMessageIds.size == 1
                             val isTargetHighlighted = highlightedMessageId == message.id
-                            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
+                            Column(Modifier.animateItem().fillMaxWidth(), horizontalAlignment = Alignment.End) {
                             MessageItem(
                                 message = message,
                                 selectionMode = selectedMessageIds.isNotEmpty(),

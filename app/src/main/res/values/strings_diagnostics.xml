@@ -6,6 +6,7 @@
     <string name="diag_intro_title">Share diagnostic logs with the developer</string>
     <string name="diag_intro_body">Only device/ROM info, initialization metadata, crash stack traces, and app logs are included. SMS content, phone numbers, contacts, and attachments are never collected and sensitive fields are automatically redacted before upload.</string>
     <string name="diag_note_label">Issue description (optional)</string>
+    <string name="diag_note_count">%1$d / 1000</string>
     <string name="diag_note_placeholder">Describe what happened or steps to reproduce</string>
     <string name="diag_upload_button">Pack &amp; Upload Logs</string>
     <string name="diag_uploading">Packing and uploading…</string>

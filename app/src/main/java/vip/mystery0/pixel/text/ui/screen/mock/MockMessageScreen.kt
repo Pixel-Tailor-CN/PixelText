@@ -3,14 +3,14 @@ package vip.mystery0.pixel.text.ui.screen.mock
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -24,12 +24,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import org.koin.compose.koinInject
 import vip.mystery0.pixel.text.R
 import vip.mystery0.pixel.text.domain.settings.MessageTimeDisplayFormat
 import vip.mystery0.pixel.text.domain.theme.ThemeConfiguration
+import vip.mystery0.pixel.text.domain.theme.ThemeSurfaceBlend
 import vip.mystery0.pixel.text.ui.message.MessageItem
 import vip.mystery0.pixel.text.ui.screen.currentAppDisplayName
 import vip.mystery0.pixel.text.ui.theme.LocalResolvedThemeRenderState
@@ -40,6 +42,7 @@ import vip.mystery0.pixel.text.ui.theme.resolveConversationDetailStyle
 
 @Composable
 fun MockMessageScreen(
+    onNavigateBack: () -> Unit,
     messageFactory: MockMessageFactory = koinInject(),
 ) {
     val appDisplayName = currentAppDisplayName()
@@ -67,23 +70,33 @@ fun MockMessageScreen(
         defaultInputPlaceholder = resolvedPlaceholder,
     )
 
+    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+    val seamless = LocalResolvedThemeRenderState.current?.chrome?.surfaceBlend == ThemeSurfaceBlend.SEAMLESS
     Scaffold(
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             TopAppBar(
                 title = { Text(appDisplayName) },
+                navigationIcon = {
+                    IconButton(onClick = onNavigateBack) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.conv_cd_back))
+                    }
+                },
+                scrollBehavior = scrollBehavior,
                 actions = {
                     TextButton(onClick = { showMms = true }) {
                         Text(stringResource(R.string.conv_mock_mms_media))
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
+                    containerColor = MaterialTheme.colorScheme.background,
+                    scrolledContainerColor = if (seamless) MaterialTheme.colorScheme.background
+                        else MaterialTheme.colorScheme.surfaceContainer,
                     titleContentColor = MaterialTheme.colorScheme.onSurface
                 )
             )
         },
         containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets(0.dp),
     ) { paddingValues ->
         Box(
             modifier = Modifier
@@ -117,9 +130,6 @@ fun MockMessageScreen(
                         onClick = {},
                         onLongClick = {},
                     )
-                }
-                item {
-                    Spacer(modifier = Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
                 }
             }
         }

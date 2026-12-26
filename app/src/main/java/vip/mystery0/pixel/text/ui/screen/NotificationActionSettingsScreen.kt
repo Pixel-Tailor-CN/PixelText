@@ -11,11 +11,15 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.lazy.LazyColumn
@@ -52,7 +56,11 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import org.koin.androidx.compose.koinViewModel
@@ -140,18 +148,15 @@ fun NotificationActionSettingsScreen(
             )
         },
         containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets(0.dp),
+        contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
     ) { paddingValues ->
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .consumeWindowInsets(paddingValues),
-            contentPadding = PaddingValues(
-                start = 20.dp,
-                top = paddingValues.calculateTopPadding() + 16.dp,
-                end = 20.dp,
-                bottom = 24.dp
-            ),
+                .padding(paddingValues)
+                .consumeWindowInsets(paddingValues)
+                .imePadding(),
+            contentPadding = PaddingValues(start = 20.dp, top = 16.dp, end = 20.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             item(key = "preview_card") {
@@ -167,8 +172,8 @@ fun NotificationActionSettingsScreen(
             }
             item(key = "editor_list") {
                 ReorderableNotificationActionList(
-                    actions = draftActions,
                     validationErrors = validationErrors,
+                    currentActions = { draftActions },
                     onActionsChange = { draftActions = it },
                     onEnabledChange = { type, enabled ->
                         draftActions = draftActions.map { action ->
@@ -212,18 +217,7 @@ fun NotificationActionSettingsScreen(
                 )
             },
             confirmButton = {
-                TextButton(
-                    onClick = {
-                        showDiscardDialog = false
-                        saveAndExit()
-                    },
-                    enabled = canSave
-                ) {
-                    Text(stringResource(R.string.settings_action_save))
-                }
-            },
-            dismissButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     TextButton(
                         onClick = {
                             showDiscardDialog = false
@@ -234,6 +228,15 @@ fun NotificationActionSettingsScreen(
                     }
                     TextButton(onClick = { showDiscardDialog = false }) {
                         Text(stringResource(R.string.settings_customization_keep_editing))
+                    }
+                    TextButton(
+                        onClick = {
+                            showDiscardDialog = false
+                            saveAndExit()
+                        },
+                        enabled = canSave
+                    ) {
+                        Text(stringResource(R.string.settings_action_save))
                     }
                 }
             }
@@ -349,19 +352,45 @@ private fun NotificationPreviewCard(actions: List<NotificationQuickActionConfig>
 
 @Composable
 private fun ReorderableNotificationActionList(
-    actions: List<NotificationActionDraft>,
     validationErrors: Map<NotificationQuickActionType, String?>,
+    currentActions: () -> List<NotificationActionDraft>,
     onActionsChange: (List<NotificationActionDraft>) -> Unit,
     onEnabledChange: (NotificationQuickActionType, Boolean) -> Unit,
     onLabelChange: (NotificationQuickActionType, String) -> Unit,
 ) {
-    val latestActions by rememberUpdatedState(actions)
+    val actions = currentActions()
+    val latestActions by rememberUpdatedState(currentActions)
     val latestOnActionsChange by rememberUpdatedState(onActionsChange)
     var dragState by remember { mutableStateOf<DragState?>(null) }
     val itemBounds = remember { mutableStateMapOf<NotificationQuickActionType, ItemBounds>() }
 
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        actions.forEach { action ->
+    val moveUp = stringResource(R.string.settings_notif_action_move_up)
+    val moveDown = stringResource(R.string.settings_notif_action_move_down)
+    val spacing = 12.dp
+    val spacingPx = with(LocalDensity.current) { spacing.roundToPx().toFloat() }
+
+    fun moveAction(from: Int, to: Int): Boolean {
+        val current = latestActions()
+        if (from !in current.indices || to !in current.indices || from == to) return false
+        val reordered = current.toMutableList().apply { move(from, to) }
+        // 布局回调要到下一帧才到达，先按各卡片实际高度推算受影响区间的新位置。
+        val first = minOf(from, to)
+        val last = maxOf(from, to)
+        itemBounds[current[first].type]?.top?.let { initialTop ->
+            var top = initialTop
+            for (index in first..last) {
+                val type = reordered[index].type
+                val bounds = itemBounds[type] ?: break
+                itemBounds[type] = bounds.copy(top = top)
+                top += bounds.height + spacingPx
+            }
+        }
+        latestOnActionsChange(reordered)
+        return true
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(spacing)) {
+        actions.forEachIndexed { index, action ->
             key(action.type) {
                 val currentDragState = dragState
                 val isDragging = currentDragState?.type == action.type
@@ -390,7 +419,16 @@ private fun ReorderableNotificationActionList(
                     error = validationErrors[action.type],
                     onEnabledChange = { onEnabledChange(action.type, it) },
                     onLabelChange = { onLabelChange(action.type, it) },
-                    dragHandleModifier = Modifier.pointerInput(action.type) {
+                    dragHandleModifier = Modifier.semantics(mergeDescendants = true) {
+                        customActions = buildList {
+                            if (index > 0) {
+                                add(CustomAccessibilityAction(moveUp) { moveAction(index, index - 1) })
+                            }
+                            if (index < actions.lastIndex) {
+                                add(CustomAccessibilityAction(moveDown) { moveAction(index, index + 1) })
+                            }
+                        }
+                    }.pointerInput(action.type, spacingPx) {
                         detectDragGesturesAfterLongPress(
                             onDragStart = {
                                 val bounds = itemBounds[action.type]
@@ -410,7 +448,7 @@ private fun ReorderableNotificationActionList(
                             onDrag = { change, dragAmount ->
                                 change.consume()
                                 val state = dragState ?: return@detectDragGesturesAfterLongPress
-                                val actionsNow = latestActions
+                                val actionsNow = latestActions()
                                 val currentIndex =
                                     actionsNow.indexOfFirst { item -> item.type == state.type }
                                 if (currentIndex < 0) return@detectDragGesturesAfterLongPress
@@ -436,12 +474,7 @@ private fun ReorderableNotificationActionList(
                                     }
                                 }
 
-                                if (targetIndex != currentIndex) {
-                                    val reordered = actionsNow.toMutableList().apply {
-                                        move(currentIndex, targetIndex)
-                                    }
-                                    latestOnActionsChange(reordered)
-                                }
+                                if (targetIndex != currentIndex) moveAction(currentIndex, targetIndex)
                                 dragState = state.copy(draggedCenterY = newDraggedCenter)
                             }
                         )
@@ -507,7 +540,7 @@ private fun NotificationActionEditorCard(
                 )
                 Box(
                     modifier = dragHandleModifier
-                        .size(40.dp)
+                        .size(48.dp)
                         .background(
                             color = MaterialTheme.colorScheme.surfaceContainerHighest,
                             shape = CircleShape
@@ -516,7 +549,7 @@ private fun NotificationActionEditorCard(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.DragHandle,
-                        contentDescription = stringResource(R.string.settings_notif_action_drag_cd),
+                        contentDescription = stringResource(R.string.settings_notif_action_drag_cd, type.settingTitle()),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }

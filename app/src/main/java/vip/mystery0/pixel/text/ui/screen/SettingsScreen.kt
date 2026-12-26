@@ -3,7 +3,7 @@ package vip.mystery0.pixel.text.ui.screen
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import vip.mystery0.pixel.text.ui.AppNavHost
-import androidx.compose.runtime.key
+import vip.mystery0.pixel.text.viewmodel.AppIdentityViewModel
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -23,18 +23,19 @@ import androidx.annotation.StringRes
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -50,6 +51,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import vip.mystery0.pixel.text.domain.settings.NavigationTransitionStyle
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -98,13 +100,15 @@ import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetState
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
@@ -123,6 +127,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
@@ -131,6 +136,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -294,7 +300,9 @@ fun SettingsScreen(
     var readingScaleDraft by remember { mutableStateOf(DEFAULT_CONVERSATION_DETAIL_TEXT_SCALE) }
     val backupState by backupViewModel.state.collectAsState()
     val whitelistRules by whitelistViewModel.rules.collectAsState()
-    val currentDisplayName = currentAppDisplayName()
+    val identityViewModel = koinViewModel<AppIdentityViewModel>()
+    val identity by identityViewModel.identity.collectAsStateWithLifecycle()
+    val currentDisplayName = identity.displayName.label
     val categoryNav = rememberNavController()
     var selectedCategory by rememberSaveable { mutableStateOf<SettingsCategory?>(null) }
     val categoryStates = rememberSaveableStateHolder()
@@ -358,15 +366,15 @@ fun SettingsScreen(
     }
     var versionCodeTapCount by remember { mutableIntStateOf(0) }
     val resourceUpdateSummary = when (val state = resourceUpdateState) {
-        ResourceUpdateState.Idle -> stringResource(R.string.settings_resource_update_manual_summary)
-        ResourceUpdateState.Checking -> stringResource(R.string.settings_resource_update_manual_summary)
+        ResourceUpdateState.Idle -> null
+        ResourceUpdateState.Checking -> stringResource(R.string.settings_resource_checking)
         is ResourceUpdateState.Available ->
             stringResource(
                 R.string.settings_resource_update_available_summary,
                 state.detail.modelVersion,
                 state.detail.ruleVersion,
             )
-        is ResourceUpdateState.NoUpdate -> stringResource(R.string.settings_resource_update_manual_summary)
+        is ResourceUpdateState.NoUpdate -> state.message
         is ResourceUpdateState.Updating -> state.message
         is ResourceUpdateState.Working -> state.message
         is ResourceUpdateState.Success -> state.message
@@ -425,7 +433,6 @@ fun SettingsScreen(
                         value = settings.verificationCodeAutoDeleteEnabled,
                         onValueChange = viewModel::setVerificationCodeAutoDeleteEnabled,
                         title = { Text(stringResource(R.string.settings_otp_auto_delete_title)) },
-                        summary = { Text(stringResource(R.string.settings_otp_auto_delete_summary)) },
                         icon = {
                             Icon(Icons.Rounded.DeleteSweep, contentDescription = null)
                         },
@@ -500,7 +507,13 @@ fun SettingsScreen(
         SettingsCategory.DISPLAY -> buildList {
             add(SettingsSection("display_app", resources.getString(R.string.settings_section_display_app), listOf(
                 SettingsEntry("app_identity") {
-                    AppIdentitySettingsPreference(onClick = onNavigateToAppIdentity)
+                    Preference(
+                        title = { Text(stringResource(R.string.settings_app_identity_title)) },
+                        summary = { Text("$currentDisplayName · ${identity.iconStyle.label}") },
+                        icon = { CurrentAppIdentityIcon(identityViewModel) },
+                        showChevron = true,
+                        onClick = onNavigateToAppIdentity,
+                    )
                 },
                 SettingsEntry("app_language") {
                     Preference(
@@ -547,6 +560,7 @@ fun SettingsScreen(
                         icon = {
                             Icon(Icons.Rounded.Palette, contentDescription = null)
                         },
+                        showChevron = true,
                         onClick = onNavigateToThemes,
                     )
                 },
@@ -621,6 +635,7 @@ fun SettingsScreen(
                         icon = {
                             Icon(Icons.Rounded.SwapHoriz, contentDescription = null)
                         },
+                        showChevron = true,
                         onClick = onNavigateToSwipeActions
                     )
                 },
@@ -646,6 +661,7 @@ fun SettingsScreen(
                                 contentDescription = null
                             )
                         },
+                        showChevron = true,
                         onClick = onNavigateToSmsNotificationIcons
                     )
                 },
@@ -658,6 +674,7 @@ fun SettingsScreen(
                         icon = {
                             Icon(Icons.Rounded.Forum, contentDescription = null)
                         },
+                        showChevron = true,
                         onClick = onNavigateToNotificationActions
                     )
                 },
@@ -693,6 +710,7 @@ fun SettingsScreen(
                             )
                         },
                         icon = { Icon(Icons.Rounded.Memory, null) },
+                        showChevron = true,
                         onClick = onNavigateToPersonalLearning
                     )
                 },
@@ -703,6 +721,7 @@ fun SettingsScreen(
                         icon = {
                             Icon(Icons.Rounded.UploadFile, contentDescription = null)
                         },
+                        showChevron = true,
                         onClick = onNavigateToSampleReports
                     )
                 },
@@ -724,6 +743,7 @@ fun SettingsScreen(
                         icon = {
                             Icon(Icons.Rounded.FilterAlt, contentDescription = null)
                         },
+                        showChevron = true,
                         onClick = onNavigateToKeywordSpam,
                     )
                 },
@@ -740,6 +760,7 @@ fun SettingsScreen(
                             )
                         },
                         icon = { Icon(Icons.Rounded.VerifiedUser, contentDescription = null) },
+                        showChevron = true,
                         onClick = onNavigateToSenderWhitelist,
                     )
                 },
@@ -860,7 +881,7 @@ fun SettingsScreen(
                 SettingsEntry("resource_update") {
                     Preference(
                         title = { Text(stringResource(R.string.settings_resource_update_title)) },
-                        summary = { Text(resourceUpdateSummary) },
+                        summary = resourceUpdateSummary?.let { summary -> { Text(summary) } },
                         enabled = resourceUpdateEnabled,
                         icon = {
                             Icon(Icons.Rounded.Sync, contentDescription = null)
@@ -920,7 +941,7 @@ fun SettingsScreen(
             )))
         }
         SettingsCategory.BACKUP -> buildList {
-            add(SettingsSection("backup", resources.getString(R.string.settings_section_backup), listOf(
+            add(SettingsSection("backup", null, listOf(
                 SettingsEntry("backup_restore") {
                     Preference(
                         title = { Text(stringResource(R.string.settings_backup_restore_title)) },
@@ -936,6 +957,7 @@ fun SettingsScreen(
                             )
                         },
                         icon = { Icon(Icons.Rounded.UploadFile, contentDescription = null) },
+                        showChevron = true,
                         onClick = onNavigateToBackup,
                     )
                 },
@@ -1034,6 +1056,7 @@ fun SettingsScreen(
                     Preference(
                         title = { Text(stringResource(R.string.settings_open_source_title)) },
                         icon = { Icon(Icons.Rounded.Code, contentDescription = null) },
+                        showChevron = true,
                         onClick = onNavigateToOpenSource,
                     )
                 },
@@ -1042,6 +1065,7 @@ fun SettingsScreen(
                         title = { Text(stringResource(R.string.diag_settings_entry_title)) },
                         summary = { Text(stringResource(R.string.diag_settings_entry_summary)) },
                         icon = { Icon(Icons.Rounded.BugReport, contentDescription = null) },
+                        showChevron = true,
                         onClick = onNavigateToDiagnosticReport,
                     )
                 },
@@ -1070,6 +1094,7 @@ fun SettingsScreen(
                         title = { Text(stringResource(R.string.settings_support_dev_title)) },
                         summary = { Text(stringResource(R.string.settings_support_dev_summary)) },
                         icon = { Icon(Icons.Rounded.Favorite, contentDescription = null) },
+                        showChevron = true,
                         onClick = { engagementPromptViewModel.dismissThen(onNavigateToDeveloperSupport) },
                     )
                 },
@@ -1479,7 +1504,7 @@ fun SettingsScreen(
                 }
             },
             confirmButton = {
-                Button(
+                TextButton(
                     onClick = {
                         val value = readingPlaceholderDraft
                         showReadingPlaceholderDialog = false
@@ -1531,27 +1556,25 @@ fun SettingsScreen(
                 }
             },
             confirmButton = {
-                Button(
-                    onClick = {
-                        val nextScale = readingScaleDraft
-                        showReadingScaleDialog = false
-                        settingsScope.launch {
-                            themeLibraryRepository.update { lib ->
-                                lib.copy(readingPreferences = lib.readingPreferences.copy(textScale = nextScale).normalized())
-                            }
-                        }
-                    },
-                ) {
-                    Text(stringResource(R.string.settings_action_confirm))
-                }
-            },
-            dismissButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     TextButton(onClick = { readingScaleDraft = DEFAULT_CONVERSATION_DETAIL_TEXT_SCALE }) {
                         Text(stringResource(R.string.settings_action_reset_default))
                     }
                     TextButton(onClick = { showReadingScaleDialog = false }) {
                         Text(stringResource(R.string.settings_action_cancel))
+                    }
+                    TextButton(
+                        onClick = {
+                            val nextScale = readingScaleDraft
+                            showReadingScaleDialog = false
+                            settingsScope.launch {
+                                themeLibraryRepository.update { lib ->
+                                    lib.copy(readingPreferences = lib.readingPreferences.copy(textScale = nextScale).normalized())
+                                }
+                            }
+                        },
+                    ) {
+                        Text(stringResource(R.string.settings_action_confirm))
                     }
                 }
             },
@@ -1612,7 +1635,10 @@ fun SettingsScreen(
             onDismissRequest = { showMessageTimeFormatDialog = false },
             title = { Text(stringResource(R.string.settings_time_format_title)) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()).selectableGroup(),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
                     MessageTimeDisplayFormat.entries.forEach { format ->
                         MessageTimeFormatOption(
                             format = format,
@@ -1639,7 +1665,10 @@ fun SettingsScreen(
             onDismissRequest = { showSpamAutoActionDialog = false },
             title = { Text(stringResource(R.string.settings_spam_auto_action_title)) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()).selectableGroup(),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
                     SpamAutoAction.entries.forEach { action ->
                         SpamAutoActionOption(
                             action = action,
@@ -1765,6 +1794,17 @@ fun SettingsScreen(
     }
 
     if (showDebugReleaseDownloadDialog) {
+        fun submitReleaseId() {
+            if (!showDebugReleaseDownloadDialog) return
+            val releaseId = debugReleaseIdInput.trim().toLongOrNull()
+            if (releaseId == null || releaseId <= 0L) {
+                debugReleaseIdError = resources.getString(R.string.settings_debug_download_release_id_error)
+                return
+            }
+            showDebugReleaseDownloadDialog = false
+            viewModel.checkReleaseResourceUpdate(releaseId)
+        }
+
         AlertDialog(
             onDismissRequest = { showDebugReleaseDownloadDialog = false },
             title = { Text(stringResource(R.string.settings_debug_download_release_dialog_title)) },
@@ -1782,22 +1822,12 @@ fun SettingsScreen(
                     },
                     isError = debugReleaseIdError != null,
                     singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { submitReleaseId() }),
                 )
             },
             confirmButton = {
-                TextButton(
-                    onClick = {
-                        val releaseId = debugReleaseIdInput.trim().toLongOrNull()
-                        if (releaseId == null || releaseId <= 0L) {
-                            debugReleaseIdError =
-                                resources.getString(R.string.settings_debug_download_release_id_error)
-                            return@TextButton
-                        }
-                        showDebugReleaseDownloadDialog = false
-                        viewModel.checkReleaseResourceUpdate(releaseId)
-                    },
-                ) {
+                TextButton(onClick = ::submitReleaseId) {
                     Text(stringResource(R.string.settings_action_confirm))
                 }
             },
@@ -1813,7 +1843,7 @@ fun SettingsScreen(
         AlertDialog(
             onDismissRequest = {},
             title = { Text(stringResource(R.string.settings_sync_sms_dialog_title)) },
-            text = { Text(stringResource(R.string.settings_sync_sms_dialog_body)) },
+            text = { SettingsBusyRow(message = stringResource(R.string.settings_sync_sms_dialog_body)) },
             confirmButton = {}
         )
     }
@@ -1832,8 +1862,10 @@ fun SettingsScreen(
     }
 
     if (senderProfileUpdateState !is SenderProfileUpdateState.Idle) {
+        val busy = senderProfileUpdateState is SenderProfileUpdateState.Busy
         ModalBottomSheet(
-            onDismissRequest = viewModel::dismissSenderProfileUpdateDialog
+            sheetState = rememberUpdateSheetState(busy),
+            onDismissRequest = { if (!busy) viewModel.dismissSenderProfileUpdateDialog() },
         ) {
             SenderProfileUpdateSheetContent(
                 state = senderProfileUpdateState,
@@ -1844,59 +1876,72 @@ fun SettingsScreen(
     }
 
     if (resourceUpdateState.shouldShowResourceUpdateSheet()) {
+        val busy = resourceUpdateState is ResourceUpdateState.Busy
+        val motion = MaterialTheme.motionScheme
         ModalBottomSheet(
-            onDismissRequest = {
-                if (resourceUpdateState !is ResourceUpdateState.Busy) {
-                    viewModel.dismissResourceUpdateDialog()
-                }
-            }
+            sheetState = rememberUpdateSheetState(busy),
+            onDismissRequest = { if (!busy) viewModel.dismissResourceUpdateDialog() },
         ) {
             AnimatedContent(
-                targetState = resourceUpdateState.sheetMode(),
-                transitionSpec = { fadeIn() togetherWith fadeOut() },
-                label = "ResourceUpdateContent"
-            ) { sheetMode ->
-                key(sheetMode) {
-                    ResourceUpdateSheetContent(
-                        state = resourceUpdateState,
-                        installedSummary = buildString {
-                            append(
-                                stringResource(
-                                    R.string.settings_resource_installed_model,
-                                    friendlyResourceVersion(viewModel.displaySpamModelResourceVersion(settings.spamModelResourceVersion))
-                                )
+                targetState = resourceUpdateState,
+                contentKey = { it.sheetMode() },
+                transitionSpec = {
+                    (fadeIn(motion.fastEffectsSpec()) togetherWith fadeOut(motion.fastEffectsSpec()))
+                        .using(SizeTransform { _, _ -> motion.defaultSpatialSpec() })
+                },
+                label = "ResourceUpdateContent",
+            ) { state ->
+                ResourceUpdateSheetContent(
+                    state = state,
+                    installedSummary = buildString {
+                        append(
+                            stringResource(
+                                R.string.settings_resource_installed_model,
+                                friendlyResourceVersion(viewModel.displaySpamModelResourceVersion(settings.spamModelResourceVersion))
                             )
+                        )
+                        append("\n")
+                        append(
+                            stringResource(
+                                R.string.settings_resource_installed_vocab,
+                                friendlyResourceVersion(settings.vocabResourceVersion)
+                            )
+                        )
+                        append("\n")
+                        append(
+                            stringResource(
+                                R.string.settings_resource_installed_rules,
+                                friendlyResourceVersion(viewModel.displayRuleResourceVersion(settings.ruleResourceVersion))
+                            )
+                        )
+                        if (settings.resourceUpdatedAt > 0) {
                             append("\n")
                             append(
                                 stringResource(
-                                    R.string.settings_resource_installed_vocab,
-                                    friendlyResourceVersion(settings.vocabResourceVersion)
+                                    R.string.settings_resource_last_updated,
+                                    java.text.DateFormat.getDateTimeInstance().format(java.util.Date(settings.resourceUpdatedAt))
                                 )
                             )
-                            append("\n")
-                            append(
-                                stringResource(
-                                    R.string.settings_resource_installed_rules,
-                                    friendlyResourceVersion(viewModel.displayRuleResourceVersion(settings.ruleResourceVersion))
-                                )
-                            )
-                            if (settings.resourceUpdatedAt > 0) {
-                                append("\n")
-                                append(
-                                    stringResource(
-                                        R.string.settings_resource_last_updated,
-                                        java.text.DateFormat.getDateTimeInstance().format(java.util.Date(settings.resourceUpdatedAt))
-                                    )
-                                )
-                            }
-                        },
-                        onInstall = viewModel::installResourceUpdates,
-                        onDismiss = viewModel::dismissResourceUpdateDialog
-                    )
-                }
+                        }
+                    },
+                    onInstall = viewModel::installResourceUpdates,
+                    onDismiss = viewModel::dismissResourceUpdateDialog
+                )
             }
         }
     }
+}
+
+@Composable
+private fun rememberUpdateSheetState(busy: Boolean): SheetState {
+    val latestBusy = rememberUpdatedState(busy)
+    return rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+        confirmValueChange = remember {
+            { target -> target != SheetValue.Hidden || !latestBusy.value }
+        },
+    )
 }
 
 @Composable
@@ -1917,7 +1962,7 @@ private fun SenderProfileUpdateSheetContent(
             SenderProfileUpdateState.Idle -> Unit
             SenderProfileUpdateState.Checking -> {
                 Text(stringResource(R.string.settings_sender_profile_checking), style = MaterialTheme.typography.titleLarge)
-                ResourceUpdateBusyRow(stringResource(R.string.settings_sender_profile_connecting))
+                SettingsBusyRow(stringResource(R.string.settings_sender_profile_connecting))
             }
 
             is SenderProfileUpdateState.Available -> {
@@ -2007,7 +2052,7 @@ private fun ResourceUpdateSheetContent(
                     text = stringResource(R.string.settings_resource_checking),
                     style = MaterialTheme.typography.titleLarge
                 )
-                ResourceUpdateBusyRow(message = stringResource(R.string.settings_resource_connecting))
+                SettingsBusyRow(message = stringResource(R.string.settings_resource_connecting))
             }
 
             is ResourceUpdateState.Available -> {
@@ -2080,7 +2125,7 @@ private fun ResourceUpdateSheetContent(
                     text = stringResource(R.string.settings_resource_working),
                     style = MaterialTheme.typography.titleLarge
                 )
-                ResourceUpdateBusyRow(message = state.message)
+                SettingsBusyRow(message = state.message)
             }
 
             is ResourceUpdateState.Success -> {
@@ -2119,14 +2164,13 @@ private fun ResourceUpdateSheetContent(
                 }
             }
         }
-        HorizontalDivider()
         Text(installedSummary, style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
 @Composable
-private fun ResourceUpdateBusyRow(message: String) {
+private fun SettingsBusyRow(message: String) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
@@ -2179,13 +2223,13 @@ private fun MessageTimeFormatOption(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
             .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         RadioButton(
             selected = selected,
-            onClick = onClick
+            onClick = null
         )
         Column(modifier = Modifier.padding(start = 8.dp)) {
             Text(
@@ -2210,13 +2254,13 @@ private fun SpamAutoActionOption(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
             .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         RadioButton(
             selected = selected,
-            onClick = onClick
+            onClick = null
         )
         Column(modifier = Modifier.padding(start = 8.dp)) {
             Text(
@@ -2226,11 +2270,7 @@ private fun SpamAutoActionOption(
             Text(
                 text = action.dialogSummary(),
                 style = MaterialTheme.typography.bodySmall,
-                color = if (action == SpamAutoAction.DELETE) {
-                    MaterialTheme.colorScheme.error
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                }
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }
@@ -2311,7 +2351,6 @@ private fun ResourceUpdateDetailContent(detail: ResourceUpdateDetail) {
             label = stringResource(R.string.settings_resource_detail_rule_size),
             value = formatSizeBytes(detail.ruleSizeBytes)
         )
-        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
                 text = stringResource(R.string.settings_resource_detail_notes),

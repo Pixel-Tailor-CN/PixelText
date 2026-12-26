@@ -50,7 +50,7 @@ fun MmsFileCard(
     val context = LocalContext.current
     val containerColor by animateColorAsState(
         targetValue = if (isSelected) {
-            MaterialTheme.colorScheme.inverseSurface
+            MaterialTheme.colorScheme.secondaryContainer
         } else {
             MaterialTheme.colorScheme.surfaceContainerHigh
         },
@@ -58,7 +58,7 @@ fun MmsFileCard(
         label = "mmsFileContainer",
     )
     val contentColor = if (isSelected) {
-        MaterialTheme.colorScheme.inverseOnSurface
+        MaterialTheme.colorScheme.onSecondaryContainer
     } else {
         MaterialTheme.colorScheme.onSurfaceVariant
     }

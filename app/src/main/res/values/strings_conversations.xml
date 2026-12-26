@@ -268,4 +268,8 @@
     <string name="conv_mock_mms_id_label">MMS message ID</string>
     <string name="conv_mock_mms_enter_id">Enter a synced MMS message ID</string>
     <string name="conv_mock_mms_not_found_or_loading">Message not found or loading</string>
+    <string name="conv_contact_number_unavailable">Could not read a phone number for this contact</string>
+    <string name="conv_spam_delete_message">Only spam messages in the %1$d selected conversation(s) will be deleted. This cannot be undone.</string>
+    <string name="conv_spam_delete_failed">Could not finish deleting spam messages</string>
+    <string name="conv_spam_delete_pending">Deleting spam from %1$d conversation(s)</string>
 </resources>

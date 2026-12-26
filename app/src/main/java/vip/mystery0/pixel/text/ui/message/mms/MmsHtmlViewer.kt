@@ -13,7 +13,6 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.widget.Toast
-import androidx.activity.compose.BackHandler
 import vip.mystery0.pixel.text.domain.theme.ThemeMode
 import vip.mystery0.pixel.text.ui.theme.LocalThemeMode
 import androidx.compose.foundation.layout.Arrangement
@@ -65,7 +64,6 @@ fun MmsHtmlViewer(
     parser: MmsHtmlParser = koinInject(),
     mirror: MessageMirrorRepository = koinInject(),
 ) {
-    BackHandler(onBack = onBack)
     val document by produceState<MmsHtmlDocument?>(null, part, allParts) {
         value = null
         value = withContext(Dispatchers.Default) { parser.prepare(part, allParts) }

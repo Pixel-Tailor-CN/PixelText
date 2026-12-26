@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -28,8 +29,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Block
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.ModelTraining
@@ -65,6 +66,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -73,8 +75,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.launch
 import kotlin.math.abs
+import kotlinx.coroutines.launch
 import vip.mystery0.pixel.text.R
 import vip.mystery0.pixel.text.domain.settings.SpamAutoAction
 import vip.mystery0.pixel.text.ui.guide.SpamGuideResult
@@ -366,7 +368,19 @@ private fun GuidePipeline(
                 onToggle = { onStepSelected(index) },
             )
         }
-        AnimatedVisibility(visible = completed >= result.steps.size) {
+        // 隐藏期间只测量不放置，保留实际高度，也不暴露尚不可用的按钮。
+        val finished = completed >= result.steps.size
+        val outcomeAlpha by animateFloatAsState(
+            targetValue = if (finished) 1f else 0f,
+            animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+            label = "GuideOutcomeAlpha",
+        )
+        Box(Modifier.layout { measurable, constraints ->
+            val card = measurable.measure(constraints)
+            layout(card.width, card.height) {
+                if (finished) card.placeRelativeWithLayer(0, 0) { alpha = outcomeAlpha }
+            }
+        }) {
             GuideOutcome(
                 result = result,
                 enabled = !applying,

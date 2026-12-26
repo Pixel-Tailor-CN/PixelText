@@ -1,31 +1,38 @@
 package vip.mystery0.pixel.text.ui.screen
 
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.union
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.Password
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarDefaults
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SheetValue
@@ -40,15 +47,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.annotation.StringRes
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.PlatformTextStyle
@@ -60,6 +66,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import org.koin.androidx.compose.koinViewModel
 import vip.mystery0.pixel.text.R
+import vip.mystery0.pixel.text.domain.settings.NavigationTransitionStyle
 import vip.mystery0.pixel.text.domain.theme.ThemeSurfaceBlend
 import vip.mystery0.pixel.text.ui.theme.LocalResolvedThemeRenderState
 import vip.mystery0.pixel.text.ui.theme.ResolvedThemeChrome
@@ -68,8 +75,6 @@ import vip.mystery0.pixel.text.viewmodel.UnreadBadgeViewModel
 
 private const val CONVERSATIONS_ROUTE = "conversations"
 private const val VERIFICATION_CODES_ROUTE = "verification_codes"
-private const val NAVIGATION_CONTROLS_ANIMATION_DURATION_MILLIS = 250
-
 @Composable
 fun HomeScreen(
     onNavigateToDetail: (Long, String) -> Unit,
@@ -110,108 +115,107 @@ fun HomeScreen(
         navController.popBackStack(CONVERSATIONS_ROUTE, inclusive = false)
     }
 
+    val motion = MaterialTheme.motionScheme
+    val animateTabs = settings.navigationTransitionStyle != NavigationTransitionStyle.NONE
+    val barOffset = animateFloatAsState(
+        targetValue = if (isBottomBarVisible) 0f else 1f,
+        animationSpec = motion.fastSpatialSpec(),
+        label = "bottomBarOffset",
+    )
     Scaffold(
         modifier = Modifier.fillMaxSize(),
-        contentWindowInsets = WindowInsets(0),
+        contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
         bottomBar = {
-            AnimatedVisibility(
-                visible = isBottomBarVisible,
-                enter = slideInVertically(
-                    animationSpec = tween(NAVIGATION_CONTROLS_ANIMATION_DURATION_MILLIS),
-                    initialOffsetY = { it },
-                ) + expandVertically(
-                    animationSpec = tween(NAVIGATION_CONTROLS_ANIMATION_DURATION_MILLIS),
-                    expandFrom = Alignment.Bottom,
-                ) + fadeIn(tween(NAVIGATION_CONTROLS_ANIMATION_DURATION_MILLIS)),
-                exit = slideOutVertically(
-                    animationSpec = tween(NAVIGATION_CONTROLS_ANIMATION_DURATION_MILLIS),
-                    targetOffsetY = { it },
-                ) + shrinkVertically(
-                    animationSpec = tween(NAVIGATION_CONTROLS_ANIMATION_DURATION_MILLIS),
-                    shrinkTowards = Alignment.Bottom,
-                ) + fadeOut(tween(NAVIGATION_CONTROLS_ANIMATION_DURATION_MILLIS)),
+            val chrome = LocalResolvedThemeRenderState.current?.chrome ?: ResolvedThemeChrome()
+            NavigationBar(
+                windowInsets = NavigationBarDefaults.windowInsets.union(
+                    WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
+                ),
+                // 底栏始终参与测量，隐藏时只移动图层，列表与提示条保留稳定的安全底距。
+                modifier = Modifier.graphicsLayer {
+                    translationY = size.height * barOffset.value.coerceIn(0f, 1f)
+                },
+                containerColor = if (chrome.surfaceBlend == ThemeSurfaceBlend.SEAMLESS) {
+                    MaterialTheme.colorScheme.background
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainer
+                },
             ) {
-                val chrome = LocalResolvedThemeRenderState.current?.chrome ?: ResolvedThemeChrome()
-                NavigationBar(
-                    containerColor = if (chrome.surfaceBlend == ThemeSurfaceBlend.SEAMLESS) {
-                        MaterialTheme.colorScheme.background
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainer
-                    },
-                ) {
-                    HomeDestination.entries.forEach { destination ->
-                        val label = stringResource(destination.labelRes)
-                        NavigationBarItem(
-                            selected = currentRoute == destination.route,
-                            onClick = {
-                                areNavigationControlsVisible = true
-                                navController.navigate(destination.route) {
-                                    popUpTo(navController.graph.findStartDestination().id) {
-                                        saveState = true
-                                    }
-                                    launchSingleTop = true
-                                    restoreState = true
+                HomeDestination.entries.forEach { destination ->
+                    val label = stringResource(destination.labelRes)
+                    NavigationBarItem(
+                        selected = currentRoute == destination.route,
+                        onClick = {
+                            areNavigationControlsVisible = true
+                            navController.navigate(destination.route) {
+                                popUpTo(navController.graph.findStartDestination().id) {
+                                    saveState = true
                                 }
-                            },
-                            icon = {
-                                if (destination == HomeDestination.Conversations) {
-                                    BadgedBox(
-                                        badge = {
-                                            if (settings.unreadBadgeEnabled && unreadCount > 0) {
-                                                Badge {
-                                                    Text(
-                                                        if (unreadCount > 99) "99+"
-                                                        else unreadCount.toString()
-                                                    )
-                                                }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        },
+                        icon = {
+                            if (destination == HomeDestination.Conversations) {
+                                BadgedBox(
+                                    badge = {
+                                        if (settings.unreadBadgeEnabled && unreadCount > 0) {
+                                            Badge(
+                                                containerColor = MaterialTheme.colorScheme.primary,
+                                                contentColor = MaterialTheme.colorScheme.onPrimary,
+                                            ) {
+                                                Text(
+                                                    if (unreadCount > 99) "99+"
+                                                    else unreadCount.toString()
+                                                )
                                             }
-                                        },
-                                    ) {
-                                        Icon(
-                                            painter = painterResource(
-                                                R.drawable.ic_notification_sms
-                                            ),
-                                            contentDescription = label,
-                                        )
-                                    }
-                                } else {
+                                        }
+                                    },
+                                ) {
                                     Icon(
-                                        imageVector = destination.icon,
+                                        painter = painterResource(
+                                            R.drawable.ic_notification_sms
+                                        ),
                                         contentDescription = label,
                                     )
                                 }
-                            },
-                            label = {
-                                Text(
-                                    label,
-                                    style = if (currentRoute == destination.route) {
-                                        MaterialTheme.typography.labelMediumEmphasized
-                                    } else {
-                                        MaterialTheme.typography.labelMedium
-                                    },
+                            } else {
+                                Icon(
+                                    imageVector = destination.icon,
+                                    contentDescription = label,
                                 )
-                            },
-                        )
-                    }
+                            }
+                        },
+                        label = {
+                            Text(
+                                label,
+                                style = if (currentRoute == destination.route) {
+                                    MaterialTheme.typography.labelMediumEmphasized
+                                } else {
+                                    MaterialTheme.typography.labelMedium
+                                },
+                            )
+                        },
+                    )
                 }
             }
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
         floatingActionButton = {
             AnimatedVisibility(
-                visible = areNavigationControlsVisible &&
+                visible = isBottomBarVisible &&
                     currentRoute == CONVERSATIONS_ROUTE &&
                     isConversationFloatingActionButtonVisible,
                 enter = slideInVertically(
-                    animationSpec = tween(NAVIGATION_CONTROLS_ANIMATION_DURATION_MILLIS),
+                    animationSpec = motion.fastSpatialSpec(),
                     initialOffsetY = { it / 2 },
-                ) + fadeIn(tween(NAVIGATION_CONTROLS_ANIMATION_DURATION_MILLIS)) +
-                    scaleIn(tween(NAVIGATION_CONTROLS_ANIMATION_DURATION_MILLIS)),
+                ) + fadeIn(motion.fastEffectsSpec()) +
+                    scaleIn(motion.fastSpatialSpec()),
                 exit = slideOutVertically(
-                    animationSpec = tween(NAVIGATION_CONTROLS_ANIMATION_DURATION_MILLIS),
+                    animationSpec = motion.fastSpatialSpec(),
                     targetOffsetY = { it / 2 },
-                ) + fadeOut(tween(NAVIGATION_CONTROLS_ANIMATION_DURATION_MILLIS)) +
-                    scaleOut(tween(NAVIGATION_CONTROLS_ANIMATION_DURATION_MILLIS)),
+                ) + fadeOut(motion.fastEffectsSpec()) +
+                    scaleOut(motion.fastSpatialSpec()),
             ) {
                 val startChatLabel = stringResource(R.string.conv_start_chat)
                 val renderState = LocalResolvedThemeRenderState.current
@@ -255,7 +259,21 @@ fun HomeScreen(
         NavHost(
             navController = navController,
             startDestination = CONVERSATIONS_ROUTE,
-            modifier = Modifier.padding(contentPadding),
+            modifier = Modifier.padding(contentPadding).consumeWindowInsets(contentPadding),
+            enterTransition = {
+                if (animateTabs) fadeIn(motion.fastEffectsSpec()) else EnterTransition.None
+            },
+            exitTransition = {
+                if (animateTabs) ExitTransition.KeepUntilTransitionsFinished else ExitTransition.None
+            },
+            popEnterTransition = { EnterTransition.None },
+            popExitTransition = {
+                if (animateTabs) fadeOut(motion.fastEffectsSpec()) else ExitTransition.None
+            },
+            predictivePopEnterTransition = { _ -> EnterTransition.None },
+            predictivePopExitTransition = { _ ->
+                if (animateTabs) fadeOut(motion.fastEffectsSpec()) else ExitTransition.None
+            },
         ) {
             composable(CONVERSATIONS_ROUTE) {
                 ConversationListScreen(

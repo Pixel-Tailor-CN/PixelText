@@ -112,12 +112,11 @@
     <!-- SettingsScreen: Messages -->
     <string name="settings_section_message_cards">短信卡片</string>
     <string name="settings_smart_card_title">智能短信卡片</string>
-    <string name="settings_smart_card_summary">在会话详情中将验证码、票务、动账等短信渲染为结构化卡片</string>
+    <string name="settings_smart_card_summary">验证码、票务、动账等短信以卡片显示</string>
     <string name="settings_otp_show_content_title">验证码默认显示原文</string>
-    <string name="settings_otp_show_content_summary">开启智能短信卡片时，在验证码下方显示完整短信内容</string>
+    <string name="settings_otp_show_content_summary">仅在启用智能短信卡片时生效</string>
     <string name="settings_section_message_codes">验证码管理</string>
     <string name="settings_otp_auto_delete_title">自动删除验证码</string>
-    <string name="settings_otp_auto_delete_summary">定期删除超过保留期限的验证码短信</string>
     <string name="settings_otp_retention_title">验证码保留时间</string>
     <string name="settings_otp_retention_days_single">%1$d 天</string>
     <string name="settings_otp_retention_days_plural">%1$d 天</string>
@@ -210,11 +209,10 @@
     <string name="settings_offline_model_version_title">离线模型版本</string>
     <string name="settings_rule_version_title">智能卡片规则版本</string>
     <string name="settings_sender_profile_title">发件方名称与头像</string>
-    <string name="settings_sender_profile_version_summary">当前版本：%1$s，点按检查更新</string>
-    <string name="settings_sender_profile_none_summary">未安装发件方资料，点按检查更新</string>
+    <string name="settings_sender_profile_version_summary">当前版本：%1$s</string>
+    <string name="settings_sender_profile_none_summary">未安装</string>
     <string name="settings_section_resources_updates">更新设置</string>
     <string name="settings_resource_update_title">检查资源更新</string>
-    <string name="settings_resource_update_manual_summary">手动检查规则和模型资源更新</string>
     <string name="settings_resource_update_available_summary">发现可安装资源：模型 %1$s，规则 %2$s</string>
     <string name="settings_resource_auto_check_title">自动检查资源更新</string>
     <string name="settings_resource_auto_check_summary">仅提醒，不自动下载</string>
@@ -255,7 +253,6 @@
     <string name="settings_size_not_provided">未提供</string>
 
     <!-- SettingsScreen: Backup & Maintenance -->
-    <string name="settings_section_backup">备份与恢复</string>
     <string name="settings_backup_restore_title">备份与恢复</string>
     <string name="settings_backup_restore_protected">恢复保护已开启，请进入确认恢复结果</string>
     <string name="settings_backup_restore_summary">短信、规则与设置</string>
@@ -265,7 +262,7 @@
     <string name="settings_sync_sms_running">正在同步短信数据，请稍候…</string>
     <string name="settings_sync_sms_summary">重新读取系统短信和彩信</string>
     <string name="settings_sync_sms_dialog_title">正在同步数据</string>
-    <string name="settings_sync_sms_dialog_body">首次启动需要同步短信数据，请稍候…</string>
+    <string name="settings_sync_sms_dialog_body">正在读取短信和彩信并刷新会话…</string>
     <string name="settings_sync_sms_failed_title">同步失败</string>
     <string name="settings_recognize_sms_title">重新识别全部短信</string>
     <string name="settings_recognize_sms_desc">将按照当前识别规则重新扫描全部短信，并刷新验证码索引。短信较多时可能耗时较长，是否确认执行？</string>
@@ -350,6 +347,8 @@
     <string name="settings_backup_encrypt_on">使用密码保护备份文件</string>
     <string name="settings_backup_encrypt_off">文件不加密，持有者可直接查看其中的短信、设置与背景图片</string>
     <string name="settings_backup_confirm_password">确认密码</string>
+    <string name="settings_backup_show_password">显示密码</string>
+    <string name="settings_backup_hide_password">隐藏密码</string>
     <string name="settings_backup_password_mismatch">两次输入的密码不一致</string>
     <string name="settings_backup_password_hint">建议至少 12 位，丢失后无法找回</string>
     <string name="settings_backup_export_note">不含彩信、附件及应用名称与图标。文件大小和条目名称仍可能可见，保存位置由你自己选择。</string>
@@ -449,9 +448,9 @@
 
     <!-- ConversationSwipeActionUiText & SwipeActionSettingsScreen -->
     <string name="settings_swipe_archive_title">归档</string>
-    <string name="settings_swipe_archive_summary">从普通会话列表移入已归档会话</string>
+    <string name="settings_swipe_archive_summary">移入已归档会话</string>
     <string name="settings_swipe_delete_title">删除</string>
-    <string name="settings_swipe_delete_summary">移除会话中的短信和彩信，可通过底部提示恢复</string>
+    <string name="settings_swipe_delete_summary">移除会话中的短信和彩信，删除后可立即撤销</string>
     <string name="settings_swipe_toggle_read_title">标记为已读或未读</string>
     <string name="settings_swipe_toggle_read_summary">未读会话标记为已读，已读会话标记为未读</string>
     <string name="settings_swipe_none_title">无</string>
@@ -504,7 +503,9 @@
     <string name="settings_notif_action_preview_sender">Pixel 安全中心</string>
     <string name="settings_notif_action_preview_time">刚刚</string>
     <string name="settings_notif_action_preview_body">您的登录验证码为 123456，5 分钟内有效，请勿泄露给他人。</string>
-    <string name="settings_notif_action_drag_cd">长按拖动排序</string>
+    <string name="settings_notif_action_drag_cd">调整%1$s的顺序</string>
+    <string name="settings_notif_action_move_up">上移</string>
+    <string name="settings_notif_action_move_down">下移</string>
     <string name="settings_notif_action_label">按钮文案</string>
     <string name="settings_notif_action_copy_hint">可选使用 %1$s，占位符不计入长度</string>
     <string name="settings_notif_action_length_hint">最多 4 个中文或 8 个英文</string>

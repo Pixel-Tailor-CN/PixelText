@@ -29,6 +29,7 @@
     </queries>
 
     <application
+        android:enableOnBackInvokedCallback="true"
         android:name=".PixelTextApp"
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
@@ -807,6 +808,8 @@
         <!-- 4. Activity for SEND and SENDTO -->
         <activity
             android:name=".ComposeSmsActivity"
+            android:windowSoftInputMode="adjustNothing"
+            android:theme="@style/Theme.PixelText"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.SENDTO" />

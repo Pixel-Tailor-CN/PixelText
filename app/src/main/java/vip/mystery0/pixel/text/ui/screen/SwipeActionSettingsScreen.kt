@@ -1,11 +1,7 @@
 package vip.mystery0.pixel.text.ui.screen
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,19 +9,27 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Archive
@@ -54,6 +58,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -62,6 +67,8 @@ import androidx.compose.ui.unit.dp
 import org.koin.androidx.compose.koinViewModel
 import vip.mystery0.pixel.text.R
 import vip.mystery0.pixel.text.domain.settings.ConversationSwipeAction
+import vip.mystery0.pixel.text.domain.theme.ThemeListLayoutStyle
+import vip.mystery0.pixel.text.ui.theme.LocalResolvedThemeRenderState
 import vip.mystery0.pixel.text.viewmodel.SettingsViewModel
 
 @Composable
@@ -95,18 +102,14 @@ fun SwipeActionSettingsScreen(
             )
         },
         containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets(0.dp),
+        contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
     ) { paddingValues ->
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
+                .padding(paddingValues)
                 .consumeWindowInsets(paddingValues),
-            contentPadding = PaddingValues(
-                start = 24.dp,
-                top = paddingValues.calculateTopPadding() + 28.dp,
-                end = 24.dp,
-                bottom = 24.dp
-            ),
+            contentPadding = PaddingValues(start = 24.dp, top = 28.dp, end = 24.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(38.dp)
         ) {
             item(key = "right_swipe_action") {
@@ -192,11 +195,17 @@ private fun SwipeGestureIllustration(
     action: ConversationSwipeAction,
 ) {
     val actionWidth = 88.dp
+    val style = LocalResolvedThemeRenderState.current?.listStyle
+    val rowShape = when (style?.layoutStyle) {
+        ThemeListLayoutStyle.FLOATING_CARDS -> RoundedCornerShape(style.cardCornerDp)
+        ThemeListLayoutStyle.GROUPED_CARDS -> RoundedCornerShape(style.cardCornerDp.coerceAtMost(14.dp))
+        ThemeListLayoutStyle.EDGE_TO_EDGE, null -> RectangleShape
+    }
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .height(84.dp),
-        shape = RoundedCornerShape(8.dp),
+        shape = rowShape,
         color = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
@@ -205,7 +214,6 @@ private fun SwipeGestureIllustration(
                     .align(direction.actionAlignment)
                     .width(actionWidth)
                     .fillMaxHeight(),
-                direction = direction,
                 action = action
             )
             MessagePreview(
@@ -220,13 +228,11 @@ private fun SwipeGestureIllustration(
 @Composable
 private fun SwipeActionPanel(
     modifier: Modifier,
-    direction: SwipeDirection,
     action: ConversationSwipeAction,
 ) {
     val colors = action.previewColors()
     Box(
         modifier = modifier
-            .clip(direction.actionShape)
             .background(colors.container),
         contentAlignment = Alignment.Center
     ) {
@@ -329,6 +335,7 @@ private fun ConversationSwipeActionOption(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = 48.dp)
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
             .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -342,15 +349,13 @@ private fun ConversationSwipeActionOption(
                 text = action.settingTitle(),
                 style = MaterialTheme.typography.bodyLarge
             )
-            Text(
-                text = action.settingSummary(),
-                style = MaterialTheme.typography.bodySmall,
-                color = if (action == ConversationSwipeAction.DELETE) {
-                    MaterialTheme.colorScheme.error
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                }
-            )
+            if (action == ConversationSwipeAction.ARCHIVE || action == ConversationSwipeAction.DELETE) {
+                Text(
+                    text = action.settingSummary(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
     }
 }
@@ -358,17 +363,14 @@ private fun ConversationSwipeActionOption(
 private enum class SwipeDirection(
     @param:StringRes val titleRes: Int,
     val actionAlignment: Alignment,
-    val actionShape: RoundedCornerShape,
 ) {
     Right(
         titleRes = R.string.settings_swipe_right_title,
         actionAlignment = Alignment.CenterStart,
-        actionShape = RoundedCornerShape(topStart = 8.dp, bottomStart = 8.dp)
     ),
     Left(
         titleRes = R.string.settings_swipe_left_title,
         actionAlignment = Alignment.CenterEnd,
-        actionShape = RoundedCornerShape(topEnd = 8.dp, bottomEnd = 8.dp)
     )
 }
 
@@ -386,13 +388,13 @@ private fun ConversationSwipeAction.previewColors(): SwipeActionPreviewColors {
         )
 
         ConversationSwipeAction.DELETE -> SwipeActionPreviewColors(
-            container = MaterialTheme.colorScheme.error,
-            content = MaterialTheme.colorScheme.onError
+            container = MaterialTheme.colorScheme.errorContainer,
+            content = MaterialTheme.colorScheme.onErrorContainer
         )
 
         ConversationSwipeAction.TOGGLE_READ -> SwipeActionPreviewColors(
-            container = MaterialTheme.colorScheme.primary,
-            content = MaterialTheme.colorScheme.onPrimary
+            container = MaterialTheme.colorScheme.secondaryContainer,
+            content = MaterialTheme.colorScheme.onSecondaryContainer
         )
 
         ConversationSwipeAction.NONE -> SwipeActionPreviewColors(

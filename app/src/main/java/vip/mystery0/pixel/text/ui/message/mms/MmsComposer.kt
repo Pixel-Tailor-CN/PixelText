@@ -41,7 +41,8 @@ fun MmsComposerDialog(
     var confirmDiscard by remember { mutableStateOf(false) }
     LaunchedEffect(state.discarded) { if (state.discarded) onClose() }
     Dialog(onDismissRequest = { viewModel.close(onClose) }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Scaffold(modifier = Modifier.fillMaxSize().imePadding(), topBar = {
+        // safeDrawing 已包含输入法与导航栏的并集，底部只由 Scaffold 留出一次。
+        Scaffold(modifier = Modifier.fillMaxSize(), contentWindowInsets = WindowInsets.safeDrawing, topBar = {
             TopAppBar(
                 title = {
                     Text(

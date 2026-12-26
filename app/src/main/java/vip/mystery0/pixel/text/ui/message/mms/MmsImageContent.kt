@@ -77,10 +77,10 @@ internal fun MmsLocalImage(
 ) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    var resumed by remember(lifecycle) { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
+    var started by remember(lifecycle) { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) }
     var inWindow by remember(uri) { mutableStateOf(false) }
     DisposableEffect(lifecycle) {
-        val observer = LifecycleEventObserver { _, _ -> resumed = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) }
+        val observer = LifecycleEventObserver { _, _ -> started = lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) }
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
     }
@@ -98,7 +98,7 @@ internal fun MmsLocalImage(
         inWindow = bounds.width > 0 && bounds.height > 0
     }, contentAlignment = Alignment.Center) {
         if (localUri == null) Text(stringResource(R.string.msg_mms_image_unreadable))
-        else if (visible && resumed && inWindow) {
+        else if (visible && started && inWindow) {
             // 从组合移除 painter 会停止 Animatable；覆盖后台、离屏和 SMIL 非当前页。
             SubcomposeAsyncImage(
                 model = request, imageLoader = imageLoader, contentDescription = null,

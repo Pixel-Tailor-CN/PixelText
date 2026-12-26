@@ -7,12 +7,12 @@ import android.net.Uri
 import android.provider.ContactsContract
 import android.provider.Telephony
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Image
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -24,22 +24,29 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Message
 import androidx.compose.material.icons.rounded.Archive
@@ -55,7 +62,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -70,15 +76,15 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxState
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarColors
 import androidx.compose.material3.TopAppBarDefaults
-import vip.mystery0.pixel.text.ui.component.ExpressivePullToRefreshBox
-import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -90,45 +96,65 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalViewConfiguration
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.core.content.PermissionChecker
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import vip.mystery0.pixel.text.ui.component.EngagementPromptCard
-import vip.mystery0.pixel.text.ui.component.AppEmptyState
-import vip.mystery0.pixel.text.viewmodel.EngagementPromptViewModel
-import vip.mystery0.pixel.text.util.openAppReview
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.koin.androidx.compose.koinViewModel
 import vip.mystery0.pixel.text.R
 import vip.mystery0.pixel.text.domain.model.ConversationModel
@@ -138,34 +164,46 @@ import vip.mystery0.pixel.text.domain.theme.ThemeListDividerStyle
 import vip.mystery0.pixel.text.domain.theme.ThemeListLayoutStyle
 import vip.mystery0.pixel.text.domain.theme.ThemeSurfaceBlend
 import vip.mystery0.pixel.text.domain.theme.ThemeVisuals
+import vip.mystery0.pixel.text.ui.ObserveListScrollDirection
+import vip.mystery0.pixel.text.ui.component.AppEmptyState
+import vip.mystery0.pixel.text.ui.component.AppErrorState
+import vip.mystery0.pixel.text.ui.component.EngagementPromptCard
+import vip.mystery0.pixel.text.ui.component.ExpressivePullToRefreshBox
 import vip.mystery0.pixel.text.ui.component.SenderAvatar
-import vip.mystery0.pixel.text.ui.message.DataInitializationProgressContent
 import vip.mystery0.pixel.text.ui.createDefaultSmsAppRequestIntent
 import vip.mystery0.pixel.text.ui.isDefaultSmsApp
-import vip.mystery0.pixel.text.ui.ObserveListScrollDirection
-import vip.mystery0.pixel.text.ui.theme.ConversationSwipeLayerSpec
+import vip.mystery0.pixel.text.ui.message.DataInitializationProgressContent
 import vip.mystery0.pixel.text.ui.theme.LocalResolvedThemeRenderState
 import vip.mystery0.pixel.text.ui.theme.LocalThemeMode
 import vip.mystery0.pixel.text.ui.theme.ResolvedConversationListStyle
-import vip.mystery0.pixel.text.ui.theme.ResolvedThemeChrome
 import vip.mystery0.pixel.text.ui.theme.ThemeBackgroundLayer
 import vip.mystery0.pixel.text.ui.theme.ThemedBackdropOverlay
 import vip.mystery0.pixel.text.ui.theme.rememberResolvedListRenderState
 import vip.mystery0.pixel.text.ui.theme.resolveConversationListStyle
 import vip.mystery0.pixel.text.ui.theme.resolveConversationSwipeLayerSpec
 import vip.mystery0.pixel.text.util.AppStrings
-import vip.mystery0.pixel.text.util.SimInfoProvider
 import vip.mystery0.pixel.text.util.isDebugModeEnabled
+import vip.mystery0.pixel.text.util.openAppReview
 import vip.mystery0.pixel.text.viewmodel.ConversationListUiState
 import vip.mystery0.pixel.text.viewmodel.ConversationListViewModel
+import vip.mystery0.pixel.text.viewmodel.EngagementPromptViewModel
 import vip.mystery0.pixel.text.viewmodel.MarkAllReadResultEvent
-import java.time.Instant
-import java.time.LocalDateTime
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
-import kotlin.math.abs
-import kotlin.time.Duration.Companion.milliseconds
+
+internal val ThreadSelectionSaver = listSaver<Set<Long>, Long>(
+    save = { it.toList() },
+    restore = { it.toSet() },
+)
+
+@Composable
+internal fun conversationTopBarColors(selectionMode: Boolean = false): TopAppBarColors {
+    val seamless = LocalResolvedThemeRenderState.current?.chrome?.surfaceBlend == ThemeSurfaceBlend.SEAMLESS
+    val colors = MaterialTheme.colorScheme
+    val base = if (selectionMode) colors.surfaceContainerHigh else colors.background
+    return TopAppBarDefaults.topAppBarColors(
+        containerColor = base,
+        scrolledContainerColor = if (selectionMode || seamless) base else colors.surfaceContainer,
+    )
+}
 
 private enum class ConversationSwipeGestureDirection {
     Horizontal,
@@ -216,8 +254,11 @@ fun ConversationListScreen(
     var showReadSmsPermissionDialog by remember { mutableStateOf(false) }
     var pendingPermissionsAfterDefaultPrompt by remember { mutableStateOf<List<String>>(emptyList()) }
     var hasLoadedConversationsAfterPermission by remember { mutableStateOf(false) }
-    var selectedThreadIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    var selectedThreadIds by rememberSaveable(stateSaver = ThreadSelectionSaver) {
+        mutableStateOf(emptySet<Long>())
+    }
     val selectionMode = selectedThreadIds.isNotEmpty()
+    BackHandler(enabled = selectionMode) { selectedThreadIds = emptySet() }
     var isDefaultSmsRoleHeld by remember(context) {
         mutableStateOf(context.isDefaultSmsApp())
     }
@@ -278,7 +319,7 @@ fun ConversationListScreen(
     }
 
     LaunchedEffect(hasPermission, isDefaultSmsRoleHeld) {
-        selectedThreadIds = emptySet()
+        if (!hasPermission) selectedThreadIds = emptySet()
         if (hasPermission && isDefaultSmsRoleHeld) {
             viewModel.ensureInitialization()
         }
@@ -442,11 +483,15 @@ fun ConversationListScreen(
         }
     }
 
+    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
+            modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
             topBar = {
-                val topChrome = LocalResolvedThemeRenderState.current?.chrome ?: ResolvedThemeChrome()
                 TopAppBar(
+                    windowInsets = TopAppBarDefaults.windowInsets.union(
+                        WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
+                    ),
                     navigationIcon = {
                         if (selectionMode) {
                             IconButton(onClick = { selectedThreadIds = emptySet() }) {
@@ -509,17 +554,12 @@ fun ConversationListScreen(
                             )
                         }
                     },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = when {
-                            selectionMode -> MaterialTheme.colorScheme.surfaceContainerHigh
-                            topChrome.surfaceBlend == ThemeSurfaceBlend.SEAMLESS -> MaterialTheme.colorScheme.background
-                            else -> MaterialTheme.colorScheme.surfaceContainer
-                        },
-                    )
+                    scrollBehavior = scrollBehavior,
+                    colors = conversationTopBarColors(selectionMode),
                 )
             },
             containerColor = MaterialTheme.colorScheme.background,
-            contentWindowInsets = WindowInsets(0.dp),
+            contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
         ) { paddingValues ->
             Column(
                 modifier = Modifier
@@ -581,9 +621,10 @@ fun ConversationListScreen(
 
                         is ConversationListUiState.Error -> {
                             ThemedBackdropOverlay(hasBackgroundImage = listStyle.hasBackgroundImage) {
-                                Text(
-                                    stringResource(R.string.conv_load_failed, state.message),
-                                    color = MaterialTheme.colorScheme.error
+                                AppErrorState(
+                                    message = stringResource(R.string.conv_load_failed, state.message),
+                                    modifier = Modifier.fillMaxSize(),
+                                    onRetry = { viewModel.refreshOrLoadConversations() },
                                 )
                             }
                         }
@@ -614,7 +655,11 @@ fun ConversationListScreen(
                                     }
                                 }
                                 if (showPrompt) {
-                                    LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
+                                    LazyColumn(
+                                        state = listState,
+                                        modifier = Modifier.fillMaxSize(),
+                                        contentPadding = PaddingValues(bottom = 88.dp),
+                                    ) {
                                         item(key = "engagement_prompt") { promptCard() }
                                         item(key = "empty_conversations") { emptyContent(false) }
                                     }
@@ -634,6 +679,7 @@ fun ConversationListScreen(
                                 LazyColumn(
                                     state = listState,
                                     modifier = Modifier.fillMaxSize(),
+                                    contentPadding = PaddingValues(bottom = 88.dp),
                                 ) {
                                     if (showPrompt) {
                                         item(key = "engagement_prompt") { promptCard() }
@@ -874,10 +920,12 @@ private fun SwipeableConversationItem(
     onClick: () -> Unit,
     onLongClick: () -> Unit
 ) {
-    val dismissState = rememberSwipeToDismissBoxState(
-        positionalThreshold = { distance -> distance * CONVERSATION_SWIPE_THRESHOLD_FRACTION }
-    )
-    val density = LocalDensity.current
+    // 滑动是瞬时手势，撤销或重建列表时不能恢复已消费的删除/归档状态。
+    val dismissState = remember(conversation.threadId) {
+        SwipeToDismissBoxState(SwipeToDismissBoxValue.Settled) { distance ->
+            distance * CONVERSATION_SWIPE_THRESHOLD_FRACTION
+        }
+    }
     val touchSlop = LocalViewConfiguration.current.touchSlop
     val rightSwipeEnabled = rightSwipeAction != ConversationSwipeAction.NONE
     val leftSwipeEnabled = leftSwipeAction != ConversationSwipeAction.NONE
@@ -949,56 +997,23 @@ private fun SwipeableConversationItem(
         gesturesEnabled = gesturesEnabled &&
                 lockedGestureDirection != ConversationSwipeGestureDirection.Vertical,
         backgroundContent = {
-            val swipeOffsetPx = runCatching { dismissState.requireOffset() }.getOrDefault(0f)
-            val direction = dismissState.dismissDirection
-            val action = when (direction) {
-                SwipeToDismissBoxValue.StartToEnd -> rightSwipeAction
-                SwipeToDismissBoxValue.EndToStart -> leftSwipeAction
-                SwipeToDismissBoxValue.Settled -> ConversationSwipeAction.NONE
-            }
-            val spec = resolveConversationSwipeLayerSpec(
-                swipeOffsetPx = swipeOffsetPx,
-                action = action,
-                colorScheme = MaterialTheme.colorScheme,
-                listStyle = listStyle,
-                rampStartPx = with(density) { 8.dp.toPx() },
-                rampEndPx = with(density) { 40.dp.toPx() },
-            )
             ConversationSwipeActionBackground(
-                spec = spec,
-                action = action,
-                direction = direction,
+                state = dismissState,
+                listStyle = listStyle,
+                rightSwipeAction = rightSwipeAction,
+                leftSwipeAction = leftSwipeAction,
                 unread = conversation.unreadCount > 0,
             )
         }
     ) {
-        val activeForegroundAction by remember(dismissState, rightSwipeAction, leftSwipeAction) {
-            derivedStateOf {
-                val offset = abs(runCatching { dismissState.requireOffset() }.getOrDefault(0f))
-                if (offset < 1f) {
-                    ConversationSwipeAction.NONE
-                } else {
-                    when (dismissState.dismissDirection) {
-                        SwipeToDismissBoxValue.StartToEnd -> rightSwipeAction
-                        SwipeToDismissBoxValue.EndToStart -> leftSwipeAction
-                        SwipeToDismissBoxValue.Settled -> ConversationSwipeAction.NONE
-                    }
-                }
-            }
+        val swiping by remember(dismissState) {
+            derivedStateOf { dismissState.dismissDirection != SwipeToDismissBoxValue.Settled }
         }
-        val foregroundSpec = resolveConversationSwipeLayerSpec(
-            swipeOffsetPx = if (activeForegroundAction != ConversationSwipeAction.NONE) 1f else 0f,
-            action = activeForegroundAction,
-            colorScheme = MaterialTheme.colorScheme,
-            listStyle = listStyle,
-            rampStartPx = with(density) { 8.dp.toPx() },
-            rampEndPx = with(density) { 40.dp.toPx() },
-        )
         ConversationItem(
             conversation = conversation,
             selected = selected,
             listStyle = listStyle,
-            rowBackgroundOverride = if (selected) null else foregroundSpec.foregroundRowColor,
+            rowBackgroundOverride = if (swiping && !selected) listStyle.opaqueRowBackgroundColor else null,
             onClick = onClick,
             onLongClick = onLongClick
         )
@@ -1010,77 +1025,124 @@ private fun SwipeableConversationItem(
 
         val action = if (direction == SwipeToDismissBoxValue.StartToEnd) rightSwipeAction else leftSwipeAction
         onSwipeAction(action, conversation)
-        if (action == ConversationSwipeAction.TOGGLE_READ ||
-            action == ConversationSwipeAction.NONE
-        ) {
-            dismissState.reset()
-        }
+        dismissState.reset()
     }
 }
 
 @Composable
 private fun ConversationSwipeActionBackground(
-    spec: ConversationSwipeLayerSpec,
-    action: ConversationSwipeAction,
-    direction: SwipeToDismissBoxValue,
+    state: SwipeToDismissBoxState,
+    listStyle: ResolvedConversationListStyle,
+    rightSwipeAction: ConversationSwipeAction,
+    leftSwipeAction: ConversationSwipeAction,
     unread: Boolean,
 ) {
-    if (!spec.drawBackground) {
-        return
+    val direction by remember(state) { derivedStateOf { state.dismissDirection } }
+    val action = when (direction) {
+        SwipeToDismissBoxValue.StartToEnd -> rightSwipeAction
+        SwipeToDismissBoxValue.EndToStart -> leftSwipeAction
+        SwipeToDismissBoxValue.Settled -> return
     }
-    val density = LocalDensity.current
-    val exposedWidthDp = with(density) { spec.exposedWidthPx.toDp() }
-    val alignment = if (direction == SwipeToDismissBoxValue.EndToStart) {
-        Alignment.CenterEnd
-    } else {
-        Alignment.CenterStart
-    }
-    val arrangement = if (direction == SwipeToDismissBoxValue.EndToStart) {
-        Arrangement.End
-    } else {
-        Arrangement.Start
-    }
+    if (action == ConversationSwipeAction.NONE) return
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier
-                .align(alignment)
-                .fillMaxHeight()
-                .width(exposedWidthDp)
-                .clipToBounds()
-                .background(spec.containerColor)
-                .padding(horizontal = 24.dp),
-            horizontalArrangement = arrangement,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (direction == SwipeToDismissBoxValue.EndToStart) {
-                Text(
-                    text = action.swipeLabel(unread),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = spec.contentColor,
-                    softWrap = false,
-                    maxLines = 1,
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-            }
-            Icon(
-                imageVector = action.swipeIcon(),
-                contentDescription = null,
-                tint = spec.contentColor
-            )
-            if (direction != SwipeToDismissBoxValue.EndToStart) {
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = action.swipeLabel(unread),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = spec.contentColor,
-                    softWrap = false,
-                    maxLines = 1,
-                )
-            }
+    var width by remember { mutableIntStateOf(0) }
+    val activated by remember(state) {
+        derivedStateOf {
+            width > 0 && abs(state.requireOffset()) >= width * CONVERSATION_SWIPE_THRESHOLD_FRACTION
         }
     }
+    val haptics = LocalHapticFeedback.current
+    var notified by remember(state) { mutableStateOf(false) }
+    LaunchedEffect(activated) {
+        if (activated && !notified) {
+            notified = true
+            haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+        }
+    }
+
+    val motion = MaterialTheme.motionScheme
+    val scale = animateFloatAsState(
+        if (activated) 1.2f else 1f, motion.fastSpatialSpec(), label = "swipeScale"
+    )
+    val label = rememberTextMeasurer().measure(
+        text = action.swipeLabel(unread),
+        style = MaterialTheme.typography.labelLarge,
+        softWrap = false,
+        maxLines = 1,
+    )
+    val density = LocalDensity.current
+    val minWidth = with(density) { label.size.width + 64.dp.toPx() }
+    val showLabel by remember(state, minWidth, listStyle.layoutStyle) {
+        derivedStateOf {
+            val margins = if (listStyle.layoutStyle == ThemeListLayoutStyle.EDGE_TO_EDGE) 0f
+                else with(density) { 24.dp.toPx() }
+            activated && minOf(abs(state.requireOffset()), width - margins) >= minWidth
+        }
+    }
+    val labelAlpha = animateFloatAsState(
+        if (showLabel) 1f else 0f, motion.fastEffectsSpec(), label = "swipeLabel"
+    )
+    val icon = rememberVectorPainter(action.swipeIcon())
+    val colors = MaterialTheme.colorScheme
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .onSizeChanged { width = it.width }
+            .conversationRowMargins(listStyle)
+            .clip(listStyle.rowShape())
+            .drawBehind {
+                val spec = resolveConversationSwipeLayerSpec(
+                    swipeOffsetPx = state.requireOffset(),
+                    action = action,
+                    colorScheme = colors,
+                    listStyle = listStyle,
+                    rampStartPx = 8.dp.toPx(),
+                    rampEndPx = 40.dp.toPx(),
+                )
+                if (!spec.drawBackground) return@drawBehind
+                val exposed = spec.exposedWidthPx.coerceAtMost(size.width)
+                val fromLeft = (direction == SwipeToDismissBoxValue.StartToEnd) !=
+                    (layoutDirection == LayoutDirection.Rtl)
+                val left = if (fromLeft) 0f else size.width - exposed
+                drawRect(spec.containerColor, Offset(left, 0f), Size(exposed, size.height))
+
+                // 回弹时按本帧实际空间再次判断，避免渐隐中的文字被前景切掉。
+                val alpha = if (exposed >= minWidth && activated) labelAlpha.value else 0f
+                val iconSize = minOf(24.dp.toPx() * scale.value, exposed)
+                val gap = 8.dp.toPx()
+                val center = left + exposed / 2f
+                val shift = if (alpha > 0f) (gap + label.size.width) / 2f else 0f
+                val iconCenter = if (fromLeft) center - shift else center + shift
+                translate(iconCenter - iconSize / 2f, (size.height - iconSize) / 2f) {
+                    with(icon) {
+                        draw(Size(iconSize, iconSize), colorFilter = ColorFilter.tint(spec.contentColor))
+                    }
+                }
+                if (alpha > 0f) {
+                    val labelX = center - label.size.width / 2f +
+                        (if (fromLeft) 1f else -1f) * (iconSize + gap) / 2f
+                    drawText(
+                        textLayoutResult = label,
+                        color = spec.contentColor.copy(alpha = alpha),
+                        topLeft = Offset(labelX, (size.height - label.size.height) / 2f),
+                    )
+                }
+            },
+    )
 }
+
+private fun ResolvedConversationListStyle.rowShape(): Shape = when (layoutStyle) {
+    ThemeListLayoutStyle.EDGE_TO_EDGE -> androidx.compose.ui.graphics.RectangleShape
+    ThemeListLayoutStyle.FLOATING_CARDS -> RoundedCornerShape(cardCornerDp)
+    ThemeListLayoutStyle.GROUPED_CARDS -> RoundedCornerShape(cardCornerDp.coerceAtMost(14.dp))
+}
+
+private fun Modifier.conversationRowMargins(style: ResolvedConversationListStyle): Modifier =
+    when (style.layoutStyle) {
+        ThemeListLayoutStyle.EDGE_TO_EDGE -> this
+        ThemeListLayoutStyle.FLOATING_CARDS -> padding(horizontal = 12.dp, vertical = 4.dp)
+        ThemeListLayoutStyle.GROUPED_CARDS -> padding(horizontal = 12.dp, vertical = 1.5.dp)
+    }
 
 @Composable
 fun ConversationItem(
@@ -1105,11 +1167,7 @@ fun ConversationItem(
     } else {
         resolvedStyle.rowBackgroundColor
     }
-    val indicatorBorderColor = if (selected) {
-        resolvedStyle.selectedRowBackgroundColor
-    } else {
-        resolvedStyle.opaqueRowBackgroundColor
-    }
+    val indicatorBorderColor = resolvedStyle.opaqueRowBackgroundColor
     val senderColor = if (selected) {
         resolvedStyle.selectedRowContentColor
     } else {
@@ -1135,20 +1193,8 @@ fun ConversationItem(
         ThemeDensity.STANDARD -> 15.dp
         ThemeDensity.COMFORTABLE -> 20.dp
     }
-    val rowShape = when (resolvedStyle.layoutStyle) {
-        ThemeListLayoutStyle.EDGE_TO_EDGE -> androidx.compose.ui.graphics.RectangleShape
-        ThemeListLayoutStyle.FLOATING_CARDS -> RoundedCornerShape(resolvedStyle.cardCornerDp)
-        ThemeListLayoutStyle.GROUPED_CARDS -> RoundedCornerShape(resolvedStyle.cardCornerDp.coerceAtMost(14.dp))
-    }
-    val outerModifier = when (resolvedStyle.layoutStyle) {
-        ThemeListLayoutStyle.EDGE_TO_EDGE -> modifier.fillMaxWidth()
-        ThemeListLayoutStyle.FLOATING_CARDS -> modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 4.dp)
-        ThemeListLayoutStyle.GROUPED_CARDS -> modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 1.5.dp)
-    }
+    val rowShape = resolvedStyle.rowShape()
+    val outerModifier = modifier.fillMaxWidth().conversationRowMargins(resolvedStyle)
     val borderModifier = if (resolvedStyle.dividerStyle == ThemeListDividerStyle.CARD_BORDER && !selected) {
         Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f), rowShape)
     } else {
@@ -1178,7 +1224,7 @@ fun ConversationItem(
                     selected = selected,
                 )
 
-                if (conversation.unreadCount > 0) {
+                if (!selected && conversation.unreadCount > 0) {
                     Box(
                         modifier = Modifier
                             .size(12.dp)
@@ -1529,46 +1575,107 @@ fun NewChatBottomSheet(
     onNavigateToDetail: (Long, String) -> Unit
 ) {
     val context = LocalContext.current
-    val resources = LocalResources.current
-    var phoneNumber by remember { mutableStateOf("") }
-    var showError by remember { mutableStateOf(false) }
-    var showContactPermissionDialog by remember { mutableStateOf(false) }
-    var selectedSimSlot by remember { mutableIntStateOf(0) }
+    val scope = rememberCoroutineScope()
+    var phoneNumber by rememberSaveable { mutableStateOf("") }
+    var resolving by remember { mutableStateOf(false) }
+    val valid = phoneNumber.any { it in '0'..'9' } &&
+        phoneNumber.all { it in '0'..'9' || it.isWhitespace() || it == '+' || it == '-' }
+    val showError = phoneNumber.isNotBlank() && !valid
 
-    val simCards = remember {
-        SimInfoProvider.getActiveSimList(context)
+    fun openConversation(number: String) {
+        if (resolving) return
+        resolving = true
+        scope.launch {
+            val threadId = getThreadIdForAddress(context, number)
+            onDismiss()
+            onNavigateToDetail(threadId, number)
+        }
     }
 
+    val next: () -> Unit = { if (valid) openConversation(phoneNumber.trim()) }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        TextField(
+            value = phoneNumber,
+            onValueChange = { phoneNumber = it },
+            enabled = !resolving,
+            label = { Text(stringResource(R.string.conv_recipient_label)) },
+            placeholder = { Text(stringResource(R.string.conv_enter_phone_number)) },
+            isError = showError,
+            supportingText = if (showError) {
+                { Text(stringResource(R.string.conv_invalid_phone_number)) }
+            } else null,
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { next() }),
+            shape = RoundedCornerShape(16.dp),
+            colors = TextFieldDefaults.colors(
+                focusedIndicatorColor = Color.Transparent,
+                unfocusedIndicatorColor = Color.Transparent,
+                errorIndicatorColor = Color.Transparent,
+            ),
+        )
+        Button(
+            onClick = next,
+            enabled = valid && !resolving,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(12.dp),
+        ) {
+            Text(stringResource(R.string.conv_action_next))
+        }
+        PickRecipientButton(enabled = !resolving, onPicked = ::openConversation)
+    }
+}
+
+@Composable
+internal fun PickRecipientButton(enabled: Boolean = true, onPicked: (String) -> Unit) {
+    val context = LocalContext.current
+    val resources = LocalResources.current
+    val scope = rememberCoroutineScope()
+    var showContactPermissionDialog by remember { mutableStateOf(false) }
     val contactPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickContact()
     ) { uri: Uri? ->
-        uri?.let {
-            val contactId = context.contentResolver.query(
-                it,
-                arrayOf(ContactsContract.Contacts._ID),
-                null,
-                null,
-                null
-            )?.use { cursor ->
-                if (cursor.moveToFirst()) cursor.getLong(0) else null
-            }
-
-            contactId?.let { id ->
-                context.contentResolver.query(
-                    ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
-                    arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER),
-                    "${ContactsContract.CommonDataKinds.Phone.CONTACT_ID} = ?",
-                    arrayOf(id.toString()),
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val number = withContext(Dispatchers.IO) {
+                try {
+                    val contactId = context.contentResolver.query(
+                        uri, arrayOf(ContactsContract.Contacts._ID), null, null, null,
+                    )?.use { if (it.moveToFirst()) it.getLong(0) else null }
+                        ?: return@withContext null
+                    context.contentResolver.query(
+                        ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                        arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER),
+                        "${ContactsContract.CommonDataKinds.Phone.CONTACT_ID} = ?",
+                        arrayOf(contactId.toString()),
+                        "${ContactsContract.CommonDataKinds.Phone.IS_SUPER_PRIMARY} DESC",
+                    )?.use { if (it.moveToFirst()) it.getString(0) else null }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
                     null
-                )?.use { cursor ->
-                    if (cursor.moveToFirst()) {
-                        val number = cursor.getString(0)
-                        val threadId = getThreadIdForAddress(context, number)
-                        onDismiss()
-                        onNavigateToDetail(threadId, number)
-                    }
                 }
             }
+            if (number.isNullOrBlank()) {
+                Toast.makeText(context, R.string.conv_contact_number_unavailable, Toast.LENGTH_SHORT).show()
+            } else {
+                onPicked(number)
+            }
+        }
+    }
+
+    fun launchContactPicker() {
+        try {
+            contactPickerLauncher.launch(null)
+        } catch (_: android.content.ActivityNotFoundException) {
+            Toast.makeText(context, R.string.conv_contact_number_unavailable, Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -1576,7 +1683,7 @@ fun NewChatBottomSheet(
         contract = ActivityResultContracts.RequestPermission()
     ) { isGranted ->
         if (isGranted) {
-            contactPickerLauncher.launch(null)
+            launchContactPicker()
         } else {
             Toast.makeText(
                 context,
@@ -1602,111 +1709,19 @@ fun NewChatBottomSheet(
         }
     }
 
-    val isValidPhoneNumber = phoneNumber.isNotBlank() && phoneNumber.matches(Regex("^[0-9+\\s-]+$"))
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHighest
-        ) {
-            Column(
-                modifier = Modifier.padding(16.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        stringResource(R.string.conv_recipient_label),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    TextField(
-                        value = phoneNumber,
-                        onValueChange = {
-                            phoneNumber = it
-                            showError = it.isNotBlank() && !it.matches(Regex("^[0-9+\\s-]+$"))
-                        },
-                        placeholder = { Text(stringResource(R.string.conv_enter_phone_number)) },
-                        isError = showError,
-                        modifier = Modifier.weight(1f),
-                        singleLine = true,
-                        colors = TextFieldDefaults.colors(
-                            focusedContainerColor = Color.Transparent,
-                            unfocusedContainerColor = Color.Transparent,
-                            errorContainerColor = Color.Transparent,
-                            focusedIndicatorColor = Color.Transparent,
-                            unfocusedIndicatorColor = Color.Transparent,
-                            errorIndicatorColor = Color.Transparent
-                        )
-                    )
-                }
-                if (showError) {
-                    Text(
-                        stringResource(R.string.conv_invalid_phone_number),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(start = 16.dp, top = 4.dp)
-                    )
-                }
-
-                if (simCards.size > 1) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        simCards.forEachIndexed { index, sim ->
-                            FilterChip(
-                                selected = selectedSimSlot == index,
-                                onClick = { selectedSimSlot = index },
-                                label = { Text(sim.displayName) },
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
-                }
+    OutlinedButton(
+        enabled = enabled,
+        onClick = {
+            if (context.checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) {
+                launchContactPicker()
+            } else {
+                showContactPermissionDialog = true
             }
-        }
-
-        Button(
-            onClick = {
-                if (isValidPhoneNumber) {
-                    val trimmedNumber = phoneNumber.trim()
-                    val threadId = getThreadIdForAddress(context, trimmedNumber)
-                    onDismiss()
-                    onNavigateToDetail(threadId, trimmedNumber)
-                }
-            },
-            enabled = isValidPhoneNumber,
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(12.dp)
-        ) {
-            Text(stringResource(R.string.conv_action_next))
-        }
-
-        OutlinedButton(
-            onClick = {
-                if (context.checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) {
-                    contactPickerLauncher.launch(null)
-                } else {
-                    showContactPermissionDialog = true
-                }
-            },
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(12.dp)
-        ) {
-            Text(stringResource(R.string.conv_pick_contact))
-        }
-
-        Spacer(modifier = Modifier.height(16.dp))
+        },
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp)
+    ) {
+        Text(stringResource(R.string.conv_pick_contact))
     }
 
     if (showContactPermissionDialog) {
@@ -1735,17 +1750,14 @@ fun NewChatBottomSheet(
     }
 }
 
-private fun getThreadIdForAddress(context: Context, address: String): Long {
-    context.contentResolver.query(
-        Telephony.Sms.CONTENT_URI,
-        arrayOf(Telephony.Sms.THREAD_ID),
-        "${Telephony.Sms.ADDRESS} = ?",
-        arrayOf(address),
-        "${Telephony.Sms.DATE} DESC LIMIT 1"
-    )?.use { cursor ->
-        if (cursor.moveToFirst()) {
-            return cursor.getLong(0)
+private suspend fun getThreadIdForAddress(context: Context, address: String): Long =
+    withContext(Dispatchers.IO) {
+        try {
+            Telephony.Threads.getOrCreateThreadId(context, setOf(address))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // 保留按号码编辑的入口，与外部发信一致。
+            -1L
         }
     }
-    return -1L
-}

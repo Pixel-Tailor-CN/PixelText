@@ -93,6 +93,7 @@ class MmsPlaybackController(context: Context, private val mirror: MessageMirrorR
     private var owner: Any? = null
     private var foreground = false
     private var scope: CoroutineScope? = null
+    private var progressJob: Job? = null
     private var sourceObservation: Job? = null
     private var contentKey: String? = null
 
@@ -101,20 +102,50 @@ class MmsPlaybackController(context: Context, private val mirror: MessageMirrorR
         if (owner === session) return
         releaseCurrent()
         owner = session
-        scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-        mutablePlayer.value = ExoPlayer.Builder(context).build().apply {
-            setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA)
-                .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
-            setHandleAudioBecomingNoisy(true)
-            addListener(object : Player.Listener {
-                override fun onEvents(player: Player, events: Player.Events) = updateState()
-                override fun onPlayerError(error: PlaybackException) {
-                    mutableState.value = mutableState.value.copy(isPlaying = false, isBuffering = false, playRequested = false,
-                        error = context.getString(R.string.msg_mms_playback_decode_error))
+    }
+
+    private val listener = object : Player.Listener {
+        override fun onEvents(player: Player, events: Player.Events) {
+            if (player !== mutablePlayer.value) return
+            updateState()
+            if (player.isPlaying) {
+                if (progressJob?.isActive == true) return
+                progressJob = scope?.launch {
+                    while (player.isPlaying) {
+                        delay(200.milliseconds)
+                        if (player.isPlaying) updateState()
+                    }
                 }
-            })
+            } else {
+                stopProgress()
+            }
         }
-        scope?.launch { while (true) { updateState(); delay(200.milliseconds) } }
+
+        override fun onPlayerError(error: PlaybackException) {
+            stopProgress()
+            mutableState.value = mutableState.value.copy(
+                isPlaying = false, isBuffering = false, playRequested = false,
+                error = context.getString(R.string.msg_mms_playback_decode_error),
+            )
+        }
+    }
+
+    private fun stopProgress() {
+        progressJob?.cancel()
+        progressJob = null
+    }
+
+    // 取得会话只登记归属。首次播放有效的本地音视频时才分配播放器及其协程作用域。
+    private fun playerForPlayback(): ExoPlayer {
+        mutablePlayer.value?.let { return it }
+        val player = ExoPlayer.Builder(context).build()
+        player.setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA)
+            .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
+        player.setHandleAudioBecomingNoisy(true)
+        scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        mutablePlayer.value = player
+        player.addListener(listener)
+        return player
     }
 
     fun setForeground(session: Any, visible: Boolean) {
@@ -138,8 +169,7 @@ class MmsPlaybackController(context: Context, private val mirror: MessageMirrorR
 
     private fun playCurrent(part: MmsPartContent) {
         checkMainThread()
-        val player = mutablePlayer.value ?: return
-        if (!foreground) return
+        if (owner == null || !foreground) return
         val uri = localMmsUri(part.localUri)
         if (uri == null || part.state != MirrorAttachmentState.READY ||
             part.kind !in setOf(MmsContentKind.AUDIO, MmsContentKind.VIDEO)) {
@@ -147,6 +177,7 @@ class MmsPlaybackController(context: Context, private val mirror: MessageMirrorR
             mutableState.value = MmsPlaybackState(partKey = part.key, error = context.getString(R.string.msg_mms_playback_not_ready))
             return
         }
+        val player = playerForPlayback()
         if (contentKey != part.mediaCacheKey() || player.playerError != null) {
             stopCurrent()
             contentKey = part.mediaCacheKey()
@@ -173,7 +204,14 @@ class MmsPlaybackController(context: Context, private val mirror: MessageMirrorR
         updateState()
     }
 
-    fun pause() { checkMainThread(); mutablePresentation.value = null; mutablePlayer.value?.pause(); updateState() }
+    fun pause() {
+        checkMainThread()
+        mutablePresentation.value = null
+        stopProgress()
+        mutablePlayer.value?.pause()
+        updateState()
+    }
+
     fun seekTo(positionMillis: Long) {
         checkMainThread()
         mutablePresentation.value = null
@@ -206,6 +244,7 @@ class MmsPlaybackController(context: Context, private val mirror: MessageMirrorR
 
     private fun stopCurrent() {
         checkMainThread()
+        stopProgress()
         mediaRequest++
         sourceObservation?.cancel()
         sourceObservation = null
@@ -220,10 +259,11 @@ class MmsPlaybackController(context: Context, private val mirror: MessageMirrorR
     }
 
     private fun releaseCurrent() {
-        mutablePresentation.value = null
+        val player = mutablePlayer.value
+        player?.removeListener(listener)
         stop()
-        mutablePlayer.value?.release()
         mutablePlayer.value = null
+        player?.release()
         scope?.cancel()
         scope = null
         owner = null

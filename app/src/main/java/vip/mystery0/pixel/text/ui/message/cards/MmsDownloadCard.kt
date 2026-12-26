@@ -4,9 +4,9 @@ import kotlin.time.Duration.Companion.milliseconds
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -44,10 +44,12 @@ fun MmsDownloadCard(mmsId: Long, interactionEnabled: Boolean = true, isSelected:
         }
     }
     val busy = submitting || phase == "downloading" || phase == "persisting"
-    Card(colors = if (isSelected) CardDefaults.cardColors(
-        containerColor = MaterialTheme.colorScheme.inverseSurface,
-        contentColor = MaterialTheme.colorScheme.inverseOnSurface,
-    ) else CardDefaults.cardColors()) {
+    Surface(
+        shape = CardDefaults.shape,
+        color = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
+        contentColor = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
+        border = messageSelectionBorder(isSelected),
+    ) {
         Column(Modifier.padding(12.dp)) {
             Text(
                 error ?: stringResource(
@@ -67,37 +69,47 @@ fun MmsDownloadCard(mmsId: Long, interactionEnabled: Boolean = true, isSelected:
                     }
                 )
             )
-            TextButton(enabled = interactionEnabled && !busy, onClick = {
-                submitting = true
-                error = null
-                scope.launch {
-                    try {
-                        downloads.requestDownload(mmsId, true)
-                        phase = downloads.state(mmsId)
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (failure: Exception) {
-                        phase = downloads.state(mmsId)
-                        error = if (failure is IllegalStateException && failure.message?.any { it.code > 127 } == true) {
-                            failure.message
-                        } else {
-                            resources.getString(R.string.msg_mms_download_error_fallback)
-                        }
-                    } finally {
-                        submitting = false
-                    }
+            val action = stringResource(
+                when (phase) {
+                    "parse_failed" -> R.string.msg_mms_download_action_retry_parse
+                    "save_failed" -> R.string.msg_mms_download_action_retry_save
+                    "failed" -> R.string.msg_action_retry
+                    else -> R.string.msg_mms_download_action_download
                 }
-            }) {
+            )
+            if (LocalMessageSelectionMode.current || isSelected) {
                 Text(
-                    stringResource(
-                        when (phase) {
-                            "parse_failed" -> R.string.msg_mms_download_action_retry_parse
-                            "save_failed" -> R.string.msg_mms_download_action_retry_save
-                            "failed" -> R.string.msg_action_retry
-                            else -> R.string.msg_mms_download_action_download
-                        }
-                    )
+                    text = action,
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp),
                 )
+            } else {
+                TextButton(
+                    enabled = interactionEnabled && !busy,
+                    onClick = {
+                        submitting = true
+                        error = null
+                        scope.launch {
+                            try {
+                                downloads.requestDownload(mmsId, true)
+                                phase = downloads.state(mmsId)
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (failure: Exception) {
+                                phase = downloads.state(mmsId)
+                                error = if (failure is IllegalStateException && failure.message?.any { it.code > 127 } == true) {
+                                    failure.message
+                                } else {
+                                    resources.getString(R.string.msg_mms_download_error_fallback)
+                                }
+                            } finally {
+                                submitting = false
+                            }
+                        }
+                    },
+                ) {
+                    Text(action)
+                }
             }
         }
     }

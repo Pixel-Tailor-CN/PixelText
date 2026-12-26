@@ -1,9 +1,11 @@
 package vip.mystery0.pixel.text.ui.message.cards
 
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -52,28 +55,28 @@ fun VerificationCodeCard(
     val baseThemeColor = MaterialTheme.colorScheme.primary
     val containerColor by animateColorAsState(
         targetValue = if (isSelected) {
-            MaterialTheme.colorScheme.inverseSurface
+            MaterialTheme.colorScheme.secondaryContainer
         } else {
             smartCardContainerColor(baseThemeColor)
         },
-        animationSpec = tween(durationMillis = 200),
+        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
         label = "containerColor",
     )
     val onContainerColor by animateColorAsState(
         targetValue = if (isSelected) {
-            MaterialTheme.colorScheme.inverseOnSurface
+            MaterialTheme.colorScheme.onSecondaryContainer
         } else {
             MaterialTheme.colorScheme.onSurface
         },
-        animationSpec = tween(durationMillis = 200),
+        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
         label = "onContainerColor",
     )
     Surface(
         shape = themeSmartCardShape(),
         color = containerColor,
+        contentColor = onContainerColor,
         border = themeSmartCardBorder(
             isSelected = isSelected,
-            selectedColor = containerColor,
             defaultBorderColor = baseThemeColor.copy(alpha = 0.15f),
         ),
         modifier = Modifier.fillMaxWidth(),
@@ -107,6 +110,7 @@ fun VerificationCodeCard(
                 ) {
                     Text(
                         text = result.code,
+                        autoSize = TextAutoSize.StepBased(14.sp, 36.sp, 1.sp),
                         style = MaterialTheme.typography.displaySmallEmphasized.copy(
                             letterSpacing = 1.sp,
                         ),
@@ -134,26 +138,43 @@ fun VerificationCodeCard(
                 }
 
                 Spacer(modifier = Modifier.width(12.dp))
-                FilledIconButton(
-                    onClick = {
-                        clipboardManager.setText(AnnotatedString(result.code))
-                    },
-                    modifier = Modifier.size(40.dp),
-                    shape = CircleShape,
-                    colors = IconButtonDefaults.filledIconButtonColors(
-                        containerColor = onContainerColor.copy(alpha = 0.1f),
-                        contentColor = onContainerColor,
-                    ),
-                ) {
+                // 多选时只保留图标占位，不让禁用按钮消费外层的选中手势。
+                if (LocalMessageSelectionMode.current || isSelected) {
                     Icon(
                         imageVector = Icons.Rounded.ContentCopy,
-                        contentDescription = stringResource(R.string.msg_card_verification_copy_cd),
-                        modifier = Modifier.size(20.dp),
+                        contentDescription = null,
+                        tint = onContainerColor.copy(alpha = 0.72f),
+                        modifier = Modifier.size(40.dp).padding(10.dp),
                     )
+                } else {
+                    FilledIconButton(
+                        onClick = {
+                            clipboardManager.setText(AnnotatedString(result.code))
+                        },
+                        modifier = Modifier.size(40.dp),
+                        shape = CircleShape,
+                        colors = IconButtonDefaults.filledIconButtonColors(
+                            containerColor = onContainerColor.copy(alpha = 0.1f),
+                            contentColor = onContainerColor,
+                        ),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.ContentCopy,
+                            contentDescription = stringResource(R.string.msg_card_verification_copy_cd),
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
                 }
             }
 
-            AnimatedVisibility(visible = showOriginal) {
+            val motion = MaterialTheme.motionScheme
+            AnimatedVisibility(
+                visible = showOriginal,
+                enter = expandVertically(motion.fastSpatialSpec(), expandFrom = Alignment.Top) +
+                    fadeIn(motion.fastEffectsSpec()),
+                exit = shrinkVertically(motion.fastSpatialSpec(), shrinkTowards = Alignment.Top) +
+                    fadeOut(motion.fastEffectsSpec()),
+            ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     HorizontalDivider(color = onContainerColor.copy(alpha = 0.1f))
                     if (originalLoading) {

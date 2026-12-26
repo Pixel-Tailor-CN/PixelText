@@ -66,6 +66,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -129,16 +130,19 @@ fun ThemeExportSheet(
     val context = LocalContext.current
     val resources = LocalResources.current
     val uiState by viewModel.uiState.collectAsState()
-    val sheetState = rememberBottomSheetState(
-        initialValue = SheetValue.Hidden,
-        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
-    )
-
     val isBusy = when (val step = uiState.step) {
         is ThemeExportStep.Confirm -> step.isExporting
         is ThemeExportStep.Preparing -> true
         else -> false
     }
+    val latestBusy = rememberUpdatedState(isBusy)
+    val sheetState = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+        confirmValueChange = remember {
+            { target -> target != SheetValue.Hidden || !latestBusy.value }
+        },
+    )
 
     // 仅记录发起 CreateDocument 时的主题 ID、冻结会话 ID 与代次（绝不保存私有 URI）。
     var pendingSafTargetKey by rememberSaveable { mutableStateOf<String?>(null) }
@@ -244,11 +248,7 @@ fun ThemeExportSheet(
 
                 is ThemeExportStep.Preparing -> ExportBusyState(
                     message = stringResource(R.string.theme_package_export_preparing),
-                    onCancel = if (step.canReturnToSelection) {
-                        viewModel::backToSelection
-                    } else {
-                        ::dismissSheet
-                    },
+                    onCancel = if (step.canReturnToSelection) viewModel::backToSelection else null,
                 )
 
                 is ThemeExportStep.VersionSelection -> ExportVersionSelectionContent(
@@ -317,7 +317,7 @@ fun ThemeExportSheet(
 @Composable
 private fun ExportBusyState(
     message: String,
-    onCancel: () -> Unit,
+    onCancel: (() -> Unit)?,
 ) {
     Column(
         modifier = Modifier
@@ -333,7 +333,8 @@ private fun ExportBusyState(
             color = MaterialTheme.colorScheme.onSurface,
         )
         OutlinedButton(
-            onClick = onCancel,
+            enabled = onCancel != null,
+            onClick = { onCancel?.invoke() },
             modifier = Modifier.heightIn(min = 48.dp),
             shape = CircleShape,
         ) {

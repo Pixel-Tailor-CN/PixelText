@@ -2,9 +2,6 @@ package vip.mystery0.pixel.text.ui.screen.theme
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -24,6 +21,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -32,11 +31,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -53,18 +55,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.CompareArrows
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.BrightnessAuto
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DriveFileRenameOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.RestartAlt
@@ -81,12 +80,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SheetValue
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -114,7 +109,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -122,7 +116,6 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.runBlocking
@@ -223,10 +216,14 @@ fun ThemeLibraryScreen(
         lastCompareHighContrast = readyState.highTextContrastEnabled
     }
 
-    Box(modifier = modifier.fillMaxSize()) {
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+    ) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val widthClass = resolveThemeWindowWidthClass(maxWidth.value)
-        val shortViewport = isShortViewport(maxHeight.value)
         val isExpanded = widthClass == ThemeWindowWidthClass.EXPANDED
         val gridState = rememberLazyGridState()
         val fabExpanded by remember {
@@ -330,19 +327,16 @@ fun ThemeLibraryScreen(
                                 previewMode = effectivePreviewMode,
                                 viewModel = viewModel,
                                 onOpenEditor = onOpenEditor,
-                                onImport = onImport,
                                 onOpenCardMenu = { menuThemeId = it.id },
                             )
                         } else {
                             ThemeLibrarySinglePaneContent(
                                 ready = state,
                                 widthClass = widthClass,
-                                shortViewport = shortViewport,
                                 previewMode = effectivePreviewMode,
                                 gridState = gridState,
                                 viewModel = viewModel,
                                 onOpenEditor = onOpenEditor,
-                                onImport = onImport,
                                 onOpenCardMenu = { menuThemeId = it.id },
                             )
                         }
@@ -455,12 +449,12 @@ fun ThemeLibraryScreen(
         visible = comparing != null,
         enter = slideInHorizontally(
             initialOffsetX = { it / 4 },
-            animationSpec = tween(260, easing = FastOutSlowInEasing),
-        ) + fadeIn(tween(220)),
+            animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+        ) + fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()),
         exit = slideOutHorizontally(
             targetOffsetX = { it / 4 },
-            animationSpec = tween(220, easing = FastOutSlowInEasing),
-        ) + fadeOut(tween(180)),
+            animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+        ) + fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
         modifier = Modifier.fillMaxSize(),
     ) {
         val snapshot = comparing ?: lastCompare
@@ -608,16 +602,17 @@ private fun ThemeLibraryFailedContent(
     }
 }
 
+private val gridBottomPadding
+    @Composable get() = 88.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
 @Composable
 private fun ThemeLibrarySinglePaneContent(
     ready: ThemeLibraryUiState.Ready,
     widthClass: ThemeWindowWidthClass,
-    shortViewport: Boolean,
     previewMode: ThemeMode,
     gridState: androidx.compose.foundation.lazy.grid.LazyGridState,
     viewModel: ThemeLibraryViewModel,
     onOpenEditor: (ThemeEditorLaunchSpec) -> Unit,
-    onImport: () -> Unit,
     onOpenCardMenu: (ThemeLibraryItem) -> Unit,
 ) {
     val fontScale = LocalDensity.current.fontScale
@@ -640,7 +635,7 @@ private fun ThemeLibrarySinglePaneContent(
                 start = sideInset,
                 end = sideInset,
                 top = 4.dp,
-                bottom = 92.dp,
+                bottom = gridBottomPadding,
             ),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -691,20 +686,6 @@ private fun ThemeLibrarySinglePaneContent(
                 )
             }
 
-            if (ready.showFirstUseGuide) {
-                item(
-                    key = "first_use_guide",
-                    span = { GridItemSpan(maxLineSpan) },
-                ) {
-                    FirstUseGuidanceCard(
-                        onCreateFromPhoto = {
-                            onOpenEditor(ThemeEditorLaunchSpec.CreateFromImage(initialSourceUri = null))
-                        },
-                        onImport = onImport,
-                    )
-                }
-            }
-
             item(
                 key = "installed_header",
                 span = { GridItemSpan(maxLineSpan) },
@@ -730,16 +711,6 @@ private fun ThemeLibrarySinglePaneContent(
                     onOpenMenu = { onOpenCardMenu(item) },
                 )
             }
-
-            item(
-                key = "nav_spacer",
-                span = { GridItemSpan(maxLineSpan) },
-            ) {
-                Column {
-                    Spacer(modifier = Modifier.height(84.dp))
-                    Spacer(modifier = Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
-                }
-            }
         }
     }
 }
@@ -750,7 +721,6 @@ private fun ThemeLibraryExpandedContent(
     previewMode: ThemeMode,
     viewModel: ThemeLibraryViewModel,
     onOpenEditor: (ThemeEditorLaunchSpec) -> Unit,
-    onImport: () -> Unit,
     onOpenCardMenu: (ThemeLibraryItem) -> Unit,
 ) {
     val fontScale = LocalDensity.current.fontScale
@@ -803,24 +773,15 @@ private fun ThemeLibraryExpandedContent(
             LazyVerticalGrid(
                 columns = GridCells.Fixed(columns),
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(20.dp),
+                contentPadding = PaddingValues(
+                    start = 20.dp,
+                    end = 20.dp,
+                    top = 20.dp,
+                    bottom = gridBottomPadding,
+                ),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                if (ready.showFirstUseGuide) {
-                    item(
-                        key = "first_use_guide",
-                        span = { GridItemSpan(maxLineSpan) },
-                    ) {
-                        FirstUseGuidanceCard(
-                            onCreateFromPhoto = {
-                                onOpenEditor(ThemeEditorLaunchSpec.CreateFromImage(initialSourceUri = null))
-                            },
-                            onImport = onImport,
-                        )
-                    }
-                }
-
                 item(
                     key = "installed_header",
                     span = { GridItemSpan(maxLineSpan) },
@@ -844,13 +805,6 @@ private fun ThemeLibraryExpandedContent(
                         onClick = { viewModel.selectTheme(item.id) },
                         onOpenMenu = { onOpenCardMenu(item) },
                     )
-                }
-
-                item(
-                    key = "nav_spacer",
-                    span = { GridItemSpan(maxLineSpan) },
-                ) {
-                    Spacer(modifier = Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
                 }
             }
         }
@@ -1003,141 +957,27 @@ private fun AppearanceModeSection(
     mode: ThemeModePreference,
     onSelect: (ThemeModePreference) -> Unit,
 ) {
+    val title = stringResource(R.string.theme_section_app_mode)
     val options = listOf(
-        Triple(ThemeModePreference.FOLLOW_SYSTEM, R.string.theme_mode_system, Icons.Rounded.BrightnessAuto),
-        Triple(ThemeModePreference.LIGHT, R.string.theme_mode_light, Icons.Rounded.LightMode),
-        Triple(ThemeModePreference.DARK, R.string.theme_mode_dark, Icons.Rounded.DarkMode),
+        ThemeModePreference.FOLLOW_SYSTEM to stringResource(R.string.theme_mode_system),
+        ThemeModePreference.LIGHT to stringResource(R.string.theme_mode_light),
+        ThemeModePreference.DARK to stringResource(R.string.theme_mode_dark),
     )
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
-            text = stringResource(R.string.theme_section_app_mode),
+            text = title,
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier
                 .padding(horizontal = 4.dp)
                 .semantics { heading() },
         )
-        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-            options.forEachIndexed { index, (option, labelRes, icon) ->
-                val selected = option == mode
-                SegmentedButton(
-                    selected = selected,
-                    onClick = { onSelect(option) },
-                    shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
-                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-                    icon = {},
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Icon(
-                            imageVector = if (selected) Icons.Rounded.Check else icon,
-                            contentDescription = null,
-                            modifier = Modifier.size(15.dp),
-                        )
-                        Text(
-                            text = stringResource(labelRes),
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                platformStyle = PlatformTextStyle(includeFontPadding = false),
-                            ),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun FirstUseGuidanceCard(
-    onCreateFromPhoto: () -> Unit,
-    onImport: () -> Unit,
-) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    modifier = Modifier.size(44.dp),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Rounded.Image,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        )
-                    }
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.theme_first_guide_title),
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                    )
-                    Text(
-                        text = stringResource(R.string.theme_first_guide_summary),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-
-            BoxWithConstraints {
-                val fontScale = LocalDensity.current.fontScale
-                val stackButtons = shouldStackDialogButtons(maxWidth.value, fontScale)
-                if (stackButtons) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(
-                            onClick = onCreateFromPhoto,
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                        ) {
-                            Text(stringResource(R.string.theme_create_from_photo))
-                        }
-                        OutlinedButton(
-                            onClick = onImport,
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                        ) {
-                            Text(stringResource(R.string.theme_action_import))
-                        }
-                    }
-                } else {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Button(
-                            onClick = onCreateFromPhoto,
-                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.theme_create_from_photo),
-                            )
-                        }
-                        OutlinedButton(
-                            onClick = onImport,
-                            modifier = Modifier.heightIn(min = 48.dp),
-                        ) {
-                            Text(stringResource(R.string.theme_action_import))
-                        }
-                    }
-                }
-            }
-        }
+        ThemeSegmentedSelector(
+            options = options,
+            selected = mode,
+            onSelect = onSelect,
+            groupDescription = title,
+        )
     }
 }
 
@@ -1206,7 +1046,7 @@ private fun ThemeLibraryCard(
         } else {
             MaterialTheme.colorScheme.surfaceContainerLow
         },
-        animationSpec = tween(220, easing = FastOutSlowInEasing),
+        animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
         label = "themeCardContainer",
     )
     val borderColor by animateColorAsState(
@@ -1215,7 +1055,7 @@ private fun ThemeLibraryCard(
         } else {
             MaterialTheme.colorScheme.outlineVariant
         },
-        animationSpec = tween(220, easing = FastOutSlowInEasing),
+        animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
         label = "themeCardBorder",
     )
     val cardTitleColor = if (item.isSelected) {
@@ -1294,8 +1134,9 @@ private fun ThemeLibraryCard(
 
                 androidx.compose.animation.AnimatedVisibility(
                     visible = item.isSelected,
-                    enter = scaleIn(spring(dampingRatio = 0.75f, stiffness = 500f)) + fadeIn(tween(150)),
-                    exit = fadeOut(tween(120)),
+                    enter = scaleIn(MaterialTheme.motionScheme.fastSpatialSpec()) +
+                        fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()),
+                    exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(6.dp),

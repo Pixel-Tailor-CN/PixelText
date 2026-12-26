@@ -1,19 +1,21 @@
 package vip.mystery0.pixel.text.ui.theme
 
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Immutable
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
@@ -198,38 +200,39 @@ private fun TextUnit.scaledSafe(factor: Float): TextUnit {
 fun speechTailBubbleShape(
     cornerRadiusDp: Dp,
     isReceived: Boolean,
-): Shape = GenericShape { size, _ ->
-    val w = size.width
-    val h = size.height
-    if (w <= 0f || h <= 0f) return@GenericShape
-    val densityScale = (minOf(w, h) / 40f).coerceIn(0.6f, 2.5f)
-    val tailW = (7f * densityScale).coerceAtMost(w * 0.16f)
-    val tailH = (9f * densityScale).coerceAtMost(h * 0.35f)
-    val maxR = minOf((w - tailW) / 2f, h / 2f).coerceAtLeast(2f)
-    val r = (cornerRadiusDp.value * (size.height / maxOf(size.height, 1f)) * 2.5f)
-        .coerceIn(2f, maxR)
+): Shape = object : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        if (size.isEmpty()) return Outline.Rectangle(Rect.Zero)
+        val w = size.width
+        val h = size.height
+        val tailWidth = with(density) { 7.dp.toPx() }.coerceAtMost(w * 0.16f)
+        val tailHeight = with(density) { 9.dp.toPx() }.coerceAtMost(h * 0.35f)
+        val radius = with(density) { cornerRadiusDp.toPx() }
+            .coerceIn(0f, minOf(w - tailWidth, h) / 2f)
+        val tailOnLeft = isReceived == (layoutDirection == LayoutDirection.Ltr)
+        val left = if (tailOnLeft) tailWidth else 0f
+        val right = if (tailOnLeft) w else w - tailWidth
 
-    val bodyLeft = if (isReceived) tailW else 0f
-    val bodyRight = if (isReceived) w else w - tailW
-
-    val roundRect = RoundRect(
-        rect = Rect(bodyLeft, 0f, bodyRight, h),
-        topLeft = CornerRadius(r, r),
-        topRight = CornerRadius(r, r),
-        bottomRight = CornerRadius(if (isReceived) r else (r * 0.25f), if (isReceived) r else (r * 0.25f)),
-        bottomLeft = CornerRadius(if (isReceived) (r * 0.25f) else r, if (isReceived) (r * 0.25f) else r),
-    )
-    addRoundRect(roundRect)
-
-    if (isReceived) {
-        moveTo(bodyLeft, (h - tailH).coerceAtLeast(r * 0.5f))
-        quadraticTo(bodyLeft, h, 0f, h)
-        quadraticTo(bodyLeft * 0.7f, h, bodyLeft + r * 0.45f, h)
-        close()
-    } else {
-        moveTo(bodyRight, (h - tailH).coerceAtLeast(r * 0.5f))
-        quadraticTo(bodyRight, h, w, h)
-        quadraticTo(bodyRight + tailW * 0.3f, h, bodyRight - r * 0.45f, h)
-        close()
+        // 主体和尖尾共用一条闭合轮廓，避免重叠路径在小圆角处留下缝隙。
+        val path = Path().apply {
+            moveTo(left + radius, 0f)
+            lineTo(right - radius, 0f)
+            quadraticTo(right, 0f, right, radius)
+            if (tailOnLeft) {
+                lineTo(right, h - radius)
+                quadraticTo(right, h, right - radius, h)
+                lineTo(0f, h)
+                quadraticTo(left, h, left, h - tailHeight)
+            } else {
+                lineTo(right, h - tailHeight)
+                quadraticTo(right, h, w, h)
+                lineTo(left + radius, h)
+                quadraticTo(left, h, left, h - radius)
+            }
+            lineTo(left, radius)
+            quadraticTo(left, 0f, left + radius, 0f)
+            close()
+        }
+        return Outline.Generic(path)
     }
 }

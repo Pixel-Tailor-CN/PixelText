@@ -1,5 +1,6 @@
 package vip.mystery0.pixel.text.ui.message.mms
 
+import androidx.compose.animation.animateContentSize
 import androidx.core.content.edit
 import android.Manifest
 import android.app.Activity
@@ -194,14 +195,16 @@ fun MessageComposer(
             border = if (borderEnabled) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null,
         ) {
             Column(Modifier.fillMaxWidth().padding(6.dp)) {
-                if (draft != null && draft.attachments.isNotEmpty()) {
-                    LazyRow(
-                        contentPadding = PaddingValues(6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        items(draft.attachments, key = { it.id }) { attachment ->
-                            ComposerAttachment(attachment, enabled) { viewModel.removeAttachment(attachment.id) }
+                Box(Modifier.fillMaxWidth().animateContentSize(MaterialTheme.motionScheme.fastSpatialSpec())) {
+                    if (draft != null && draft.attachments.isNotEmpty()) {
+                        LazyRow(
+                            contentPadding = PaddingValues(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            items(draft.attachments, key = { it.id }) { attachment ->
+                                ComposerAttachment(attachment, enabled) { viewModel.removeAttachment(attachment.id) }
+                            }
                         }
                     }
                 }
@@ -468,7 +471,6 @@ fun MessageComposer(
                 AttachmentAction(stringResource(R.string.msg_composer_attach_record), Icons.Default.Mic) { menu = false; localError = null; capture.record() }
                 AttachmentAction(stringResource(R.string.msg_composer_attach_contact), Icons.Default.Person) { menu = false; localError = null; contactPicker.launch() }
             }
-            Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
         }
     }
     if (simSheet) {
@@ -527,7 +529,6 @@ fun MessageComposer(
                         }
                     }
                 }
-                Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
             }
         }
     }

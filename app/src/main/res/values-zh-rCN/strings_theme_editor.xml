@@ -41,15 +41,13 @@
     <string name="theme_card_state_customized">已自定义</string>
     <string name="theme_card_state_missing_image">背景图片缺失</string>
 
-    <!-- 主题库加载、错误与首次引导 -->
+    <!-- 主题库加载与错误 -->
     <string name="theme_library_loading">正在加载主题…</string>
     <string name="theme_library_load_error_title">无法读取已安装主题</string>
     <string name="theme_library_load_error_body">当前已使用内置默认外观，不会覆盖你的本地主题数据。</string>
     <string name="theme_library_load_error_corrupt">主题索引文件已损坏。</string>
     <string name="theme_library_load_error_version">本地主题库版本不受支持，请更新应用后再试。</string>
     <string name="theme_library_load_error_io">无法读取本地主题存储目录。</string>
-    <string name="theme_first_guide_title">用一张照片为应用配色</string>
-    <string name="theme_first_guide_summary">默认只提取配色，不保存照片</string>
 
     <!-- 主题库弹窗与事件反馈 -->
     <string name="theme_rename_title">重命名主题</string>

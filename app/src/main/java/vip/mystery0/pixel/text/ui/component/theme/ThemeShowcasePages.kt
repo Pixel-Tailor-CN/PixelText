@@ -1,7 +1,6 @@
 package vip.mystery0.pixel.text.ui.component.theme
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -44,8 +43,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -166,6 +169,7 @@ internal fun ShowcaseConversationListPage(
                     ) {
                         Text(
                             text = stringResource(R.string.theme_showcase_list_title),
+                            modifier = Modifier.weight(1f),
                             style = MaterialTheme.typography.titleSmall.copy(
                                 fontWeight = FontWeight.SemiBold,
                                 platformStyle = PlatformTextStyle(includeFontPadding = false),
@@ -210,13 +214,30 @@ internal fun ShowcaseConversationListPage(
                     )
                 }
 
+                val scrollState = rememberScrollState()
+                val bottomSpace = if (showFullChrome) 52.dp else 4.dp
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
+                        // 受限高度下仍可滚动查看完整样张，仅在有未显示的行时淡出底边。
+                        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                        .drawWithContent {
+                            drawContent()
+                            if (scrollState.maxValue - scrollState.value > bottomSpace.roundToPx()) {
+                                drawRect(
+                                    brush = Brush.verticalGradient(
+                                        colors = listOf(Color.Black, Color.Transparent),
+                                        startY = (size.height - 32.dp.toPx()).coerceAtLeast(0f),
+                                        endY = size.height,
+                                    ),
+                                    blendMode = BlendMode.DstIn,
+                                )
+                            }
+                        }
+                        .verticalScroll(scrollState)
                         .padding(
                             top = if (listStyle.layoutStyle == ThemeListLayoutStyle.EDGE_TO_EDGE) 0.dp else 4.dp,
-                            bottom = if (showFullChrome) 52.dp else 4.dp,
+                            bottom = bottomSpace,
                         ),
                 ) {
                     rows.forEach { item ->
@@ -280,7 +301,7 @@ private fun ShowcaseConversationRowItem(
     verticalPadding: Dp,
     highTextContrastEnabled: Boolean,
 ) {
-    val colorSpec = tween<Color>(ThemeShowcaseDefaults.COLOR_ANIMATION_MILLIS)
+    val colorSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Color>()
     val containerColor by animateColorAsState(
         targetValue = if (item.selected) listStyle.selectedRowBackgroundColor else listStyle.rowBackgroundColor,
         animationSpec = colorSpec,
@@ -538,7 +559,7 @@ private fun ShowcaseDetailContent(
 
     val inputBackgroundColor by animateColorAsState(
         targetValue = detailStyle.inputArea.backgroundColor,
-        animationSpec = tween(ThemeShowcaseDefaults.COLOR_ANIMATION_MILLIS),
+        animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
         label = "detailInputBg",
     )
 
@@ -853,12 +874,12 @@ private fun ShowcaseMessageBubble(
     }
     val animatedBubbleColor by animateColorAsState(
         targetValue = targetBubbleBg,
-        animationSpec = tween(ThemeShowcaseDefaults.COLOR_ANIMATION_MILLIS),
+        animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
         label = "showcaseBubbleBg",
     )
     val animatedTextColor by animateColorAsState(
         targetValue = textColor,
-        animationSpec = tween(ThemeShowcaseDefaults.COLOR_ANIMATION_MILLIS),
+        animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
         label = "showcaseBubbleText",
     )
 

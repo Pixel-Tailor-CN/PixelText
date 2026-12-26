@@ -1,11 +1,14 @@
 package vip.mystery0.pixel.text.ui.theme
 
-import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.res.AssetManager
 import android.content.res.Configuration
 import android.content.res.Resources
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.LocalActivity
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialExpressiveTheme
@@ -14,17 +17,19 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
-import androidx.core.view.WindowCompat
 import org.koin.compose.koinInject
 import vip.mystery0.pixel.text.R
 import vip.mystery0.pixel.text.domain.theme.ThemeAssetRepository
@@ -145,14 +150,18 @@ fun PixelTextAppTheme(
         )
     }
 
-    val view = LocalView.current
-    if (!view.isInEditMode) {
-        SideEffect {
-            val window = view.context.findActivity()?.window ?: return@SideEffect
-            val controller = WindowCompat.getInsetsController(window, view)
-            val lightBars = effectiveMode == ThemeMode.LIGHT
-            controller.isAppearanceLightStatusBars = lightBars
-            controller.isAppearanceLightNavigationBars = lightBars
+    val activity = LocalActivity.current as? ComponentActivity
+    if (activity != null && !LocalView.current.isInEditMode) {
+        // 配置变化时 Activity 可能重新套用系统默认样式，需按应用实际模式重新同步。
+        val style = remember(
+            renderState.globalColorScheme.background,
+            renderState.mode,
+            renderState.globalBackground,
+            renderState.listStyle.background,
+            renderState.detailStyle.background,
+        ) { renderState.systemBarStyle() }
+        LaunchedEffect(activity, currentConfiguration, style) {
+            activity.enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
         }
     }
 
@@ -272,8 +281,27 @@ private class ThemeConfigurationContextWrapper(
     override fun getAssets(): AssetManager = themedResources.assets
 }
 
-private tailrec fun Context.findActivity(): Activity? = when (this) {
-    is Activity -> this
-    is ContextWrapper -> baseContext.findActivity()
-    else -> null
+/**
+ * 系统栏可能跨越纯色顶栏、渐变和照片。按页面遮罩合成后的亮度判断是否需要额外衬底。
+ * 照片裁切随窗口变化，取对图标最不利的亮度边界，避免读取图片或让全图均值误判边缘。
+ */
+private fun ResolvedThemeRenderState.systemBarStyle(): SystemBarStyle {
+    val surface = globalColorScheme.background
+    val icons = if (surface.luminance() > 0.179f) Color.Black else Color.White
+    val veil = if (mode == ThemeMode.DARK) Color.Black else Color.White
+    val needsProtection = listOf(globalBackground, listStyle.background, detailStyle.background).any { background ->
+        if (!background.hasVisualBackdrop) return@any false
+        val scrim = veil.copy(alpha = background.scrimOpacity.coerceIn(0f, 0.70f))
+        val start = background.gradientStartColor ?: icons
+        val end = background.gradientEndColor ?: start
+        listOf(start, end).any { color ->
+            contrastRatio(icons, scrim.compositeOver(color.compositeOver(surface))) < 4.5f
+        }
+    }
+    val barColor = if (needsProtection) surface.copy(alpha = 0.68f).toArgb() else android.graphics.Color.TRANSPARENT
+    return if (icons == Color.Black) {
+        SystemBarStyle.light(barColor, android.graphics.Color.BLACK)
+    } else {
+        SystemBarStyle.dark(barColor)
+    }
 }

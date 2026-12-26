@@ -6,7 +6,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import kotlin.math.sign
 
@@ -16,36 +17,42 @@ import kotlin.math.sign
 @Composable
 fun ObserveListScrollDirection(
     listState: LazyListState,
-    threshold: Int = DEFAULT_SCROLL_DIRECTION_THRESHOLD,
+    reverseLayout: Boolean = false,
     onScrollDirectionChanged: (isScrollingDown: Boolean) -> Unit,
 ) {
     val currentOnScrollDirectionChanged by rememberUpdatedState(onScrollDirectionChanged)
-    LaunchedEffect(listState, threshold) {
+    val threshold = with(LocalDensity.current) { 16.dp.roundToPx() }
+    LaunchedEffect(listState, threshold, reverseLayout) {
         var previousIndex = listState.firstVisibleItemIndex
         var previousOffset = listState.firstVisibleItemScrollOffset
+        var previousSize = 0
         var accumulatedDelta = 0
-
-        snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
-            .distinctUntilChanged()
-            .collect { (index, offset) ->
-                val indexDelta = index - previousIndex
-                val delta = if (indexDelta != 0) indexDelta.sign * threshold else offset - previousOffset
-
-                if (delta != 0) {
-                    if (accumulatedDelta != 0 && delta.sign != accumulatedDelta.sign) {
-                        accumulatedDelta = 0
-                    }
-                    accumulatedDelta += delta
-                    if (abs(accumulatedDelta) >= threshold) {
-                        currentOnScrollDirectionChanged(accumulatedDelta > 0)
-                        accumulatedDelta = 0
-                    }
-                }
-
-                previousIndex = index
-                previousOffset = offset
+        snapshotFlow {
+            Triple(listState.isScrollInProgress, listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
+        }.collect { (scrolling, index, offset) ->
+            // 吸顶项会固定在视口边缘，使用实际滚动位置和跨过的行高累计位移。
+            val layout = listState.layoutInfo
+            val size = (layout.visibleItemsInfo.find { it.index == index }?.size ?: 0) +
+                layout.mainAxisItemSpacing
+            val delta = when (index - previousIndex) {
+                0 -> offset - previousOffset
+                1 -> previousSize - previousOffset + offset
+                -1 -> offset - size - previousOffset
+                else -> (index - previousIndex).sign * threshold
             }
+            previousIndex = index
+            previousOffset = offset
+            previousSize = size
+            if (!scrolling) {
+                accumulatedDelta = 0
+            } else if (delta != 0) {
+                if (delta.sign != accumulatedDelta.sign) accumulatedDelta = 0
+                accumulatedDelta += delta
+                if (abs(accumulatedDelta) >= threshold) {
+                    currentOnScrollDirectionChanged((accumulatedDelta > 0) != reverseLayout)
+                    accumulatedDelta = 0
+                }
+            }
+        }
     }
 }
-
-private const val DEFAULT_SCROLL_DIRECTION_THRESHOLD = 4

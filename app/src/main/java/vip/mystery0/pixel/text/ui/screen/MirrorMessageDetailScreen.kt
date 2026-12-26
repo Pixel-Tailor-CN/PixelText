@@ -1,6 +1,7 @@
 package vip.mystery0.pixel.text.ui.screen
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.HorizontalDivider
 import android.text.format.DateFormat
@@ -16,7 +17,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
+import vip.mystery0.pixel.text.ui.component.AppEmptyState
 import vip.mystery0.pixel.text.util.SimInfoProvider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -36,6 +39,7 @@ fun MirrorMessageDetailScreen(key: SourceMessageKey, onBack: () -> Unit,
     onOpenPart: (vip.mystery0.pixel.text.domain.model.mms.MmsPartKey) -> Unit = {}) {
     val contentViewModel = koinViewModel<vip.mystery0.pixel.text.viewmodel.MmsContentViewModel>()
     val content by contentViewModel.content.collectAsState()
+    val contentLoaded by contentViewModel.loaded.collectAsState()
     LaunchedEffect(key) { if (key.transport == vip.mystery0.pixel.text.domain.model.mirror.MessageTransport.MMS) contentViewModel.load(key) }
     vip.mystery0.pixel.text.ui.message.mms.MmsPlaybackSession(org.koin.compose.koinInject())
     val viewModel = koinViewModel<MirrorMessageDetailViewModel>()
@@ -48,16 +52,20 @@ fun MirrorMessageDetailScreen(key: SourceMessageKey, onBack: () -> Unit,
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.conv_cd_back)) }
         })
     }) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
+        Column(Modifier.fillMaxSize().padding(padding)) {
             MirrorSyncBanner()
             val current = message
             if (current == null) {
-                Text(
-                    stringResource(if (loaded) R.string.conv_message_not_found else R.string.conv_message_loading),
-                    Modifier.padding(16.dp),
-                )
+                Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                    if (loaded) AppEmptyState(stringResource(R.string.conv_message_not_found))
+                    else LoadingIndicator()
+                }
             } else {
-                Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp, vertical = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
                     val incoming = current.boxType == 1
                     val primary = current.address?.takeIf { it.isNotBlank() }
                         ?: current.addresses.firstOrNull { it.type == if (incoming) 137 else 151 }?.address
@@ -100,7 +108,13 @@ fun MirrorMessageDetailScreen(key: SourceMessageKey, onBack: () -> Unit,
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     if (key.transport == vip.mystery0.pixel.text.domain.model.mirror.MessageTransport.MMS) {
                         content?.let { vip.mystery0.pixel.text.ui.message.mms.MmsContent(it, isSelected = false, interactionEnabled = true, onOpenPart, detailMode = true) }
-                            ?: Text(stringResource(R.string.conv_mms_loading))
+                            ?: Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                if (contentLoaded) {
+                                    AppEmptyState(stringResource(R.string.msg_mms_no_readable_content), compact = true)
+                                } else {
+                                    LoadingIndicator()
+                                }
+                            }
                     } else current.body?.let { SelectionContainer { Text(it) } }
 
                 }

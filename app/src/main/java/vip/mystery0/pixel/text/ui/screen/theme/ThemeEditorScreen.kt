@@ -7,8 +7,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -18,7 +16,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -29,20 +26,24 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -74,6 +75,7 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -116,6 +118,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -147,13 +150,13 @@ import vip.mystery0.pixel.text.ui.component.theme.ThemeRestoreOriginalConfirmDia
 import vip.mystery0.pixel.text.ui.component.theme.ThemeSaveAsNewDialog
 import vip.mystery0.pixel.text.ui.component.theme.ThemeSaveConflictDialog
 import vip.mystery0.pixel.text.ui.component.theme.ThemeSeedColorPickerSheet
-import vip.mystery0.pixel.text.ui.component.theme.ThemeSegmentedSelector
 import vip.mystery0.pixel.text.ui.component.theme.ThemeShowcase
 import vip.mystery0.pixel.text.ui.component.theme.ThemeTargetDeletedDialog
 import vip.mystery0.pixel.text.ui.component.theme.ThemeUnsavedExitDialog
 import vip.mystery0.pixel.text.ui.component.theme.focusOnValidationError
 import vip.mystery0.pixel.text.ui.component.theme.toThemeHex
 import vip.mystery0.pixel.text.ui.theme.LocalThemeLibrary
+import vip.mystery0.pixel.text.ui.theme.LocalThemeMode
 import vip.mystery0.pixel.text.ui.theme.rememberConversationBackgroundSeedColor
 import vip.mystery0.pixel.text.ui.theme.rememberResolvedThemeBackground
 import vip.mystery0.pixel.text.ui.theme.resolveBackgroundCustomizationUiStatus
@@ -171,7 +174,6 @@ import vip.mystery0.pixel.text.viewmodel.theme.ThemeEditorEvent
 import vip.mystery0.pixel.text.viewmodel.theme.ThemeEditorLaunchSpec
 import vip.mystery0.pixel.text.viewmodel.theme.ThemeEditorUiState
 import vip.mystery0.pixel.text.viewmodel.theme.ThemeImagePickPurpose
-import vip.mystery0.pixel.text.viewmodel.theme.ThemeImagePickToken
 import java.io.File
 
 private enum class SaveAsNewOrigin {
@@ -187,7 +189,28 @@ fun ThemeEditorScreen(
     modifier: Modifier = Modifier,
     launchSpec: ThemeEditorLaunchSpec? = null,
 ) {
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val editorState by viewModel.uiState.collectAsStateWithLifecycle()
+    val hostMode = LocalThemeMode.current
+    // 仅初始化新会话。旋转或返回编辑器时保留用户手动选择的预览模式。
+    var previewInitialized by remember(viewModel) {
+        mutableStateOf(viewModel.uiState.value is ThemeEditorUiState.Ready)
+    }
+    val currentMode = (editorState as? ThemeEditorUiState.Ready)?.previewMode
+    LaunchedEffect(viewModel, currentMode, hostMode) {
+        if (!previewInitialized && currentMode != null) {
+            if (currentMode == hostMode) {
+                previewInitialized = true
+            } else {
+                viewModel.setPreviewMode(hostMode)
+            }
+        }
+    }
+    // 等待预览模式同步后再绘制样张，避免深色下首帧闪白。
+    val uiState = if (!previewInitialized && currentMode != null && currentMode != hostMode) {
+        ThemeEditorUiState.Loading
+    } else {
+        editorState
+    }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
@@ -357,21 +380,22 @@ fun ThemeEditorScreen(
         }
     }
 
-    BackHandler(enabled = true) {
-        val ready = uiState as? ThemeEditorUiState.Ready
+    val returningToCreation = readyState?.isCreationFlow == true && showFullEditorInCreation
+    BackHandler(
+        enabled = readyState?.hasUnsavedChanges == true || readyState?.isSaving == true ||
+            readyState?.comparingOriginal != null || returningToCreation,
+    ) {
         when {
-            ready?.comparingOriginal != null -> viewModel.closeCompareOriginal()
-            ready?.isSaving == true -> Unit
-            ready != null && ready.isCreationFlow && showFullEditorInCreation -> {
-                showFullEditorInCreation = false
-            }
+            readyState?.comparingOriginal != null -> viewModel.closeCompareOriginal()
+            readyState?.isSaving == true -> Unit
+            returningToCreation -> showFullEditorInCreation = false
             else -> viewModel.requestExit()
         }
     }
 
     val comparing = readyState?.comparingOriginal
     var lastCompare by remember { mutableStateOf<vip.mystery0.pixel.text.viewmodel.theme.ThemeCompareState?>(null) }
-    var lastCompareMode by remember { mutableStateOf(ThemeMode.LIGHT) }
+    var lastCompareMode by remember { mutableStateOf(hostMode) }
     var lastCompareHighContrast by remember { mutableStateOf(false) }
     if (comparing != null) {
         lastCompare = comparing
@@ -379,7 +403,12 @@ fun ThemeEditorScreen(
         lastCompareHighContrast = readyState.highTextContrastEnabled
     }
 
-    Box(modifier = modifier.fillMaxSize()) {
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+    ) {
     when (val state = uiState) {
         ThemeEditorUiState.Idle,
         ThemeEditorUiState.Loading,
@@ -620,7 +649,7 @@ fun ThemeEditorScreen(
                         entry?.destination?.route == THEME_EDITOR_ROUTE &&
                         launchSpec == ThemeEditorLaunchSpec.EditInstalled(BUILTIN_THEME_ID, ThemeEditorSection.DETAIL) &&
                         state.section == ThemeEditorSection.DETAIL,
-                    isReturningToCreateForm = state.isCreationFlow && showFullEditorInCreation,
+                    isReturningToCreateForm = returningToCreation,
                     globalColorScheme = globalColorScheme,
                     detailColorScheme = detailColorScheme,
                     activeBgUiStatus = activeBgUiStatus,
@@ -813,12 +842,12 @@ fun ThemeEditorScreen(
         visible = comparing != null,
         enter = slideInHorizontally(
             initialOffsetX = { it / 4 },
-            animationSpec = tween(260, easing = FastOutSlowInEasing),
-        ) + fadeIn(tween(220)),
+            animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+        ) + fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()),
         exit = slideOutHorizontally(
             targetOffsetX = { it / 4 },
-            animationSpec = tween(220, easing = FastOutSlowInEasing),
-        ) + fadeOut(tween(180)),
+            animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+        ) + fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
         modifier = Modifier.fillMaxSize(),
     ) {
         val snapshot = comparing ?: lastCompare
@@ -869,7 +898,7 @@ private fun ThemeCreationFormScreen(
         val shortViewport = isShortViewport(maxHeight.value)
         val isExpanded = widthClass == ThemeWindowWidthClass.EXPANDED
         val fontScale = LocalDensity.current.fontScale
-        val compactHeader = maxWidth < 480.dp || fontScale >= 1.3f
+        val compactHeader = maxWidth < 340.dp || fontScale >= 1.45f
         val horizontalPadding = when (widthClass) {
             ThemeWindowWidthClass.COMPACT -> 16.dp
             ThemeWindowWidthClass.MEDIUM -> 24.dp
@@ -904,7 +933,9 @@ private fun ThemeCreationFormScreen(
                         }
                     },
                     title = {
-                        if (!compactHeader) Text(stringResource(titleRes))
+                        if (!compactHeader) {
+                            Text(stringResource(titleRes), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     },
                     actions = {
                         TextButton(
@@ -1730,7 +1761,8 @@ private fun ThemeFullEditorContent(
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val widthClass = resolveThemeWindowWidthClass(maxWidth.value)
-        val shortViewport = isShortViewport(maxHeight.value)
+        // 固定预览、分区栏和顶栏之外至少留出一段可用的表单区域。
+        val shortViewport = maxHeight < 600.dp
         val isExpanded = widthClass == ThemeWindowWidthClass.EXPANDED
 
         Scaffold(
@@ -1751,6 +1783,7 @@ private fun ThemeFullEditorContent(
                         Column {
                             Text(
                                 text = topBarTitle,
+                                overflow = TextOverflow.Ellipsis,
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                                 maxLines = 1,
                                 modifier = Modifier.semantics { heading() },
@@ -1956,7 +1989,8 @@ private fun ThemeFullEditorContent(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(innerPadding)
-                        .consumeWindowInsets(innerPadding),
+                        .consumeWindowInsets(innerPadding)
+                        .imePadding(),
                 ) {
                     Column(
                         modifier = Modifier
@@ -2034,10 +2068,11 @@ private fun ThemeFullEditorContent(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(innerPadding)
-                        .consumeWindowInsets(innerPadding),
+                        .consumeWindowInsets(innerPadding)
+                        .imePadding(),
                 ) {
                     // 置顶实时预览舞台（可一键折叠以获得更大编辑空间，调滑块时所见即所得）
-                    if (!shortViewport) {
+                    if (!shortViewport && WindowInsets.ime.getBottom(LocalDensity.current) == 0) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -2201,10 +2236,7 @@ private fun EditorSectionTabBar(
         ThemeEditorSection.SMART_CARDS to R.string.theme_editor_tab_smart_cards,
     )
     val selectedIndex = tabs.indexOfFirst { it.first == section }.coerceAtLeast(0)
-    PrimaryTabRow(
-        selectedTabIndex = selectedIndex,
-        containerColor = MaterialTheme.colorScheme.background,
-    ) {
+    val tabContent: @Composable () -> Unit = {
         tabs.forEach { (tabSection, labelRes) ->
             Tab(
                 selected = tabSection == section,
@@ -2216,8 +2248,26 @@ private fun EditorSectionTabBar(
                             platformStyle = PlatformTextStyle(includeFontPadding = false),
                         ),
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 },
+            )
+        }
+    }
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val compact = resolveThemeWindowWidthClass(maxWidth.value) == ThemeWindowWidthClass.COMPACT
+        if (compact || LocalDensity.current.fontScale >= 1.15f) {
+            PrimaryScrollableTabRow(
+                selectedTabIndex = selectedIndex,
+                edgePadding = 16.dp,
+                containerColor = MaterialTheme.colorScheme.background,
+                tabs = tabContent,
+            )
+        } else {
+            PrimaryTabRow(
+                selectedTabIndex = selectedIndex,
+                containerColor = MaterialTheme.colorScheme.background,
+                tabs = tabContent,
             )
         }
     }

@@ -1,8 +1,8 @@
 package vip.mystery0.pixel.text.ui.component.theme
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -62,8 +62,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -97,21 +97,15 @@ object ThemeShowcaseDefaults {
     val ControlsContainerShape: Shape = RoundedCornerShape(20.dp)
     val ControlsItemShape: Shape = RoundedCornerShape(16.dp)
     val CompactPreviewHeight: Dp = 252.dp
-    val LargeFontPreviewHeight: Dp = 196.dp
+    val LargeFontPreviewHeight: Dp = 264.dp
     val ShortViewportPreviewHeight: Dp = 156.dp
     val ThumbnailMinHeight: Dp = 84.dp
-
-    internal const val PAGE_FADE_IN_MILLIS = 180
-    internal const val PAGE_FADE_OUT_MILLIS = 120
-    internal const val COLOR_ANIMATION_MILLIS = 200
-    internal const val CONTROL_ANIMATION_MILLIS = 180
 }
 
 private const val SHORT_VIEWPORT_HEIGHT_DP = 480
 private const val LARGE_FONT_SCALE_THRESHOLD = 1.3f
-private const val SIDE_BY_SIDE_CONTROLS_MIN_WIDTH_DP = 460
+private val MIN_LABELED_CONTROLS_WIDTH = 320.dp
 private const val MAX_SAMPLE_FONT_SCALE = 1.1f
-private val SEGMENT_HORIZONTAL_PADDING = 6.dp
 private val MIN_PREVIEW_HEIGHT = 120.dp
 
 /**
@@ -302,11 +296,14 @@ fun ThemeShowcase(
                         renderState = renderState,
                         density = sampleDensity,
                     ) {
+                        val motion = MaterialTheme.motionScheme
                         AnimatedContent(
                             targetState = activePage,
                             transitionSpec = {
-                                fadeIn(tween(ThemeShowcaseDefaults.PAGE_FADE_IN_MILLIS)) togetherWith
-                                    fadeOut(tween(ThemeShowcaseDefaults.PAGE_FADE_OUT_MILLIS))
+                                (fadeIn(motion.fastEffectsSpec()) togetherWith
+                                    fadeOut(motion.fastEffectsSpec())).using(
+                                    SizeTransform { _, _ -> motion.fastSpatialSpec() },
+                                )
                             },
                             label = "themeShowcasePage",
                         ) { pageToRender ->
@@ -351,6 +348,8 @@ fun ThemeShowcase(
                     showPageSelector = showPageSelector,
                     mode = mode,
                     onModeChange = onModeChange,
+                    compactModeButton = showPageSelector &&
+                        (fontScale >= 1.15f || availableWidth < MIN_LABELED_CONTROLS_WIDTH),
                 )
             }
         }
@@ -389,6 +388,7 @@ private fun ShowcaseCompactControlsRow(
     showPageSelector: Boolean,
     mode: ThemeMode,
     onModeChange: ((ThemeMode) -> Unit)?,
+    compactModeButton: Boolean,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -416,12 +416,12 @@ private fun ShowcaseCompactControlsRow(
                         val isSelected = page == activePage
                         val bg by animateColorAsState(
                             targetValue = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
-                            animationSpec = tween(ThemeShowcaseDefaults.CONTROL_ANIMATION_MILLIS),
+                            animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
                             label = "showcaseTabBg",
                         )
                         val fg by animateColorAsState(
                             targetValue = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                            animationSpec = tween(ThemeShowcaseDefaults.CONTROL_ANIMATION_MILLIS),
+                            animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
                             label = "showcaseTabFg",
                         )
                         Surface(
@@ -447,7 +447,8 @@ private fun ShowcaseCompactControlsRow(
                                         platformStyle = PlatformTextStyle(includeFontPadding = false),
                                     ),
                                     color = fg,
-                                    maxLines = 1,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
                                     textAlign = TextAlign.Center,
                                 )
                             }
@@ -481,19 +482,21 @@ private fun ShowcaseCompactControlsRow(
                 ) {
                     Icon(
                         imageVector = if (isDark) Icons.Rounded.DarkMode else Icons.Rounded.LightMode,
-                        contentDescription = null,
+                        contentDescription = if (compactModeButton) modeLabel else null,
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(16.dp),
                     )
-                    Text(
-                        text = modeLabel,
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontWeight = FontWeight.SemiBold,
-                            platformStyle = PlatformTextStyle(includeFontPadding = false),
-                        ),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                    )
+                    if (!compactModeButton) {
+                        Text(
+                            text = modeLabel,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                platformStyle = PlatformTextStyle(includeFontPadding = false),
+                            ),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
         }
@@ -502,7 +505,7 @@ private fun ShowcaseCompactControlsRow(
 
 @Composable
 private fun rememberAnimatedPreviewColorScheme(target: ColorScheme): ColorScheme {
-    val spec = tween<Color>(ThemeShowcaseDefaults.COLOR_ANIMATION_MILLIS)
+    val spec = MaterialTheme.motionScheme.defaultEffectsSpec<Color>()
     val primary by animateColorAsState(target.primary, spec, label = "pvPrimary")
     val onPrimary by animateColorAsState(target.onPrimary, spec, label = "pvOnPrimary")
     val primaryContainer by animateColorAsState(target.primaryContainer, spec, label = "pvPrimaryContainer")

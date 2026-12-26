@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.DirectionsRailway
@@ -39,7 +40,7 @@ fun TrainTicketCard(result: ParsedResult.Ticket.TrainTicket, isSelected: Boolean
     val baseThemeColor = MaterialTheme.colorScheme.primary
     val containerColor by animateColorAsState(
         targetValue = if (isSelected) {
-            MaterialTheme.colorScheme.inverseSurface
+            MaterialTheme.colorScheme.secondaryContainer
         } else {
             smartCardContainerColor(baseThemeColor)
         },
@@ -47,17 +48,17 @@ fun TrainTicketCard(result: ParsedResult.Ticket.TrainTicket, isSelected: Boolean
         label = "containerColor"
     )
     val onContainerColor by animateColorAsState(
-        targetValue = if (isSelected) MaterialTheme.colorScheme.inverseOnSurface else MaterialTheme.colorScheme.onSurface,
+        targetValue = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
         animationSpec = tween(durationMillis = 200),
         label = "onContainerColor"
     )
     val onContainerVariantColor by animateColorAsState(
-        targetValue = if (isSelected) MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.7f) else MaterialTheme.colorScheme.onSurfaceVariant,
+        targetValue = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.72f) else MaterialTheme.colorScheme.onSurfaceVariant,
         animationSpec = tween(durationMillis = 200),
         label = "onContainerVariantColor"
     )
     val accentColor by animateColorAsState(
-        targetValue = if (isSelected) MaterialTheme.colorScheme.inverseOnSurface else baseThemeColor,
+        targetValue = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer else baseThemeColor,
         animationSpec = tween(durationMillis = 200),
         label = "accentColor"
     )
@@ -65,9 +66,9 @@ fun TrainTicketCard(result: ParsedResult.Ticket.TrainTicket, isSelected: Boolean
     Surface(
         shape = themeSmartCardShape(),
         color = containerColor,
+        contentColor = onContainerColor,
         border = themeSmartCardBorder(
             isSelected = isSelected,
-            selectedColor = containerColor,
             defaultBorderColor = baseThemeColor.copy(alpha = 0.15f),
         ),
         modifier = Modifier.fillMaxWidth()
@@ -113,9 +114,11 @@ fun TrainTicketCard(result: ParsedResult.Ticket.TrainTicket, isSelected: Boolean
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(horizontalAlignment = Alignment.Start) {
+                Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.Start) {
                     Text(
                         text = result.departureTime,
+                        maxLines = 1,
+                        autoSize = TextAutoSize.StepBased(14.sp, 32.sp, 1.sp),
                         style = MaterialTheme.typography.displaySmallEmphasized.copy(
                             fontSize = 32.sp
                         ),
@@ -129,7 +132,7 @@ fun TrainTicketCard(result: ParsedResult.Ticket.TrainTicket, isSelected: Boolean
                     )
                 }
 
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(modifier = Modifier.weight(0.7f, fill = false), horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
                         contentDescription = null,
@@ -143,7 +146,10 @@ fun TrainTicketCard(result: ParsedResult.Ticket.TrainTicket, isSelected: Boolean
                         border = BorderStroke(1.dp, accentColor.copy(alpha = 0.3f))
                     ) {
                         Text(
-                            text = result.trainType,
+                            // 解析结果目前统一给出高铁标签，城际列车在展示时单独标注。
+                            text = if (result.trainNumber.startsWith("C", ignoreCase = true)) {
+                                stringResource(R.string.msg_card_train_intercity)
+                            } else result.trainType,
                             style = MaterialTheme.typography.labelSmall,
                             color = accentColor.copy(alpha = 0.8f),
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
@@ -151,13 +157,15 @@ fun TrainTicketCard(result: ParsedResult.Ticket.TrainTicket, isSelected: Boolean
                     }
                 }
 
-                Column(horizontalAlignment = Alignment.End) {
+                Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+                    val missingArrival = result.arrivalTime == "--"
                     Text(
                         text = result.arrivalTime,
-                        style = MaterialTheme.typography.displaySmallEmphasized.copy(
-                            fontSize = 32.sp
-                        ),
-                        color = onContainerColor
+                        maxLines = 1,
+                        autoSize = if (missingArrival) null else TextAutoSize.StepBased(14.sp, 32.sp, 1.sp),
+                        style = if (missingArrival) MaterialTheme.typography.titleLarge
+                            else MaterialTheme.typography.displaySmallEmphasized.copy(fontSize = 32.sp),
+                        color = if (missingArrival) onContainerVariantColor.copy(alpha = 0.45f) else onContainerColor
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
@@ -212,8 +220,7 @@ fun TrainTicketCard(result: ParsedResult.Ticket.TrainTicket, isSelected: Boolean
                                 }
                             }
                         }
-                        // Add empty spacer if row is incomplete
-                        if (rowEntries.size < 2) {
+                        if (detailEntries.size > 1 && rowEntries.size < 2) {
                             Spacer(modifier = Modifier.weight(1f))
                         }
                     }

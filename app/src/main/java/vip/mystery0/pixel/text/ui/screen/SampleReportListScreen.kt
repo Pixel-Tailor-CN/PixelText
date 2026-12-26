@@ -79,6 +79,12 @@ fun SampleReportListScreen(
             )
         }
     }, containerColor = MaterialTheme.colorScheme.background) { padding ->
+        if (!state.loaded && state.items.isEmpty() && state.error == null) {
+            Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
+                LoadingIndicator()
+            }
+            return@Scaffold
+        }
         ExpressivePullToRefreshBox(isRefreshing = state.refreshing, onRefresh = viewModel::refresh,
             modifier = Modifier.fillMaxSize().padding(padding)) {
             LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 104.dp)) {

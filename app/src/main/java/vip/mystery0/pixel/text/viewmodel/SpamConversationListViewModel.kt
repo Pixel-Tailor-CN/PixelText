@@ -5,23 +5,30 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
+import java.util.UUID
+import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import vip.mystery0.pixel.text.R
 import vip.mystery0.pixel.text.data.repository.MirrorSpamScanner
 import vip.mystery0.pixel.text.domain.model.ConversationModel
-import vip.mystery0.pixel.text.domain.repository.MessageRepository
+import vip.mystery0.pixel.text.domain.model.mirror.MessageTransport
+import vip.mystery0.pixel.text.domain.repository.ConversationContentFilter
 import vip.mystery0.pixel.text.domain.repository.MessageMirrorRepository
+import vip.mystery0.pixel.text.domain.repository.MessageRepository
 import vip.mystery0.pixel.text.worker.HistoricalSpamScanWorker
-import java.util.UUID
-import kotlin.time.Duration.Companion.milliseconds
 
 class SpamConversationListViewModel(
     private val repository: MessageRepository,
@@ -120,6 +127,68 @@ class SpamConversationListViewModel(
     fun loadMore() {
         if (isLoadingMore || !hasMore) return
         fetchNextBatch(50)
+    }
+
+    private val _deleting = MutableStateFlow(false)
+    val deleting = _deleting.asStateFlow()
+    private val _pendingDelete = MutableStateFlow(emptySet<Long>())
+    val pendingDelete = _pendingDelete.asStateFlow()
+    private val _undoAvailable = MutableStateFlow(false)
+    val undoAvailable = _undoAvailable.asStateFlow()
+    private var deleteJob: Job? = null
+    private val deleteResults = Channel<String>(Channel.BUFFERED)
+    val deleteFeedback = deleteResults.receiveAsFlow()
+
+    fun deleteSelected(threadIds: Set<Long>) {
+        if (threadIds.isEmpty() || _deleting.value) return
+        _deleting.value = true
+        deleteJob = viewModelScope.launch {
+            try {
+                val ids = withContext(Dispatchers.IO) {
+                    // 同一线程可能同时含有正常消息。先收集所有骚扰消息的系统 ID，再删除，避免分页跳项。
+                    val ids = mutableSetOf<Long>()
+                    for (threadId in threadIds) {
+                        var start = 0
+                        do {
+                            val page = mirror.queryThreadMessages(
+                                threadId, 100, start, ConversationContentFilter.SPAM,
+                            )
+                            for (message in page) {
+                                val key = message.key
+                                ids += if (key.transport == MessageTransport.MMS) -key.sourceId else key.sourceId
+                            }
+                            start += page.size
+                        } while (page.size == 100)
+                    }
+                    ids
+                }
+                if (ids.isNotEmpty()) {
+                    // 撤销期间只隐藏列表项，延迟结束后也只删除确认时已收集的消息。
+                    _pendingDelete.value = threadIds
+                    _undoAvailable.value = true
+                    delay(3000.milliseconds)
+                    _undoAvailable.value = false
+                }
+                val deleted = repository.deleteMessages(ids)
+                deleteResults.send(
+                    if (deleted > 0) appContext.getString(R.string.conv_deleted_messages_count, deleted)
+                    else appContext.getString(R.string.conv_no_messages_deleted)
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                deleteResults.send(appContext.getString(R.string.conv_spam_delete_failed))
+            } finally {
+                if (isActive) loadSpamConversations(force = true)
+                _undoAvailable.value = false
+                _pendingDelete.value = emptySet()
+                _deleting.value = false
+            }
+        }
+    }
+
+    fun undoPendingDelete() {
+        if (_undoAvailable.value) deleteJob?.cancel()
     }
 
     fun loadHistoryStats() {

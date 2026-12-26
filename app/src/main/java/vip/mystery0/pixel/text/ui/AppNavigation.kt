@@ -326,7 +326,9 @@ fun AppNavigation(
             )
         }
         composable("mock_messages") {
-            vip.mystery0.pixel.text.ui.screen.mock.MockMessageScreen()
+            vip.mystery0.pixel.text.ui.screen.mock.MockMessageScreen(
+                onNavigateBack = { navController.popBackStack() },
+            )
         }
     }
 }

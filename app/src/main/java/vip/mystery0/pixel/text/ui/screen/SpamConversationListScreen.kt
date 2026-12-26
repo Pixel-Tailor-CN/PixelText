@@ -1,17 +1,23 @@
 package vip.mystery0.pixel.text.ui.screen
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -19,6 +25,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -27,12 +35,15 @@ import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import vip.mystery0.pixel.text.ui.component.ExpressivePullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -41,16 +52,20 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.compose.ui.unit.dp
 import org.koin.androidx.compose.koinViewModel
 import vip.mystery0.pixel.text.R
+import vip.mystery0.pixel.text.ui.component.AppErrorState
+import vip.mystery0.pixel.text.ui.component.ExpressivePullToRefreshBox
 import vip.mystery0.pixel.text.ui.theme.ThemeBackgroundLayer
 import vip.mystery0.pixel.text.ui.theme.ThemedBackdropOverlay
 import vip.mystery0.pixel.text.ui.theme.rememberResolvedListRenderState
@@ -67,6 +82,31 @@ fun SpamConversationListScreen(
     onNavigateToDetail: (Long, String) -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    var selectedThreadIds by rememberSaveable(stateSaver = ThreadSelectionSaver) {
+        mutableStateOf(emptySet<Long>())
+    }
+    val selectionMode = selectedThreadIds.isNotEmpty()
+    BackHandler(enabled = selectionMode) { selectedThreadIds = emptySet() }
+    var deleteCandidateThreadIds by remember { mutableStateOf(emptySet<Long>()) }
+    val deleting by viewModel.deleting.collectAsState()
+    val pendingDelete by viewModel.pendingDelete.collectAsState()
+    val undoAvailable by viewModel.undoAvailable.collectAsState()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val undoLabel = stringResource(R.string.conv_undo)
+    val pendingMessage = stringResource(R.string.conv_spam_delete_pending, pendingDelete.size)
+    LaunchedEffect(pendingDelete, undoAvailable) {
+        if (!undoAvailable || pendingDelete.isEmpty()) return@LaunchedEffect
+        snackbarHostState.currentSnackbarData?.dismiss()
+        val result = snackbarHostState.showSnackbar(
+            message = pendingMessage,
+            actionLabel = undoLabel,
+            duration = SnackbarDuration.Indefinite,
+        )
+        if (result == SnackbarResult.ActionPerformed) viewModel.undoPendingDelete()
+    }
+    LaunchedEffect(viewModel) {
+        viewModel.deleteFeedback.collect { snackbarHostState.showSnackbar(it) }
+    }
     val historyStatsState by viewModel.historyStatsState.collectAsState()
     val scanProgress by viewModel.historyScanProgress.collectAsState()
     val isScanProgressHidden by viewModel.isScanProgressHidden.collectAsState()
@@ -89,43 +129,67 @@ fun SpamConversationListScreen(
         }
     }
 
+    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
     Scaffold(
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        snackbarHost = { SnackbarHost(snackbarHostState, Modifier.navigationBarsPadding()) },
         topBar = {
             TopAppBar(
+                windowInsets = TopAppBarDefaults.windowInsets.union(
+                    WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
+                ),
                 navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(
-                            Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = stringResource(R.string.conv_cd_back)
-                        )
+                    if (selectionMode) {
+                        IconButton(onClick = { selectedThreadIds = emptySet() }) {
+                            Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.conv_cd_cancel_selection))
+                        }
+                    } else {
+                        IconButton(onClick = onNavigateBack) {
+                            Icon(
+                                Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = stringResource(R.string.conv_cd_back)
+                            )
+                        }
                     }
                 },
                 title = {
                     Text(
-                        stringResource(R.string.conv_menu_spam_blocking),
+                        if (selectionMode) {
+                            stringResource(R.string.conv_selected_count, selectedThreadIds.size)
+                        } else {
+                            stringResource(R.string.conv_menu_spam_blocking)
+                        },
                         style = MaterialTheme.typography.titleLarge
                     )
                 },
                 actions = {
-                    IconButton(
-                        onClick = {
-                            showHistoryDialog = true
-                            viewModel.loadHistoryStats()
+                    if (selectionMode) {
+                        IconButton(
+                            enabled = !deleting,
+                            onClick = { deleteCandidateThreadIds = selectedThreadIds },
+                        ) {
+                            Icon(Icons.Rounded.Delete, contentDescription = stringResource(R.string.conv_cd_delete))
                         }
-                    ) {
-                        Icon(
-                            Icons.Rounded.Security,
-                            contentDescription = stringResource(R.string.conv_spam_history_scan_title)
-                        )
+                    } else {
+                        IconButton(
+                            onClick = {
+                                showHistoryDialog = true
+                                viewModel.loadHistoryStats()
+                            }
+                        ) {
+                            Icon(
+                                Icons.Rounded.Security,
+                                contentDescription = stringResource(R.string.conv_spam_history_scan_title)
+                            )
+                        }
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
-                )
+                scrollBehavior = scrollBehavior,
+                colors = conversationTopBarColors(selectionMode),
             )
         },
         containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets(0.dp),
+        contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
     ) { paddingValues ->
         Column(
             modifier = Modifier
@@ -133,6 +197,9 @@ fun SpamConversationListScreen(
                 .padding(paddingValues)
                 .consumeWindowInsets(paddingValues)
         ) {
+            if (deleting && !undoAvailable) {
+                LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
             scanProgress
                 ?.takeUnless { it.isFinished && isScanProgressHidden }
                 ?.let { progress ->
@@ -159,18 +226,23 @@ fun SpamConversationListScreen(
 
                     is SpamConversationListUiState.Error -> {
                         ThemedBackdropOverlay(hasBackgroundImage = listStyle.hasBackgroundImage) {
-                            Text(
-                                stringResource(R.string.conv_load_failed, state.message),
-                                color = MaterialTheme.colorScheme.error
+                            AppErrorState(
+                                message = stringResource(R.string.conv_load_failed, state.message),
+                                modifier = Modifier.fillMaxSize(),
+                                onRetry = { viewModel.loadSpamConversations(force = true) },
                             )
                         }
                     }
 
                     is SpamConversationListUiState.Success -> {
+                        val visibleConversations = remember(state.conversations, pendingDelete) {
+                            if (pendingDelete.isEmpty()) state.conversations
+                            else state.conversations.filterNot { it.threadId in pendingDelete }
+                        }
                         val listState = rememberLazyListState()
                         var isRefreshing by remember { mutableStateOf(false) }
                         var previousFirstThreadId by remember { mutableStateOf<Long?>(null) }
-                        val firstThreadId = state.conversations.firstOrNull()?.threadId
+                        val firstThreadId = visibleConversations.firstOrNull()?.threadId
 
                         LaunchedEffect(firstThreadId) {
                             // LazyColumn 默认锚定旧条目的 key；原本在顶部时应跟随新消息，翻阅历史时保持位置。
@@ -182,7 +254,7 @@ fun SpamConversationListScreen(
                             previousFirstThreadId = firstThreadId
                         }
 
-                        if (state.conversations.isEmpty()) {
+                        if (visibleConversations.isEmpty()) {
                             ThemedBackdropOverlay(hasBackgroundImage = listStyle.hasBackgroundImage) {
                                 ConversationEmptyState(
                                     imageRes = R.drawable.illustration_spam_conversation_empty,
@@ -225,18 +297,30 @@ fun SpamConversationListScreen(
                                 contentPadding = PaddingValues(bottom = 24.dp)
                             ) {
                                 items(
-                                    state.conversations,
+                                    visibleConversations,
                                     key = { it.threadId }
                                 ) { conversation ->
+                                    val selected = conversation.threadId in selectedThreadIds
                                     ConversationItem(
                                         conversation = conversation.copy(unreadCount = 0),
+                                        selected = selected,
                                         listStyle = listStyle,
                                         modifier = Modifier.animateItem(),
                                         onClick = {
-                                            onNavigateToDetail(
-                                                conversation.threadId,
-                                                conversation.address
-                                            )
+                                            if (selectionMode) {
+                                                selectedThreadIds =
+                                                    if (selected) selectedThreadIds - conversation.threadId
+                                                    else selectedThreadIds + conversation.threadId
+                                            } else {
+                                                onNavigateToDetail(
+                                                    conversation.threadId,
+                                                    conversation.address
+                                                )
+                                            }
+                                        },
+                                        onLongClick = {
+                                            selectedThreadIds =
+                                                selectedThreadIds + conversation.threadId
                                         }
                                     )
                                 }
@@ -253,6 +337,31 @@ fun SpamConversationListScreen(
                 }
             }
         }
+    }
+
+    if (deleteCandidateThreadIds.isNotEmpty()) {
+        AlertDialog(
+            onDismissRequest = { deleteCandidateThreadIds = emptySet() },
+            title = { Text(stringResource(R.string.conv_delete_messages_title)) },
+            text = { Text(stringResource(R.string.conv_spam_delete_message, deleteCandidateThreadIds.size)) },
+            confirmButton = {
+                TextButton(
+                    enabled = !deleting,
+                    onClick = {
+                        viewModel.deleteSelected(deleteCandidateThreadIds)
+                        deleteCandidateThreadIds = emptySet()
+                        selectedThreadIds = emptySet()
+                    },
+                ) {
+                    Text(stringResource(R.string.conv_action_delete), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteCandidateThreadIds = emptySet() }) {
+                    Text(stringResource(R.string.conv_action_cancel))
+                }
+            },
+        )
     }
 
     if (showHistoryDialog) {

@@ -8,12 +8,14 @@ import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import org.koin.androidx.compose.koinViewModel
 import vip.mystery0.pixel.text.R
 import vip.mystery0.pixel.text.domain.model.mms.*
+import vip.mystery0.pixel.text.ui.component.AppEmptyState
 import vip.mystery0.pixel.text.viewmodel.MmsContentViewModel
 import vip.mystery0.pixel.text.ui.message.mms.*
 
@@ -43,13 +45,21 @@ fun MmsPartScreen(key: MmsPartKey, onBack: () -> Unit) {
             },
         )
     }) { padding ->
+        if (part == null || part.issue == "preparing") {
+            Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
+                if (loaded && part == null && model?.preparing != true) {
+                    AppEmptyState(stringResource(R.string.conv_mms_part_not_found))
+                } else {
+                    LoadingIndicator()
+                }
+            }
+            return@Scaffold
+        }
         Column(
             Modifier.fillMaxSize().padding(padding).padding(20.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            if (part == null) {
-                Text(stringResource(if (loaded) R.string.conv_mms_part_not_found else R.string.conv_mms_part_loading))
-            } else when (part.kind) {
+            when (part.kind) {
                 MmsContentKind.CONTACT -> MmsContactCard(part, parts = model!!.parts)
                 MmsContentKind.CALENDAR -> MmsCalendarCard(part)
                 else -> {

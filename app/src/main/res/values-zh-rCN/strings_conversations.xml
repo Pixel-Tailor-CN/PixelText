@@ -268,4 +268,8 @@
     <string name="conv_mock_mms_id_label">MMS 消息 ID</string>
     <string name="conv_mock_mms_enter_id">输入已同步到镜像的彩信 ID</string>
     <string name="conv_mock_mms_not_found_or_loading">消息不存在或正在读取</string>
+    <string name="conv_contact_number_unavailable">无法读取此联系人的电话号码</string>
+    <string name="conv_spam_delete_message">仅删除所选 %1$d 个会话中的骚扰消息。此操作无法撤销。</string>
+    <string name="conv_spam_delete_failed">未能完成骚扰消息删除</string>
+    <string name="conv_spam_delete_pending">即将删除 %1$d 个会话中的骚扰消息</string>
 </resources>

@@ -1,6 +1,5 @@
 package vip.mystery0.pixel.text.ui.message.cards.finance
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -35,22 +34,22 @@ import vip.mystery0.pixel.text.ui.message.cards.themeSmartCardShape
 @Composable
 fun BankTransactionCard(result: ParsedResult.BankTransaction, isSelected: Boolean = false) {
     val baseThemeColor = if (result.isSuccess) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-    val themeColor = if (isSelected) MaterialTheme.colorScheme.inverseOnSurface else baseThemeColor
-    val headerColor = if (isSelected) MaterialTheme.colorScheme.inverseOnSurface else (if (result.isSuccess) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary)
+    val themeColor = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer else baseThemeColor
+    val headerColor = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer else (if (result.isSuccess) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary)
     
     val containerColor = if (isSelected) {
-        MaterialTheme.colorScheme.inverseSurface
+        MaterialTheme.colorScheme.secondaryContainer
     } else {
         smartCardContainerColor(baseThemeColor)
     }
-    val onContainerVariantColor = if (isSelected) MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.7f) else MaterialTheme.colorScheme.onSurfaceVariant
+    val onContainerVariantColor = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.72f) else MaterialTheme.colorScheme.onSurfaceVariant
 
     Surface(
         shape = themeSmartCardShape(),
         color = containerColor,
+        contentColor = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
         border = themeSmartCardBorder(
             isSelected = isSelected,
-            selectedColor = containerColor,
             defaultBorderColor = baseThemeColor.copy(alpha = 0.15f),
         ),
         modifier = Modifier.fillMaxWidth()
@@ -65,7 +64,7 @@ fun BankTransactionCard(result: ParsedResult.BankTransaction, isSelected: Boolea
                 } else {
                     MaterialTheme.colorScheme.onSecondaryContainer
                 },
-                iconBg = if (isSelected) MaterialTheme.colorScheme.inverseSurface else (if (result.isSuccess) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer),
+                iconBg = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else (if (result.isSuccess) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer),
                 title = stringResource(R.string.msg_card_bank_title),
                 dividerColor = if (isSelected) themeColor.copy(alpha = 0.1f) else baseThemeColor.copy(alpha = 0.1f)
             )
@@ -87,7 +86,8 @@ fun BankTransactionCard(result: ParsedResult.BankTransaction, isSelected: Boolea
                         Spacer(modifier = Modifier.width(8.dp))
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            color = if (isSelected) MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.8f) else MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f)
+                            color = MaterialTheme.colorScheme.errorContainer,
+                            contentColor = MaterialTheme.colorScheme.onErrorContainer,
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
@@ -96,14 +96,14 @@ fun BankTransactionCard(result: ParsedResult.BankTransaction, isSelected: Boolea
                                 Icon(
                                     Icons.Rounded.Info,
                                     contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.error,
+                                    tint = MaterialTheme.colorScheme.onErrorContainer,
                                     modifier = Modifier.size(12.dp)
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(
                                     stringResource(R.string.msg_card_bank_failed_badge),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.error
+                                    color = MaterialTheme.colorScheme.onErrorContainer
                                 )
                             }
                         }
@@ -131,8 +131,8 @@ fun BankTransactionCard(result: ParsedResult.BankTransaction, isSelected: Boolea
             InfoMapList(
                 details = finalDetails,
                 highlightKey = if (!result.isSuccess) failureReasonLabel else null,
-                highlightColor = MaterialTheme.colorScheme.error,
-                containerColor = if (isSelected) baseThemeColor.copy(alpha = 0.1f) else baseThemeColor.copy(alpha = 0.08f)
+                highlightColor = if (isSelected) themeColor else MaterialTheme.colorScheme.error,
+                containerColor = if (isSelected) containerColor else baseThemeColor.copy(alpha = 0.08f)
             )
         }
     }

@@ -29,7 +29,6 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import org.koin.androidx.compose.koinViewModel
 import vip.mystery0.pixel.text.R
@@ -142,6 +141,7 @@ fun BackupRestoreScreen(onNavigateBack: () -> Unit, viewModel: BackupViewModel =
     }) { padding ->
         Column(
             modifier = Modifier.fillMaxSize().padding(padding)
+                .consumeWindowInsets(padding).imePadding()
                 .verticalScroll(scrollState).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
@@ -177,10 +177,10 @@ fun BackupRestoreScreen(onNavigateBack: () -> Unit, viewModel: BackupViewModel =
                         if (encrypt) {
                             BackupPasswordField(password = password, onPasswordChange = { password = it })
                             val mismatch = confirmation.isNotEmpty() && password != confirmation
-                            OutlinedTextField(
-                                value = confirmation,
-                                onValueChange = { confirmation = it },
-                                label = { Text(stringResource(R.string.settings_backup_confirm_password)) },
+                            BackupPasswordField(
+                                password = confirmation,
+                                onPasswordChange = { confirmation = it },
+                                label = stringResource(R.string.settings_backup_confirm_password),
                                 supportingText = {
                                     Text(
                                         stringResource(
@@ -190,9 +190,6 @@ fun BackupRestoreScreen(onNavigateBack: () -> Unit, viewModel: BackupViewModel =
                                     )
                                 },
                                 isError = mismatch,
-                                visualTransformation = PasswordVisualTransformation(),
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth(),
                             )
                         }
                         Text(

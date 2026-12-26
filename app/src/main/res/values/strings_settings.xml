@@ -112,12 +112,11 @@
     <!-- SettingsScreen: Messages -->
     <string name="settings_section_message_cards">Message cards</string>
     <string name="settings_smart_card_title">Smart SMS cards</string>
-    <string name="settings_smart_card_summary">Render verification codes, tickets, transactions, and more as structured cards in conversations</string>
+    <string name="settings_smart_card_summary">Cards for codes, tickets, transactions, and more</string>
     <string name="settings_otp_show_content_title">Show original text for OTPs</string>
-    <string name="settings_otp_show_content_summary">Show the full message below the verification code when smart cards are enabled</string>
+    <string name="settings_otp_show_content_summary">Requires smart message cards</string>
     <string name="settings_section_message_codes">Verification codes</string>
     <string name="settings_otp_auto_delete_title">Auto-delete OTPs</string>
-    <string name="settings_otp_auto_delete_summary">Periodically delete verification code messages older than the retention period</string>
     <string name="settings_otp_retention_title">OTP retention period</string>
     <string name="settings_otp_retention_days_single">%1$d day</string>
     <string name="settings_otp_retention_days_plural">%1$d days</string>
@@ -210,11 +209,10 @@
     <string name="settings_offline_model_version_title">Offline model version</string>
     <string name="settings_rule_version_title">Smart card rule version</string>
     <string name="settings_sender_profile_title">Sender names &amp; avatars</string>
-    <string name="settings_sender_profile_version_summary">Version: %1$s, tap to check for updates</string>
-    <string name="settings_sender_profile_none_summary">Not installed, tap to check for updates</string>
+    <string name="settings_sender_profile_version_summary">Version: %1$s</string>
+    <string name="settings_sender_profile_none_summary">Not installed</string>
     <string name="settings_section_resources_updates">Update settings</string>
     <string name="settings_resource_update_title">Check for resource updates</string>
-    <string name="settings_resource_update_manual_summary">Manually check for rule and model updates</string>
     <string name="settings_resource_update_available_summary">Update available: Model %1$s, Rules %2$s</string>
     <string name="settings_resource_auto_check_title">Auto-check for updates</string>
     <string name="settings_resource_auto_check_summary">Notify only, no auto-download</string>
@@ -255,7 +253,6 @@
     <string name="settings_size_not_provided">Not provided</string>
 
     <!-- SettingsScreen: Backup & Maintenance -->
-    <string name="settings_section_backup">Backup &amp; restore</string>
     <string name="settings_backup_restore_title">Backup &amp; restore</string>
     <string name="settings_backup_restore_protected">Restore protection active, tap to review result</string>
     <string name="settings_backup_restore_summary">Messages, rules, and settings</string>
@@ -265,7 +262,7 @@
     <string name="settings_sync_sms_running">Syncing SMS data, please wait…</string>
     <string name="settings_sync_sms_summary">Re-read system SMS and MMS messages</string>
     <string name="settings_sync_sms_dialog_title">Syncing data</string>
-    <string name="settings_sync_sms_dialog_body">Syncing SMS data for first launch, please wait…</string>
+    <string name="settings_sync_sms_dialog_body">Reading SMS and MMS messages and refreshing conversations…</string>
     <string name="settings_sync_sms_failed_title">Sync failed</string>
     <string name="settings_recognize_sms_title">Re-classify all messages</string>
     <string name="settings_recognize_sms_desc">Re-scan all messages with the current recognition rules and rebuild the verification code index. This may take a while if you have many messages. Continue?</string>
@@ -350,6 +347,8 @@
     <string name="settings_backup_encrypt_on">Protect backup file with a password</string>
     <string name="settings_backup_encrypt_off">Unencrypted; anyone with the file can view messages, settings, and background images</string>
     <string name="settings_backup_confirm_password">Confirm password</string>
+    <string name="settings_backup_show_password">Show password</string>
+    <string name="settings_backup_hide_password">Hide password</string>
     <string name="settings_backup_password_mismatch">Passwords do not match</string>
     <string name="settings_backup_password_hint">Recommend at least 12 characters; cannot be recovered if lost</string>
     <string name="settings_backup_export_note">Excludes MMS, attachments, and app name/icon. File size and entry names remain visible; you choose where to save.</string>
@@ -449,9 +448,9 @@
 
     <!-- ConversationSwipeActionUiText & SwipeActionSettingsScreen -->
     <string name="settings_swipe_archive_title">Archive</string>
-    <string name="settings_swipe_archive_summary">Move from inbox to archived conversations</string>
+    <string name="settings_swipe_archive_summary">Moves the conversation to Archived</string>
     <string name="settings_swipe_delete_title">Delete</string>
-    <string name="settings_swipe_delete_summary">Delete messages in the thread; can be undone from snackbar</string>
+    <string name="settings_swipe_delete_summary">Removes SMS and MMS messages. You can undo this right away.</string>
     <string name="settings_swipe_toggle_read_title">Mark read or unread</string>
     <string name="settings_swipe_toggle_read_summary">Mark unread threads as read, or read threads as unread</string>
     <string name="settings_swipe_none_title">None</string>
@@ -504,7 +503,9 @@
     <string name="settings_notif_action_preview_sender">Pixel Security</string>
     <string name="settings_notif_action_preview_time">Just now</string>
     <string name="settings_notif_action_preview_body">Your sign-in code is 123456, valid for 5 minutes. Do not share it with anyone.</string>
-    <string name="settings_notif_action_drag_cd">Hold and drag to reorder</string>
+    <string name="settings_notif_action_drag_cd">Reorder %1$s</string>
+    <string name="settings_notif_action_move_up">Move up</string>
+    <string name="settings_notif_action_move_down">Move down</string>
     <string name="settings_notif_action_label">Button label</string>
     <string name="settings_notif_action_copy_hint">Optional %1$s placeholder (excluded from length limit)</string>
     <string name="settings_notif_action_length_hint">Up to 4 CJK or 8 Latin characters</string>

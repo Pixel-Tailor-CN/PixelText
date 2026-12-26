@@ -1,6 +1,5 @@
 package vip.mystery0.pixel.text.ui.message.cards.carrier
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -8,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DataUsage
 import androidx.compose.material3.MaterialTheme
@@ -36,14 +34,14 @@ fun DataUsageCard(result: ParsedResult.DataUsage, isSelected: Boolean = false) {
         DataUsageStatus.LOW -> MaterialTheme.colorScheme.tertiary
         DataUsageStatus.EXHAUSTED -> MaterialTheme.colorScheme.error
     }
-    val themeColor = if (isSelected) MaterialTheme.colorScheme.inverseOnSurface else baseThemeColor
+    val themeColor = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer else baseThemeColor
     val containerColor = if (isSelected) {
-        MaterialTheme.colorScheme.inverseSurface
+        MaterialTheme.colorScheme.secondaryContainer
     } else {
         smartCardContainerColor(baseThemeColor)
     }
     val variantColor =
-        if (isSelected) MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.7f)
+        if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.72f)
         else MaterialTheme.colorScheme.onSurfaceVariant
     val cutoffLabel = stringResource(R.string.msg_card_data_usage_cutoff)
     val details = linkedMapOf<String, String>().apply {
@@ -54,9 +52,9 @@ fun DataUsageCard(result: ParsedResult.DataUsage, isSelected: Boolean = false) {
     Surface(
         shape = themeSmartCardShape(),
         color = containerColor,
+        contentColor = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
         border = themeSmartCardBorder(
             isSelected = isSelected,
-            selectedColor = containerColor,
             defaultBorderColor = baseThemeColor.copy(alpha = 0.15f),
         ),
         modifier = Modifier.fillMaxWidth(),
@@ -66,7 +64,7 @@ fun DataUsageCard(result: ParsedResult.DataUsage, isSelected: Boolean = false) {
                 icon = Icons.Rounded.DataUsage,
                 iconTint = themeColor,
                 iconBg = if (isSelected) {
-                    MaterialTheme.colorScheme.inverseSurface
+                    MaterialTheme.colorScheme.secondaryContainer
                 } else {
                     baseThemeColor.copy(alpha = 0.12f)
                 },
@@ -77,11 +75,6 @@ fun DataUsageCard(result: ParsedResult.DataUsage, isSelected: Boolean = false) {
                         DataUsageStatus.EXHAUSTED -> R.string.msg_card_data_usage_title_exhausted
                     }
                 ),
-                titleColor = if (isSelected) {
-                    MaterialTheme.colorScheme.inverseOnSurface
-                } else {
-                    MaterialTheme.colorScheme.onSurface
-                },
                 dividerColor = themeColor.copy(alpha = 0.1f),
             )
 
@@ -110,17 +103,8 @@ fun DataUsageCard(result: ParsedResult.DataUsage, isSelected: Boolean = false) {
                 Spacer(modifier = Modifier.height(24.dp))
                 InfoMapList(
                     details = details,
-                    containerColor = if (isSelected) {
-                        baseThemeColor.copy(alpha = 0.1f)
-                    } else {
-                        baseThemeColor.copy(alpha = 0.08f)
-                    },
+                    containerColor = if (isSelected) containerColor else baseThemeColor.copy(alpha = 0.08f),
                     labelColor = variantColor,
-                    valueColor = if (isSelected) {
-                        MaterialTheme.colorScheme.inverseOnSurface
-                    } else {
-                        MaterialTheme.colorScheme.onSurface
-                    },
                 )
             }
         }

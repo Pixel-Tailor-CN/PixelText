@@ -2,7 +2,6 @@ package vip.mystery0.pixel.text.ui.message.cards.ticket
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,7 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AirplanemodeActive
 import androidx.compose.material.icons.rounded.FlightTakeoff
@@ -43,7 +42,7 @@ fun FlightCard(result: ParsedResult.Ticket.Flight, isSelected: Boolean = false) 
     val baseThemeColor = MaterialTheme.colorScheme.primary
     val containerColor by animateColorAsState(
         targetValue = if (isSelected) {
-            MaterialTheme.colorScheme.inverseSurface
+            MaterialTheme.colorScheme.secondaryContainer
         } else {
             smartCardContainerColor(baseThemeColor)
         },
@@ -51,17 +50,17 @@ fun FlightCard(result: ParsedResult.Ticket.Flight, isSelected: Boolean = false) 
         label = "containerColor"
     )
     val onContainerColor by animateColorAsState(
-        targetValue = if (isSelected) MaterialTheme.colorScheme.inverseOnSurface else MaterialTheme.colorScheme.onSurface,
+        targetValue = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
         animationSpec = tween(durationMillis = 200),
         label = "onContainerColor"
     )
     val onContainerVariantColor by animateColorAsState(
-        targetValue = if (isSelected) MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.7f) else MaterialTheme.colorScheme.onSurfaceVariant,
+        targetValue = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.72f) else MaterialTheme.colorScheme.onSurfaceVariant,
         animationSpec = tween(durationMillis = 200),
         label = "onContainerVariantColor"
     )
     val accentColor by animateColorAsState(
-        targetValue = if (isSelected) MaterialTheme.colorScheme.inverseOnSurface else baseThemeColor,
+        targetValue = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer else baseThemeColor,
         animationSpec = tween(durationMillis = 200),
         label = "accentColor"
     )
@@ -69,9 +68,9 @@ fun FlightCard(result: ParsedResult.Ticket.Flight, isSelected: Boolean = false) 
     Surface(
         shape = themeSmartCardShape(),
         color = containerColor,
+        contentColor = onContainerColor,
         border = themeSmartCardBorder(
             isSelected = isSelected,
-            selectedColor = containerColor,
             defaultBorderColor = baseThemeColor.copy(alpha = 0.15f),
         ),
         modifier = Modifier.fillMaxWidth()
@@ -111,9 +110,11 @@ fun FlightCard(result: ParsedResult.Ticket.Flight, isSelected: Boolean = false) 
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(horizontalAlignment = Alignment.Start) {
+                Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.Start) {
                     Text(
                         text = result.departureCode,
+                        maxLines = 1,
+                        autoSize = TextAutoSize.StepBased(14.sp, 36.sp, 1.sp),
                         style = MaterialTheme.typography.displaySmallEmphasized.copy(
                             fontSize = 36.sp
                         ),
@@ -130,8 +131,8 @@ fun FlightCard(result: ParsedResult.Ticket.Flight, isSelected: Boolean = false) 
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier
-                        .weight(1f)
-                        .padding(horizontal = 16.dp)
+                        .weight(0.7f)
+                        .padding(horizontal = 4.dp)
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -158,13 +159,15 @@ fun FlightCard(result: ParsedResult.Ticket.Flight, isSelected: Boolean = false) 
                     Text(
                         text = result.flightType,
                         style = MaterialTheme.typography.labelSmall,
-                        color = accentColor.copy(alpha = 0.7f)
+                        color = accentColor.copy(alpha = 0.8f)
                     )
                 }
 
-                Column(horizontalAlignment = Alignment.End) {
+                Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.End) {
                     Text(
                         text = result.arrivalCode,
+                        maxLines = 1,
+                        autoSize = TextAutoSize.StepBased(14.sp, 36.sp, 1.sp),
                         style = MaterialTheme.typography.displaySmallEmphasized.copy(
                             fontSize = 36.sp
                         ),
@@ -187,11 +190,11 @@ fun FlightCard(result: ParsedResult.Ticket.Flight, isSelected: Boolean = false) 
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Column {
+                Column(Modifier.weight(1f)) {
                     Text(
                         text = stringResource(R.string.msg_card_flight_terminal),
                         style = MaterialTheme.typography.labelSmall,
-                        color = onContainerVariantColor.copy(alpha = 0.7f)
+                        color = onContainerVariantColor.copy(alpha = 0.8f)
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
@@ -208,11 +211,11 @@ fun FlightCard(result: ParsedResult.Ticket.Flight, isSelected: Boolean = false) 
                         .background(accentColor.copy(alpha = 0.2f))
                 )
 
-                Column(horizontalAlignment = Alignment.End) {
+                Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.End) {
                     Text(
                         text = stringResource(R.string.msg_card_flight_boarding_time),
                         style = MaterialTheme.typography.labelSmall,
-                        color = onContainerVariantColor.copy(alpha = 0.7f)
+                        color = onContainerVariantColor.copy(alpha = 0.8f)
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(

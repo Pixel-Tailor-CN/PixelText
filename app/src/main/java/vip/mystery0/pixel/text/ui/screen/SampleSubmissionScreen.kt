@@ -143,7 +143,7 @@ fun SampleSubmissionScreen(
     ) { padding ->
         LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxSize().padding(padding).imePadding(),
+            modifier = Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding(),
             contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
@@ -488,18 +488,16 @@ fun SampleSubmissionScreen(
             title = { Text(stringResource(R.string.conv_sample_draft_choice_title)) },
             text = { Text(stringResource(R.string.conv_sample_draft_choice_desc), Modifier.verticalScroll(rememberScrollState())) },
             confirmButton = {
-                TextButton(onClick = {
-                    confirmStep = false
-                    viewModel.chooseCurrentMessage()
-                }) { Text(stringResource(R.string.conv_sample_use_current_message)) }
-            },
-            dismissButton = {
-                Column {
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     TextButton(onClick = {
                         confirmStep = false
                         viewModel.chooseRetainedDraft()
                     }) { Text(stringResource(R.string.conv_sample_continue_draft)) }
                     TextButton(onClick = onNavigateBack) { Text(stringResource(R.string.conv_action_cancel)) }
+                    TextButton(onClick = {
+                        confirmStep = false
+                        viewModel.chooseCurrentMessage()
+                    }) { Text(stringResource(R.string.conv_sample_use_current_message)) }
                 }
             },
         )
@@ -519,18 +517,16 @@ fun SampleSubmissionScreen(
                 )
             },
             confirmButton = {
-                TextButton(onClick = {
-                    showLeaveDialog = false
-                    viewModel.saveAndLeave(onNavigateBack)
-                }) { Text(stringResource(R.string.conv_sample_keep_and_back)) }
-            },
-            dismissButton = {
-                FlowRow {
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     TextButton(onClick = {
                         showLeaveDialog = false
                         viewModel.discardAndLeave(onNavigateBack)
                     }) { Text(stringResource(R.string.conv_sample_discard_draft)) }
                     TextButton(onClick = { showLeaveDialog = false }) { Text(stringResource(R.string.conv_sample_continue_editing)) }
+                    TextButton(onClick = {
+                        showLeaveDialog = false
+                        viewModel.saveAndLeave(onNavigateBack)
+                    }) { Text(stringResource(R.string.conv_sample_keep_and_back)) }
                 }
             },
         )

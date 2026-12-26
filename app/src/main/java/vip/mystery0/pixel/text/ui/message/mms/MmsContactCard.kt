@@ -61,10 +61,10 @@ fun MmsContactCard(
         return
     }
     val baseColor = MaterialTheme.colorScheme.primary
-    val accent = if (isSelected) MaterialTheme.colorScheme.inverseOnSurface else baseColor
-    val container = if (isSelected) MaterialTheme.colorScheme.inverseSurface else smartCardContainerColor(baseColor)
-    val foreground = if (isSelected) MaterialTheme.colorScheme.inverseOnSurface else MaterialTheme.colorScheme.onSurface
-    val secondary = if (isSelected) foreground.copy(alpha = 0.7f) else MaterialTheme.colorScheme.onSurfaceVariant
+    val accent = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer else baseColor
+    val container = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else smartCardContainerColor(baseColor)
+    val foreground = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface
+    val secondary = if (isSelected) foreground.copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurfaceVariant
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         part.contacts.forEachIndexed { index, contact ->
             var expanded by rememberSaveable(part.key.toString(), part.contentHash, index) { mutableStateOf(false) }

@@ -19,6 +19,7 @@ import vip.mystery0.pixel.text.R
 import vip.mystery0.pixel.text.domain.model.mms.*
 import vip.mystery0.pixel.text.ui.message.SelectableMessageContent
 import vip.mystery0.pixel.text.ui.message.cards.MmsDownloadCard
+import vip.mystery0.pixel.text.ui.message.cards.messageSelectionBorder
 
 /** 会话和独立详情共用正文选择；控制文件和 alternative 未选项仅进入原件区。 */
 @Composable
@@ -38,12 +39,13 @@ fun MmsContent(
     val controller: MmsPlaybackController = koinInject()
     val click by rememberUpdatedState(onMessageClick)
     val longClick by rememberUpdatedState(onLongClick)
-    val color = if (isSelected) MaterialTheme.colorScheme.inverseSurface else MaterialTheme.colorScheme.surfaceContainerHigh
-    val textColor = if (isSelected) MaterialTheme.colorScheme.inverseOnSurface else MaterialTheme.colorScheme.onSurfaceVariant
+    val color = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh
+    val textColor = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
     val selectMmsLabel = stringResource(R.string.msg_mms_select_cd)
     val toggleSelectLabel = stringResource(R.string.msg_mms_toggle_select_cd)
     Surface(color = if (detailMode) MaterialTheme.colorScheme.surface else color,
         contentColor = if (detailMode) MaterialTheme.colorScheme.onSurface else textColor,
+        border = messageSelectionBorder(isSelected && !detailMode),
         shape = if (detailMode) androidx.compose.ui.graphics.RectangleShape else MaterialTheme.shapes.large,
         modifier = Modifier.fillMaxWidth().semantics {
             selected = isSelected
@@ -80,50 +82,41 @@ fun MmsContent(
                 }
             }
         }) {
-        // 选中态的控件默认色也需要反色，尤其是禁用按钮和分页箭头。
-        val scheme = MaterialTheme.colorScheme
-        MaterialTheme(colorScheme = if (isSelected) scheme.copy(
-            primary = scheme.inverseOnSurface,
-            onPrimary = scheme.inverseSurface,
-            onSurface = scheme.inverseOnSurface,
-            onSurfaceVariant = scheme.inverseOnSurface,
-        ) else scheme) {
         CompositionLocalProvider(LocalMmsLinkGesture provides linkGesture) {
-        SelectableMessageContent(enabled = allowTextSelection, isSelected = isSelected) {
-        Column(Modifier.padding(if (detailMode) 0.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (model.pendingDownload) DisableSelection {
-                MmsDownloadCard(model.key.sourceId, interactionEnabled = interactionEnabled && !selectionMode, isSelected = isSelected)
-            }
-            if (model.issues.isNotEmpty()) DisableSelection {
-                Text(stringResource(R.string.msg_mms_partial_unavailable), style = MaterialTheme.typography.bodySmall)
-            }
-            if (!model.preparing && displayContent.attachmentPages.isNotEmpty()) {
-                DisableSelection {
-                    MmsPresentation(model, interactionEnabled && !selectionMode, onOpenPart, controller,
-                        isSelected = isSelected, pages = displayContent.attachmentPages)
-                }
-            }
-            model.subject?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.titleMedium) }
-            if (model.preparing) DisableSelection { Text(model.summary) }
-            else {
-                displayContent.bodyParts.forEach {
-                    MmsContentPart(it, model.parts, isSelected, interactionEnabled && !selectionMode, onOpenPart)
-                }
-                if (model.parts.isEmpty() && model.subject.isNullOrBlank() && !model.pendingDownload) {
-                    DisableSelection { Text(stringResource(R.string.msg_mms_no_readable_content)) }
-                }
-            }
-            if (detailMode && model.parts.isNotEmpty()) {
-                HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                Text(stringResource(R.string.msg_mms_attachments_count, model.parts.size), style = MaterialTheme.typography.titleSmall)
-                model.parts.forEach { part ->
-                    MmsFileCard(part, isSelected = isSelected, interactionEnabled = interactionEnabled && !selectionMode, onOpenPart = onOpenPart)
+            SelectableMessageContent(enabled = allowTextSelection, isSelected = isSelected, selectionMode = selectionMode) {
+                Column(Modifier.padding(if (detailMode) 0.dp else 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (model.pendingDownload) DisableSelection {
+                        MmsDownloadCard(model.key.sourceId, interactionEnabled = interactionEnabled && !selectionMode, isSelected = isSelected)
+                    }
+                    if (model.issues.isNotEmpty()) DisableSelection {
+                        Text(stringResource(R.string.msg_mms_partial_unavailable), style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (!model.preparing && displayContent.attachmentPages.isNotEmpty()) {
+                        DisableSelection {
+                            MmsPresentation(model, interactionEnabled && !selectionMode, onOpenPart, controller,
+                                isSelected = isSelected, pages = displayContent.attachmentPages)
+                        }
+                    }
+                    model.subject?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.titleMedium) }
+                    if (model.preparing) DisableSelection { Text(model.summary) }
+                    else {
+                        displayContent.bodyParts.forEach {
+                            MmsContentPart(it, model.parts, isSelected, interactionEnabled && !selectionMode, onOpenPart)
+                        }
+                        if (model.parts.isEmpty() && model.subject.isNullOrBlank() && !model.pendingDownload) {
+                            DisableSelection { Text(stringResource(R.string.msg_mms_no_readable_content)) }
+                        }
+                    }
+                    if (detailMode && model.parts.isNotEmpty()) {
+                        HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                        Text(stringResource(R.string.msg_mms_attachments_count, model.parts.size), style = MaterialTheme.typography.titleSmall)
+                        model.parts.forEach { part ->
+                            MmsFileCard(part, isSelected = isSelected, interactionEnabled = interactionEnabled && !selectionMode, onOpenPart = onOpenPart)
+                        }
+                    }
                 }
             }
         }
-        }
-    }
-    }
     }
 }
 

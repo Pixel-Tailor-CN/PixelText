@@ -6,6 +6,7 @@
     <string name="diag_intro_title">向开发者提供诊断日志</string>
     <string name="diag_intro_body">仅采集设备/系统信息、初始化与同步状态元数据、崩溃堆栈和应用运行日志，绝不包含短信正文、手机号、联系人或彩信附件，并在上传前自动脱敏。</string>
     <string name="diag_note_label">问题描述（可选）</string>
+    <string name="diag_note_count">%1$d / 1000</string>
     <string name="diag_note_placeholder">简述遇到的问题、ROM 名称或复现步骤</string>
     <string name="diag_upload_button">打包并上传日志</string>
     <string name="diag_uploading">正在脱敏打包并上传…</string>

@@ -1,5 +1,8 @@
 package vip.mystery0.pixel.text.ui.message
 
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.ui.semantics.selected
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.animation.core.Animatable
@@ -19,7 +22,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.foundation.text.selection.LocalTextSelectionColors
@@ -48,6 +50,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.unit.dp
 import vip.mystery0.pixel.text.R
@@ -55,9 +58,11 @@ import vip.mystery0.pixel.text.domain.model.MessageModel
 import vip.mystery0.pixel.text.domain.model.ParsedResult
 import vip.mystery0.pixel.text.domain.settings.MessageTimeDisplayFormat
 import vip.mystery0.pixel.text.domain.theme.ThemeMetaStyle
+import vip.mystery0.pixel.text.ui.message.cards.LocalMessageSelectionMode
 import vip.mystery0.pixel.text.ui.message.cards.OriginalTextCard
 import vip.mystery0.pixel.text.ui.message.cards.SpamMessageCard
 import vip.mystery0.pixel.text.ui.message.cards.SpamMessageIndicator
+import vip.mystery0.pixel.text.ui.message.cards.messageSelectionBorder
 import vip.mystery0.pixel.text.ui.message.factory.MessageCardFactory
 import vip.mystery0.pixel.text.ui.theme.ResolvedOriginalMessageStyle
 import vip.mystery0.pixel.text.util.AppStrings
@@ -186,6 +191,7 @@ fun MessageItem(
                 color = highlightColor.copy(alpha = highlightAlpha.value),
                 shape = RoundedCornerShape(16.dp),
             )
+            .semantics { if (selectionMode && !message.isMms) selected = isSelected }
             .then(if (message.isMms) Modifier else Modifier.combinedClickable(
                 enabled = interactionEnabled,
                 onClick = onClick,
@@ -221,11 +227,23 @@ fun MessageItem(
                         model?.let {
                             vip.mystery0.pixel.text.ui.message.mms.MmsContent(it, isSelected, interactionEnabled,
                                 onOpenMmsPart, selectionMode, onClick, onLongClick, allowTextSelection = allowTextSelection)
-                        } ?: Text(stringResource(R.string.msg_mms_loading), color = textColor)
+                        } ?: Surface(
+                            shape = MaterialTheme.shapes.large,
+                            color = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else bubbleColor,
+                            contentColor = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer else textColor,
+                            border = messageSelectionBorder(isSelected),
+                            modifier = Modifier.combinedClickable(
+                                enabled = interactionEnabled,
+                                onClick = onClick,
+                                onLongClick = onLongClick,
+                            ),
+                        ) {
+                            Text(stringResource(R.string.msg_mms_loading), modifier = Modifier.padding(12.dp))
+                        }
                     }
                 }
             } else {
-                SelectableMessageContent(enabled = allowTextSelection, isSelected = isSelected) {
+                SelectableMessageContent(enabled = allowTextSelection, isSelected = isSelected, selectionMode = selectionMode) {
                     Column(horizontalAlignment = cardAlignment) {
                         val hasTextContent = message.content.isNotBlank()
                         if (hasTextContent) {
@@ -307,12 +325,10 @@ fun MessageItem(
             }
         }
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth(0.85f)
-                .padding(top = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = arrangement,
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(0.85f),
+            horizontalArrangement = Arrangement.spacedBy(6.dp, cardAlignment),
+            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             val metaStyle = originalMessageStyle.metaStyle
             val metaOpacity = originalMessageStyle.metaBackdropOpacity.coerceIn(0.50f, 1f)
@@ -331,7 +347,6 @@ fun MessageItem(
             )
 
             if (showSimInfo) {
-                Spacer(modifier = Modifier.width(6.dp))
                 MessageSimBadge(
                     simName = message.simName,
                     backdropOpacity = metaOpacity,
@@ -340,7 +355,6 @@ fun MessageItem(
             }
 
             if (!message.isMms && (isSpam || message.parsedResult !is ParsedResult.None)) {
-                Spacer(modifier = Modifier.width(6.dp))
                 MessageMetaChip(
                     text = stringResource(
                         when {
@@ -408,6 +422,7 @@ fun MessageItem(
 internal fun SelectableMessageContent(
     enabled: Boolean,
     isSelected: Boolean,
+    selectionMode: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     // 复用同一槽位，避免单选进入或退出文本选择时重置卡片动画或彩信状态。
@@ -416,23 +431,25 @@ internal fun SelectableMessageContent(
             inner()
         }
     }
-    if (enabled) {
-        val defaultColors = LocalTextSelectionColors.current
-        val selectionColors = if (isSelected) {
-            TextSelectionColors(
-                handleColor = MaterialTheme.colorScheme.inversePrimary,
-                backgroundColor = MaterialTheme.colorScheme.inversePrimary.copy(alpha = 0.4f),
-            )
-        } else {
-            defaultColors
-        }
-        CompositionLocalProvider(LocalTextSelectionColors provides selectionColors) {
-            SelectionContainer {
-                slot(content)
+    CompositionLocalProvider(LocalMessageSelectionMode provides selectionMode) {
+        if (enabled) {
+            val defaultColors = LocalTextSelectionColors.current
+            val selectionColors = if (isSelected) {
+                TextSelectionColors(
+                    handleColor = MaterialTheme.colorScheme.primary,
+                    backgroundColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.4f),
+                )
+            } else {
+                defaultColors
             }
+            CompositionLocalProvider(LocalTextSelectionColors provides selectionColors) {
+                SelectionContainer {
+                    slot(content)
+                }
+            }
+        } else {
+            slot(content)
         }
-    } else {
-        slot(content)
     }
 }
 
@@ -496,44 +513,46 @@ internal fun MessageMetaChip(
         platformStyle = PlatformTextStyle(includeFontPadding = false),
     )
     val clampedOpacity = backdropOpacity.coerceIn(0.50f, 1f)
-    when (metaStyle) {
-        ThemeMetaStyle.PLAIN -> {
-            Text(
-                text = text,
-                style = labelStyle,
-                color = textColor,
-                maxLines = 1,
-                modifier = modifier
-                    .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier)
-                    .padding(vertical = 2.dp),
-            )
-        }
-        ThemeMetaStyle.FROSTED_PILL,
-        ThemeMetaStyle.OUTLINED_PILL,
-        -> {
-            val containerColor = if (metaStyle == ThemeMetaStyle.OUTLINED_PILL) {
-                MaterialTheme.colorScheme.surface.copy(alpha = clampedOpacity)
-            } else {
-                MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = clampedOpacity)
-            }
-            val border = if (metaStyle == ThemeMetaStyle.OUTLINED_PILL) {
-                BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f))
-            } else {
-                null
-            }
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = containerColor,
-                border = border,
-                modifier = modifier.then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier),
-            ) {
+    Box(
+        modifier = if (enabled) {
+            modifier.clickable(onClick = onClick).sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+        } else modifier,
+        contentAlignment = Alignment.Center,
+    ) {
+        when (metaStyle) {
+            ThemeMetaStyle.PLAIN -> {
                 Text(
                     text = text,
                     style = labelStyle,
                     color = textColor,
-                    maxLines = 1,
-                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                    modifier = Modifier.padding(vertical = 2.dp),
                 )
+            }
+            ThemeMetaStyle.FROSTED_PILL,
+            ThemeMetaStyle.OUTLINED_PILL,
+            -> {
+                val containerColor = if (metaStyle == ThemeMetaStyle.OUTLINED_PILL) {
+                    MaterialTheme.colorScheme.surface.copy(alpha = clampedOpacity)
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = clampedOpacity)
+                }
+                val border = if (metaStyle == ThemeMetaStyle.OUTLINED_PILL) {
+                    BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f))
+                } else {
+                    null
+                }
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = containerColor,
+                    border = border,
+                ) {
+                    Text(
+                        text = text,
+                        style = labelStyle,
+                        color = textColor,
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                    )
+                }
             }
         }
     }

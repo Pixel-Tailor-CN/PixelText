@@ -1,5 +1,7 @@
 package vip.mystery0.pixel.text.ui.message.cards
 
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,11 +30,18 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import vip.mystery0.pixel.text.domain.theme.MAX_SMART_CARD_OPACITY
 import vip.mystery0.pixel.text.domain.theme.MIN_SMART_CARD_OPACITY
 import vip.mystery0.pixel.text.domain.theme.ThemeSmartCardStyle
 import vip.mystery0.pixel.text.ui.theme.LocalResolvedThemeRenderState
+
+internal val LocalMessageSelectionMode = compositionLocalOf { false }
+
+@Composable
+internal fun messageSelectionBorder(isSelected: Boolean): BorderStroke? =
+    if (isSelected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null
 
 @Composable
 fun themeSmartCardShape(): Shape {
@@ -43,10 +52,9 @@ fun themeSmartCardShape(): Shape {
 @Composable
 fun themeSmartCardBorder(
     isSelected: Boolean,
-    selectedColor: Color,
     defaultBorderColor: Color = MaterialTheme.colorScheme.outlineVariant,
 ): BorderStroke {
-    if (isSelected) return BorderStroke(1.dp, selectedColor)
+    messageSelectionBorder(isSelected)?.let { return it }
     val style = LocalResolvedThemeRenderState.current?.detailStyle?.smartCard?.style
         ?: ThemeSmartCardStyle.TINTED
     return when (style) {
@@ -80,7 +88,7 @@ fun CardHeader(
     iconTint: Color,
     iconBg: Color,
     title: String,
-    titleColor: Color = MaterialTheme.colorScheme.onSurface,
+    titleColor: Color = LocalContentColor.current,
     dividerColor: Color = MaterialTheme.colorScheme.outlineVariant
 ) {
     Row(
@@ -141,8 +149,8 @@ fun InfoMapList(
     highlightKey: String? = null,
     highlightColor: Color = MaterialTheme.colorScheme.primary,
     containerColor: Color = MaterialTheme.colorScheme.surfaceVariant,
-    labelColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
-    valueColor: Color = MaterialTheme.colorScheme.onSurface,
+    labelColor: Color = LocalContentColor.current.copy(alpha = 0.72f),
+    valueColor: Color = LocalContentColor.current,
 ) {
     if (details.isEmpty()) return
 
@@ -167,12 +175,15 @@ fun InfoMapList(
                 ) {
                     Text(
                         text = entry.key,
+                        modifier = Modifier.weight(0.8f, fill = false),
                         style = MaterialTheme.typography.bodyMedium,
                         color = labelColor
                     )
-                    Spacer(modifier = Modifier.width(0.dp))
+                    Spacer(modifier = Modifier.width(12.dp))
                     Text(
                         text = entry.value,
+                        modifier = Modifier.weight(1f),
+                        textAlign = TextAlign.End,
                         style = MaterialTheme.typography.bodyMediumEmphasized,
                         color = if (entry.key == highlightKey) highlightColor else valueColor
                     )

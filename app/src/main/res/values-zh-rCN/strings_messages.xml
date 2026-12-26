@@ -118,6 +118,7 @@
     <string name="msg_card_flight_boarding_time">登机时间</string>
 
     <string name="msg_card_train_title">火车票</string>
+    <string name="msg_card_train_intercity">城际</string>
 
     <!-- 彩信采集与编辑器 -->
     <string name="msg_capture_record_error">无法录音，请检查麦克风权限或是否被其他应用占用</string>

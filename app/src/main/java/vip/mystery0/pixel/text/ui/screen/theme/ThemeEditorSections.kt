@@ -1,6 +1,5 @@
 package vip.mystery0.pixel.text.ui.screen.theme
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -44,13 +43,13 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -382,7 +381,7 @@ internal fun GlobalEditorSectionContent(
                                         Icon(
                                             imageVector = Icons.Rounded.Check,
                                             contentDescription = null,
-                                            tint = Color.White,
+                                            tint = if (Color(swatchArgb).luminance() > 0.179f) Color.Black else Color.White,
                                             modifier = Modifier.size(16.dp),
                                         )
                                     }
@@ -1559,6 +1558,7 @@ private fun BackgroundBlurSlider(
         ) {
             Text(
                 text = stringResource(R.string.theme_bg_blur_title),
+                modifier = Modifier.weight(1f).padding(end = 8.dp),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurface,
             )
@@ -1610,6 +1610,7 @@ private fun BackgroundScrimSlider(
         ) {
             Text(
                 text = stringResource(R.string.theme_bg_scrim_title),
+                modifier = Modifier.weight(1f).padding(end = 8.dp),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurface,
             )
@@ -1670,7 +1671,7 @@ internal fun EditorSectionBlock(
                     platformStyle = PlatformTextStyle(includeFontPadding = false),
                 ),
                 color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.semantics { heading() },
+                modifier = Modifier.weight(1f).padding(end = 8.dp).semantics { heading() },
             )
             if (headerTrailing != null) {
                 Row(

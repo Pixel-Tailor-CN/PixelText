@@ -85,7 +85,7 @@ fun resolveConversationListStyle(
             readSummaryColor = colorScheme.onSurface,
             unreadTimestampColor = colorScheme.primary,
             readTimestampColor = colorScheme.onSurface,
-            unreadIndicatorColor = colorScheme.error,
+            unreadIndicatorColor = colorScheme.primary,
             background = ResolvedConversationBackgroundStyle(
                 image = null,
                 origin = ThemeBackgroundOrigin.NONE,
@@ -161,7 +161,7 @@ fun resolveConversationListStyle(
         ),
         unreadIndicatorColor = appearance.unreadIndicatorColor.resolveOr(
             colorScheme,
-            colorScheme.error,
+            colorScheme.primary,
         ),
         background = resolvedBg,
         hasBackgroundImage = hasVisualBackdrop,
