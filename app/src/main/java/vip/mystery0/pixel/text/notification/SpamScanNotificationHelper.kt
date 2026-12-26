@@ -37,13 +37,14 @@ object SpamScanNotificationHelper {
 
     fun showProgress(context: Context, processed: Int, total: Int) {
         if (!canPostNotifications(context)) return
+        val localized = vip.mystery0.pixel.text.util.AppLocaleManager.localizedContext(context)
         createNotificationChannel(context)
 
         val percent = percent(processed, total)
         val notification = NotificationCompat.Builder(context, CHANNEL_ID_SPAM_SCAN)
             .setSmallIcon(R.drawable.ic_notification_sms)
-            .setContentTitle(context.getString(R.string.sys_spam_scan_progress_title))
-            .setContentText(context.getString(R.string.sys_spam_scan_progress_text, processed, total, percent))
+            .setContentTitle(localized.getString(R.string.sys_spam_scan_progress_title))
+            .setContentText(localized.getString(R.string.sys_spam_scan_progress_text, processed, total, percent))
             .setProgress(total.coerceAtLeast(1), processed.coerceAtMost(total), total == 0)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -55,12 +56,13 @@ object SpamScanNotificationHelper {
 
     fun showCompleted(context: Context, processed: Int, spamCount: Int) {
         if (!canPostNotifications(context)) return
+        val localized = vip.mystery0.pixel.text.util.AppLocaleManager.localizedContext(context)
         createNotificationChannel(context)
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID_SPAM_SCAN)
             .setSmallIcon(R.drawable.ic_notification_sms)
-            .setContentTitle(context.getString(R.string.sys_spam_scan_completed_title))
-            .setContentText(context.getString(R.string.sys_spam_scan_completed_text, processed, spamCount))
+            .setContentTitle(localized.getString(R.string.sys_spam_scan_completed_title))
+            .setContentText(localized.getString(R.string.sys_spam_scan_completed_text, processed, spamCount))
             .setProgress(0, 0, false)
             .setOngoing(false)
             .setAutoCancel(true)
@@ -73,12 +75,13 @@ object SpamScanNotificationHelper {
 
     fun showFailed(context: Context) {
         if (!canPostNotifications(context)) return
+        val localized = vip.mystery0.pixel.text.util.AppLocaleManager.localizedContext(context)
         createNotificationChannel(context)
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID_SPAM_SCAN)
             .setSmallIcon(R.drawable.ic_notification_sms)
-            .setContentTitle(context.getString(R.string.sys_spam_scan_failed_title))
-            .setContentText(context.getString(R.string.sys_spam_scan_failed_text))
+            .setContentTitle(localized.getString(R.string.sys_spam_scan_failed_title))
+            .setContentText(localized.getString(R.string.sys_spam_scan_failed_text))
             .setOngoing(false)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)

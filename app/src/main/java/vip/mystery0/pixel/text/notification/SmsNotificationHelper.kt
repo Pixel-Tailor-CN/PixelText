@@ -143,7 +143,8 @@ object SmsNotificationHelper {
             markReadPendingIntent
         ).build()
 
-        val replyLabel = context.getString(R.string.notification_reply_hint)
+        val localized = vip.mystery0.pixel.text.util.AppLocaleManager.localizedContext(context)
+        val replyLabel = localized.getString(R.string.notification_reply_hint)
         val remoteInput = RemoteInput.Builder(NotificationActionReceiver.EXTRA_REPLY_TEXT)
             .setLabel(replyLabel)
             .build()
@@ -241,7 +242,7 @@ object SmsNotificationHelper {
             .build()
         val messagingStyle = NotificationCompat.MessagingStyle(
             Person.Builder()
-                .setName(context.getString(R.string.app_name))
+                .setName(localized.getString(R.string.app_name))
                 .build()
         ).addMessage(body, System.currentTimeMillis(), senderPerson)
 

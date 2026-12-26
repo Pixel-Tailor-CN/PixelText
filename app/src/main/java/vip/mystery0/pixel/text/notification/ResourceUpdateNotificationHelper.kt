@@ -38,10 +38,11 @@ object ResourceUpdateNotificationHelper {
     @SuppressLint("MissingPermission")
     fun showUpdateAvailable(context: Context, detail: ResourceUpdateDetail) {
         if (!canPostNotifications(context)) return
+        val localized = vip.mystery0.pixel.text.util.AppLocaleManager.localizedContext(context)
         createNotificationChannel(context)
         cancel(context)
 
-        val contentText = context.getString(R.string.sys_resource_update_available_text)
+        val contentText = localized.getString(R.string.sys_resource_update_available_text)
         val contentIntent = PendingIntent.getActivity(
             context,
             NOTIFICATION_ID_RESOURCE_UPDATE,
@@ -54,11 +55,11 @@ object ResourceUpdateNotificationHelper {
         )
         val notification = NotificationCompat.Builder(context, CHANNEL_ID_RESOURCE_UPDATES)
             .setSmallIcon(R.drawable.ic_notification_sms)
-            .setContentTitle(context.getString(R.string.sys_resource_update_available_title))
+            .setContentTitle(localized.getString(R.string.sys_resource_update_available_title))
             .setContentText(contentText)
             .setStyle(NotificationCompat.BigTextStyle().bigText(contentText))
             .setSubText(
-                context.getString(
+                localized.getString(
                     R.string.sys_resource_update_available_subtext,
                     detail.modelVersion,
                     detail.ruleVersion,

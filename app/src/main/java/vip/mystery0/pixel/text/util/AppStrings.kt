@@ -10,15 +10,16 @@ object AppStrings {
     private lateinit var appContext: Context
 
     fun init(context: Context) {
-        // 保留传入的本地化上下文，避免回退为未应用语言配置的原始 Application。
-        appContext = context
+        // 保留应用上下文并在读取时按当前应用语言解析，避免后台 Worker 或语言切换后读到过期配置。
+        appContext = context.applicationContext ?: context
     }
 
     fun get(@StringRes resId: Int, vararg formatArgs: Any): String {
+        val localized = AppLocaleManager.localizedContext(appContext)
         return if (formatArgs.isEmpty()) {
-            appContext.getString(resId)
+            localized.getString(resId)
         } else {
-            appContext.getString(resId, *formatArgs)
+            localized.getString(resId, *formatArgs)
         }
     }
 }

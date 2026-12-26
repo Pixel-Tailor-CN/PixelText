@@ -95,11 +95,31 @@ object AppLocaleManager {
 
     fun localizedContext(context: Context): Context {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val localeManager = context.getSystemService(LocaleManager::class.java)
+            val appLocales = localeManager?.applicationLocales
+            if (appLocales != null && !appLocales.isEmpty) {
+                val currentLocales = context.resources.configuration.locales
+                if (matchesPrimaryLocale(currentLocales, appLocales)) {
+                    return context
+                }
+                val config = Configuration(context.resources.configuration).apply {
+                    setLocales(appLocales)
+                }
+                return context.createConfigurationContext(config)
+            }
             return context
         }
         val language = readLegacyLanguage(context)
         syncLegacyDefaultLocale(language)
         return createLocaleContext(context, language)
+    }
+
+    private fun matchesPrimaryLocale(current: LocaleList, target: LocaleList): Boolean {
+        if (current.isEmpty || target.isEmpty) return false
+        val currentPrimary = current[0] ?: return false
+        val targetPrimary = target[0] ?: return false
+        return currentPrimary.language.equals(targetPrimary.language, ignoreCase = true) &&
+            currentPrimary.country.equals(targetPrimary.country, ignoreCase = true)
     }
 
     private fun readLegacyLanguage(context: Context): AppLanguage {
@@ -109,7 +129,7 @@ object AppLocaleManager {
     }
 
     private fun resolveTargetLocale(language: AppLanguage): Locale? = when (language) {
-        AppLanguage.SYSTEM -> null
+        AppLanguage.SYSTEM -> Resources.getSystem().configuration.locales[0]
         AppLanguage.ENGLISH -> Locale.ENGLISH
         AppLanguage.SIMPLIFIED_CHINESE -> Locale.SIMPLIFIED_CHINESE
     }

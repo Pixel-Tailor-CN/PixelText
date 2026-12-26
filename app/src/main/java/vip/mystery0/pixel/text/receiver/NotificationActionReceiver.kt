@@ -143,17 +143,18 @@ class NotificationActionReceiver : BroadcastReceiver(), KoinComponent {
                     markThreadAsReadAsync(context, threadId)
                     val sent = sendSmsReply(context, notificationId, address, replyText)
                     // 发送后必须更新通知，否则系统会一直显示转圈进度条
+                    val localized = vip.mystery0.pixel.text.util.AppLocaleManager.localizedContext(context)
                     if (sent) {
                         updateNotificationAfterReply(
                             context = context,
                             notificationId = notificationId,
-                            statusText = context.getString(R.string.sys_notification_reply_sending)
+                            statusText = localized.getString(R.string.sys_notification_reply_sending)
                         )
                     } else {
                         updateNotificationAfterReply(
                             context = context,
                             notificationId = notificationId,
-                            statusText = context.getString(R.string.notification_reply_failed)
+                            statusText = localized.getString(R.string.notification_reply_failed)
                         )
                     }
                 } else {
@@ -448,10 +449,11 @@ class NotificationActionReceiver : BroadcastReceiver(), KoinComponent {
 
         val success = state.firstError == Activity.RESULT_OK
         updateReplySendResult(context, messageUri, state.firstError, success)
+        val localized = vip.mystery0.pixel.text.util.AppLocaleManager.localizedContext(context)
         updateNotificationAfterReply(
             context = context,
             notificationId = notificationId,
-            statusText = context.getString(
+            statusText = localized.getString(
                 if (success) R.string.notification_reply_sent
                 else R.string.notification_reply_failed
             )
