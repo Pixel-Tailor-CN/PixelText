@@ -28,6 +28,7 @@ interface MessageRepository {
         offset: Int,
         contentFilter: ConversationContentFilter = ConversationContentFilter.ALL,
     ): Flow<List<MessageModel>>
+    suspend fun getLatestReceivedSubId(threadId: Long, contentFilter: ConversationContentFilter): Int?
     suspend fun archiveConversations(conversations: List<ConversationModel>)
     suspend fun unarchiveThreads(threadIds: Set<Long>)
     suspend fun deleteThreads(threadIds: Set<Long>)

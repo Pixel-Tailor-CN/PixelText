@@ -72,6 +72,9 @@ class ConversationDetailViewModel(
     private val _uiState = MutableStateFlow<MessageUiState>(MessageUiState.Loading)
     val uiState: StateFlow<MessageUiState> = _uiState.asStateFlow()
 
+    private val _latestReceivedSubId = MutableStateFlow<Int?>(null)
+    val latestReceivedSubId: StateFlow<Int?> = _latestReceivedSubId.asStateFlow()
+
     private val _address = MutableStateFlow("")
     val address: StateFlow<String> = _address.asStateFlow()
     private val _conversationTitle = MutableStateFlow("")
@@ -189,13 +192,14 @@ class ConversationDetailViewModel(
         currentThreadId = threadId
         mirrorThreadId.value = threadId
         currentContentFilter = contentFilter
+        _latestReceivedSubId.value = null
         _messages.clear()
         readRequested.clear()
         _newMessageKeys.value = emptySet()
         offset = 0
         hasMore = true
 
-        if (threadId == -1L) {
+        if (threadId < 0) {
             // 新会话，没有历史消息
             _uiState.value = MessageUiState.Success(emptyList())
         } else {
@@ -265,6 +269,19 @@ class ConversationDetailViewModel(
                 "message load started source=$source generation=$generation offset=$requestedOffset limit=$requestedLimit"
             )
             try {
+                // 首屏和刷新都从最新消息开始，翻阅历史时无需重复查询。
+                if (requestedOffset == 0) {
+                    val subId = try {
+                        repository.getLatestReceivedSubId(threadId, filter)
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: Exception) {
+                        Log.w(TAG, "received sim lookup failed error=${error.javaClass.simpleName}")
+                        null
+                    }
+                    if (generation != loadVersion) return@launch
+                    _latestReceivedSubId.value = subId
+                }
                 val rows = repository.getMessagesByThread(
                     threadId, requestedLimit, requestedOffset, filter,
                 ).first()

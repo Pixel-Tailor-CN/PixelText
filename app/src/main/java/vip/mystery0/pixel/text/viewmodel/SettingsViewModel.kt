@@ -128,6 +128,14 @@ class SettingsViewModel(
         return true
     }
 
+    fun setReplyFollowReceivedSimEnabled(enabled: Boolean) {
+        settingsRepository.setReplyFollowReceivedSimEnabled(enabled)
+    }
+
+    fun setNotificationReplyFollowReceivedSimEnabled(enabled: Boolean) {
+        settingsRepository.setNotificationReplyFollowReceivedSimEnabled(enabled)
+    }
+
     fun setUnreadBadgeEnabled(enabled: Boolean) {
         settingsRepository.setUnreadBadgeEnabled(enabled)
     }

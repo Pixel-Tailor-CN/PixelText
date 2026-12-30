@@ -90,7 +90,7 @@
     <string name="settings_current_category_cd">Current category</string>
 
     <!-- SettingsScreen: Category summaries & notices -->
-    <string name="settings_summary_messages">Smart cards, OTPs, and MMS</string>
+    <string name="settings_summary_messages">Smart cards, OTPs, replies, and MMS</string>
     <string name="settings_summary_spam_model_and_keywords_single">Model enabled · %1$d keyword</string>
     <string name="settings_summary_spam_model_and_keywords_plural">Model enabled · %1$d keywords</string>
     <string name="settings_summary_spam_model_only">On-device model enabled</string>
@@ -122,6 +122,9 @@
     <string name="settings_otp_retention_days_plural">%1$d days</string>
     <string name="settings_otp_retention_days_disabled_single">%1$d day · Active when auto-delete is enabled</string>
     <string name="settings_otp_retention_days_disabled_plural">%1$d days · Active when auto-delete is enabled</string>
+    <string name="settings_section_message_replies">Replies</string>
+    <string name="settings_reply_follow_received_sim_title">Use receiving SIM for conversation replies</string>
+    <string name="settings_reply_follow_received_sim_summary">Default to the SIM that received the latest incoming message in this conversation. When off, use the default SMS SIM.</string>
     <string name="settings_section_mms">MMS</string>
     <string name="settings_auto_download_mms_title">Auto-download MMS</string>
     <string name="settings_auto_download_mms_summary">May use mobile data</string>
@@ -160,6 +163,8 @@
     <string name="settings_section_display_notifications">Notifications</string>
     <string name="settings_notification_icon_title">Notification icon</string>
     <string name="settings_notification_actions_title">Notification quick actions</string>
+    <string name="settings_notification_reply_follow_received_sim_title">Use receiving SIM for notification replies</string>
+    <string name="settings_notification_reply_follow_received_sim_summary">Reply from the SIM that received the message. When off, use the default SMS SIM.</string>
     <string name="settings_otp_quick_copy_title">OTP quick copy in notifications</string>
     <string name="settings_otp_hide_lockscreen_title">Hide OTP on lock screen</string>
     <string name="settings_otp_hide_lockscreen_summary">Hide code content and copy action on lock screen</string>

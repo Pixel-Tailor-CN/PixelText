@@ -34,6 +34,8 @@ internal val PORTABLE_PREFERENCE_SHAPES: List<PortablePreference> = buildList {
     bool("hide_verification_code_on_lock_screen_enabled", true)
     bool("show_verification_code_content_by_default", true)
     bool("verification_code_auto_delete_enabled", false)
+    bool(AppSettingsKeys.KEY_REPLY_FOLLOW_RECEIVED_SIM, AppSettingsKeys.DEFAULT_REPLY_FOLLOW_RECEIVED_SIM)
+    bool(AppSettingsKeys.KEY_NOTIFICATION_REPLY_FOLLOW_RECEIVED_SIM, AppSettingsKeys.DEFAULT_NOTIFICATION_REPLY_FOLLOW_RECEIVED_SIM)
     bool("unread_badge_enabled", true)
     bool("auto_hide_bottom_bar_enabled", true)
     bool("resource_auto_check_enabled", false)
@@ -64,8 +66,10 @@ internal val PORTABLE_PREFERENCE_SHAPES: List<PortablePreference> = buildList {
     }
 }
 
-/** 兼容旧版备份：新增的删除按钮与快捷操作开关在旧备份中允许缺失，恢复时回退默认值。 */
+/** 兼容旧版备份：允许旧备份缺少后续新增的偏好，恢复时回退默认值。 */
 internal val OPTIONAL_PORTABLE_PREFERENCE_KEYS: Set<String> = buildSet {
+    add(AppSettingsKeys.KEY_REPLY_FOLLOW_RECEIVED_SIM)
+    add(AppSettingsKeys.KEY_NOTIFICATION_REPLY_FOLLOW_RECEIVED_SIM)
     add(NotificationQuickActionType.DELETE.preferenceLabelKey())
     add(NotificationQuickActionType.DELETE.preferenceOrderKey())
     NotificationQuickActionType.entries.forEach { add(it.preferenceEnabledKey()) }

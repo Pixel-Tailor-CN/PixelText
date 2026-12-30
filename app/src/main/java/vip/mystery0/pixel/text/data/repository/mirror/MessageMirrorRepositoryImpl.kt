@@ -21,6 +21,7 @@ import vip.mystery0.pixel.text.domain.model.MessageModel
 import vip.mystery0.pixel.text.domain.model.mirror.*
 import vip.mystery0.pixel.text.domain.model.search.MessageSearchBatch
 import vip.mystery0.pixel.text.domain.model.search.MessageSearchRequest
+import vip.mystery0.pixel.text.domain.repository.ConversationContentFilter
 import vip.mystery0.pixel.text.domain.repository.MessageMirrorRepository
 import vip.mystery0.pixel.text.util.AppStrings
 
@@ -38,16 +39,22 @@ class MessageMirrorRepositoryImpl(
         dao.observeMessage(key.transport.name, key.sourceId).map { it?.toModel() }
             .distinctUntilChanged().flowOn(Dispatchers.IO)
 
+    private fun ConversationContentFilter.toDaoFilter(): Int = when (this) {
+        ConversationContentFilter.ALL -> 0
+        ConversationContentFilter.NORMAL -> 1
+        ConversationContentFilter.SPAM -> 2
+    }
+
     override suspend fun queryThreadMessages(threadId: Long, limit: Int, offset: Int,
-        filter: vip.mystery0.pixel.text.domain.repository.ConversationContentFilter): List<MirrorMessageModel> =
+        filter: ConversationContentFilter): List<MirrorMessageModel> =
         withContext(Dispatchers.IO) {
             require(limit >= 0 && offset >= 0)
-            val filterValue = when (filter) {
-                vip.mystery0.pixel.text.domain.repository.ConversationContentFilter.ALL -> 0
-                vip.mystery0.pixel.text.domain.repository.ConversationContentFilter.NORMAL -> 1
-                vip.mystery0.pixel.text.domain.repository.ConversationContentFilter.SPAM -> 2
-            }
-            dao.threadPage(threadId, filterValue, limit, offset).map { it.toModel() }
+            dao.threadPage(threadId, filter.toDaoFilter(), limit, offset).map { it.toModel() }
+        }
+
+    override suspend fun queryLatestReceivedSubId(threadId: Long, filter: ConversationContentFilter): Int? =
+        withContext(Dispatchers.IO) {
+            dao.latestReceivedSubId(threadId, filter.toDaoFilter())?.takeIf { it >= 0 }
         }
 
     override fun observeMmsMessages(): Flow<List<MirrorMessageModel>> =

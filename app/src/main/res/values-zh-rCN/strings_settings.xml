@@ -90,7 +90,7 @@
     <string name="settings_current_category_cd">当前分类</string>
 
     <!-- SettingsScreen: Category summaries & notices -->
-    <string name="settings_summary_messages">智能卡片、验证码管理与彩信</string>
+    <string name="settings_summary_messages">智能卡片、验证码、回复与彩信</string>
     <string name="settings_summary_spam_model_and_keywords_single">模型识别已开启 · %1$d 个关键词</string>
     <string name="settings_summary_spam_model_and_keywords_plural">模型识别已开启 · %1$d 个关键词</string>
     <string name="settings_summary_spam_model_only">本地模型识别已开启</string>
@@ -122,6 +122,9 @@
     <string name="settings_otp_retention_days_plural">%1$d 天</string>
     <string name="settings_otp_retention_days_disabled_single">%1$d 天 · 开启自动删除后生效</string>
     <string name="settings_otp_retention_days_disabled_plural">%1$d 天 · 开启自动删除后生效</string>
+    <string name="settings_section_message_replies">回复</string>
+    <string name="settings_reply_follow_received_sim_title">会话回复默认跟随收件卡</string>
+    <string name="settings_reply_follow_received_sim_summary">默认用本会话最近一条收件消息的 SIM 卡回复。关闭后使用系统默认短信卡。</string>
     <string name="settings_section_mms">彩信</string>
     <string name="settings_auto_download_mms_title">自动下载彩信</string>
     <string name="settings_auto_download_mms_summary">可能使用移动数据</string>
@@ -160,6 +163,8 @@
     <string name="settings_section_display_notifications">短信通知</string>
     <string name="settings_notification_icon_title">短信通知图标</string>
     <string name="settings_notification_actions_title">通知快捷操作</string>
+    <string name="settings_notification_reply_follow_received_sim_title">通知栏快捷回复跟随收件卡</string>
+    <string name="settings_notification_reply_follow_received_sim_summary">用收到这条消息的 SIM 卡快捷回复。关闭后使用系统默认短信卡。</string>
     <string name="settings_otp_quick_copy_title">验证码通知快捷复制</string>
     <string name="settings_otp_hide_lockscreen_title">锁屏时隐藏验证码</string>
     <string name="settings_otp_hide_lockscreen_summary">锁屏通知中隐藏验证码内容和复制操作</string>

@@ -3,6 +3,7 @@ package vip.mystery0.pixel.text.worker
 import androidx.core.net.toUri
 import android.content.Context
 import android.content.Intent
+import android.provider.Telephony
 import android.util.Log
 import androidx.work.CoroutineWorker
 import androidx.work.OneTimeWorkRequestBuilder
@@ -17,6 +18,7 @@ import vip.mystery0.pixel.text.BuildConfig
 import vip.mystery0.pixel.text.R
 import vip.mystery0.pixel.text.data.repository.SenderProfileRepository
 import vip.mystery0.pixel.text.data.source.ContactDataSource
+import vip.mystery0.pixel.text.data.source.queryMessageWithSubscription
 import vip.mystery0.pixel.text.domain.repository.MessageRepository
 import vip.mystery0.pixel.text.domain.settings.AppSettingsRepository
 import vip.mystery0.pixel.text.domain.settings.SpamAutoAction
@@ -82,13 +84,17 @@ class SpamDetectionWorker(
         spamRepository.ensureReady()
         val messageId = inputData.getLong(KEY_MESSAGE_ID, -1L)
         if (messageId < 0) return Result.failure()
-        val messageUri = android.content.ContentUris.withAppendedId(android.provider.Telephony.Sms.CONTENT_URI, messageId).toString()
+        val messageUri = android.content.ContentUris.withAppendedId(Telephony.Sms.CONTENT_URI, messageId).toString()
         // 正文保留在 Provider；既避免 Data 的 10KB 限制，也不使用已删除或替换的旧正文。
-        val row = applicationContext.contentResolver.query(
-            messageUri.toUri(), arrayOf("thread_id", "address", "body", "date", "type"), null, null, null,
-        )?.use { cursor ->
-            if (!cursor.moveToFirst() || cursor.getInt(4) != android.provider.Telephony.Sms.MESSAGE_TYPE_INBOX) null
-            else IncomingSms(cursor.getLong(0), cursor.getString(1).orEmpty(), cursor.getString(2).orEmpty(), cursor.getLong(3))
+        val row = applicationContext.contentResolver.queryMessageWithSubscription(
+            messageUri.toUri(), arrayOf("thread_id", "address", "body", "date", "type"),
+            Telephony.Sms.SUBSCRIPTION_ID,
+        ) { cursor, subscriptionId ->
+            if (cursor.getInt(4) != Telephony.Sms.MESSAGE_TYPE_INBOX) null
+            else IncomingSms(
+                cursor.getLong(0), cursor.getString(1).orEmpty(), cursor.getString(2).orEmpty(),
+                cursor.getLong(3), subscriptionId,
+            )
         } ?: return Result.success()
         if (row.threadId != inputData.getLong(KEY_THREAD_ID, -1L)) return Result.success()
         val expectedDate = inputData.getLong(KEY_MESSAGE_DATE, -1L)
@@ -157,6 +163,7 @@ class SpamDetectionWorker(
                     isSpam = isSpam,
                     deferNotification = deferNotification,
                     messageUri = messageUri,
+                    subscriptionId = row.subscriptionId,
                 )
                 if (allowed || keywordMatched || (score != null && score >= 0f)) {
                     notifySpamResult(
@@ -211,7 +218,8 @@ class SpamDetectionWorker(
         content: String,
         isSpam: Boolean,
         deferNotification: Boolean,
-        messageUri: String?
+        messageUri: String?,
+        subscriptionId: Int,
     ) {
         if (sender.isBlank()) return
         if (deferNotification && isSpam) return
@@ -227,6 +235,7 @@ class SpamDetectionWorker(
             body = notificationBody,
             threadId = threadId,
             messageUri = messageUri,
+            subscriptionId = subscriptionId,
             displaySender = contactDataSource.getDisplayName(sender)
                 ?: profile?.displayName
                 ?: sender,
@@ -236,7 +245,13 @@ class SpamDetectionWorker(
         )
     }
 
-    private data class IncomingSms(val threadId: Long, val sender: String, val content: String, val date: Long)
+    private data class IncomingSms(
+        val threadId: Long,
+        val sender: String,
+        val content: String,
+        val date: Long,
+        val subscriptionId: Int,
+    )
 
     private fun notifySpamResult(messageId: Long, threadId: Long, score: Float) {
         val intent = Intent(ACTION_SPAM_DETECTED).apply {

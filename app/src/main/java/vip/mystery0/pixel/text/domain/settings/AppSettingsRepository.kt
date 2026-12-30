@@ -23,6 +23,10 @@ data class AppSettings(
         AppSettingsKeys.DEFAULT_VERIFICATION_CODE_AUTO_DELETE_ENABLED,
     val verificationCodeRetentionDays: Int =
         AppSettingsKeys.DEFAULT_VERIFICATION_CODE_RETENTION_DAYS,
+    val replyFollowReceivedSimEnabled: Boolean =
+        AppSettingsKeys.DEFAULT_REPLY_FOLLOW_RECEIVED_SIM,
+    val notificationReplyFollowReceivedSimEnabled: Boolean =
+        AppSettingsKeys.DEFAULT_NOTIFICATION_REPLY_FOLLOW_RECEIVED_SIM,
     val unreadBadgeEnabled: Boolean = AppSettingsKeys.DEFAULT_UNREAD_BADGE_ENABLED,
     val autoHideBottomBarEnabled: Boolean = AppSettingsKeys.DEFAULT_AUTO_HIDE_BOTTOM_BAR_ENABLED,
     val navigationTransitionStyle: NavigationTransitionStyle =
@@ -104,6 +108,8 @@ interface AppSettingsRepository {
     fun setShowVerificationCodeContentByDefault(enabled: Boolean)
     fun setVerificationCodeAutoDeleteEnabled(enabled: Boolean)
     fun setVerificationCodeRetentionDays(days: Int)
+    fun setReplyFollowReceivedSimEnabled(enabled: Boolean)
+    fun setNotificationReplyFollowReceivedSimEnabled(enabled: Boolean)
     fun setUnreadBadgeEnabled(enabled: Boolean)
     fun setAutoHideBottomBarEnabled(enabled: Boolean)
     fun setNavigationTransitionStyle(style: NavigationTransitionStyle)
@@ -132,6 +138,8 @@ interface AppSettingsRepository {
     fun isShowVerificationCodeContentByDefault(): Boolean
     fun isVerificationCodeAutoDeleteEnabled(): Boolean
     fun getVerificationCodeRetentionDays(): Int
+    fun isReplyFollowReceivedSimEnabled(): Boolean
+    fun isNotificationReplyFollowReceivedSimEnabled(): Boolean
     fun isUnreadBadgeEnabled(): Boolean
     fun isAutoHideBottomBarEnabled(): Boolean
     fun getNavigationTransitionStyle(): NavigationTransitionStyle
@@ -169,6 +177,8 @@ object AppSettingsKeys {
     const val KEY_VERIFICATION_CODE_AUTO_DELETE_ENABLED =
         "verification_code_auto_delete_enabled"
     const val KEY_VERIFICATION_CODE_RETENTION_DAYS = "verification_code_retention_days"
+    const val KEY_REPLY_FOLLOW_RECEIVED_SIM = "reply_follow_received_sim"
+    const val KEY_NOTIFICATION_REPLY_FOLLOW_RECEIVED_SIM = "notification_reply_follow_received_sim"
     const val KEY_UNREAD_BADGE_ENABLED = "unread_badge_enabled"
     const val KEY_AUTO_HIDE_BOTTOM_BAR_ENABLED = "auto_hide_bottom_bar_enabled"
     const val KEY_NAVIGATION_TRANSITION_STYLE = "navigation_transition_style"
@@ -213,6 +223,8 @@ object AppSettingsKeys {
     const val DEFAULT_VERIFICATION_CODE_RETENTION_DAYS = 7
     const val MIN_VERIFICATION_CODE_RETENTION_DAYS = 1
     const val MAX_VERIFICATION_CODE_RETENTION_DAYS = 365
+    const val DEFAULT_REPLY_FOLLOW_RECEIVED_SIM = true
+    const val DEFAULT_NOTIFICATION_REPLY_FOLLOW_RECEIVED_SIM = true
     const val DEFAULT_UNREAD_BADGE_ENABLED = true
     const val DEFAULT_AUTO_HIDE_BOTTOM_BAR_ENABLED = true
     val DEFAULT_NAVIGATION_TRANSITION_STYLE = NavigationTransitionStyle.DEFAULT

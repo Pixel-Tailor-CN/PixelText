@@ -25,7 +25,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -85,6 +85,7 @@ fun MessageComposer(
     retryOfRequestId: String? = null,
     existingDraftId: String? = null,
     isExternalInput: Boolean = false,
+    preferredSubId: Int? = null,
     showRecipient: Boolean = false,
     sessionKey: String = recipient,
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainer,
@@ -141,7 +142,11 @@ fun MessageComposer(
     )
     val media = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> viewModel.importAttachments(uris) }
     LaunchedEffect(viewModel) {
-        viewModel.open(recipient, initialBody, initialSubject, initialUris, inputError, retryOfRequestId, existingDraftId, isExternalInput)
+        viewModel.open(recipient, initialBody, initialSubject, initialUris, inputError, retryOfRequestId,
+            existingDraftId, isExternalInput, preferredSubId)
+    }
+    LaunchedEffect(viewModel, preferredSubId) {
+        viewModel.updatePreferredSubscription(preferredSubId)
     }
     LaunchedEffect(state.accepted) {
         if (state.accepted) {
@@ -330,7 +335,8 @@ fun MessageComposer(
         }
         // 只有一张卡时不需要选择，直接显示当前 SIM，避免多点一次。
         val currentSim = state.sims.firstOrNull { it.subscriptionId == draft?.subscriptionId }
-        val canChooseSim = state.simPermissionGranted && state.sims.size > 1
+        val canChooseSim = state.simPermissionGranted &&
+            (state.sims.size > 1 || (currentSim == null && state.sims.isNotEmpty()))
         val metaLabelStyle = MaterialTheme.typography.labelSmall.copy(
             platformStyle = PlatformTextStyle(includeFontPadding = false),
         )
@@ -492,14 +498,12 @@ fun MessageComposer(
                     val selected = card.subscriptionId == currentId
                     Row(
                         modifier = Modifier.fillMaxWidth()
-                            .toggleable(
-                                value = selected,
+                            .selectable(
+                                selected = selected,
                                 role = Role.RadioButton,
-                                onValueChange = { checked ->
-                                    if (checked) {
-                                        simSheet = false
-                                        viewModel.edit { it.copy(subscriptionId = card.subscriptionId) }
-                                    }
+                                onClick = {
+                                    simSheet = false
+                                    viewModel.selectSim(card.subscriptionId)
                                 },
                             )
                             .background(

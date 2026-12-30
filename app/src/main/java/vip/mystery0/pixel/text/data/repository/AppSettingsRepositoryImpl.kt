@@ -117,6 +117,14 @@ class AppSettingsRepositoryImpl(context: Context) : AppSettingsRepository {
         }
     }
 
+    override fun setReplyFollowReceivedSimEnabled(enabled: Boolean) {
+        updatePrefs { putBoolean(AppSettingsKeys.KEY_REPLY_FOLLOW_RECEIVED_SIM, enabled) }
+    }
+
+    override fun setNotificationReplyFollowReceivedSimEnabled(enabled: Boolean) {
+        updatePrefs { putBoolean(AppSettingsKeys.KEY_NOTIFICATION_REPLY_FOLLOW_RECEIVED_SIM, enabled) }
+    }
+
     override fun setUnreadBadgeEnabled(enabled: Boolean) {
         updatePrefs { putBoolean(AppSettingsKeys.KEY_UNREAD_BADGE_ENABLED, enabled) }
     }
@@ -277,6 +285,18 @@ class AppSettingsRepositoryImpl(context: Context) : AppSettingsRepository {
             AppSettingsKeys.MAX_VERIFICATION_CODE_RETENTION_DAYS,
         )
 
+    override fun isReplyFollowReceivedSimEnabled(): Boolean =
+        prefs.getBoolean(
+            AppSettingsKeys.KEY_REPLY_FOLLOW_RECEIVED_SIM,
+            AppSettingsKeys.DEFAULT_REPLY_FOLLOW_RECEIVED_SIM,
+        )
+
+    override fun isNotificationReplyFollowReceivedSimEnabled(): Boolean =
+        prefs.getBoolean(
+            AppSettingsKeys.KEY_NOTIFICATION_REPLY_FOLLOW_RECEIVED_SIM,
+            AppSettingsKeys.DEFAULT_NOTIFICATION_REPLY_FOLLOW_RECEIVED_SIM,
+        )
+
     override fun isUnreadBadgeEnabled(): Boolean =
         prefs.getBoolean(
             AppSettingsKeys.KEY_UNREAD_BADGE_ENABLED,
@@ -410,6 +430,8 @@ class AppSettingsRepositoryImpl(context: Context) : AppSettingsRepository {
                 isShowVerificationCodeContentByDefault(),
             verificationCodeAutoDeleteEnabled = isVerificationCodeAutoDeleteEnabled(),
             verificationCodeRetentionDays = getVerificationCodeRetentionDays(),
+            replyFollowReceivedSimEnabled = isReplyFollowReceivedSimEnabled(),
+            notificationReplyFollowReceivedSimEnabled = isNotificationReplyFollowReceivedSimEnabled(),
             unreadBadgeEnabled = isUnreadBadgeEnabled(),
             autoHideBottomBarEnabled = isAutoHideBottomBarEnabled(),
             navigationTransitionStyle = getNavigationTransitionStyle(),

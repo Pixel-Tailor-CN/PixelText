@@ -492,6 +492,17 @@ fun SettingsScreen(
                     )
                 },
             )))
+            add(SettingsSection("message_replies", resources.getString(R.string.settings_section_message_replies), listOf(
+                SettingsEntry("reply_follow_received_sim") {
+                    SwitchPreference(
+                        value = settings.replyFollowReceivedSimEnabled,
+                        onValueChange = viewModel::setReplyFollowReceivedSimEnabled,
+                        title = { Text(stringResource(R.string.settings_reply_follow_received_sim_title)) },
+                        summary = { Text(stringResource(R.string.settings_reply_follow_received_sim_summary)) },
+                        icon = { Icon(Icons.Rounded.SimCard, contentDescription = null) },
+                    )
+                },
+            )))
             add(SettingsSection("message_mms", resources.getString(R.string.settings_section_mms), listOf(
                 SettingsEntry("auto_download_mms") {
                     SwitchPreference(
@@ -676,6 +687,15 @@ fun SettingsScreen(
                         },
                         showChevron = true,
                         onClick = onNavigateToNotificationActions
+                    )
+                },
+                SettingsEntry("notification_reply_follow_received_sim") {
+                    SwitchPreference(
+                        value = settings.notificationReplyFollowReceivedSimEnabled,
+                        onValueChange = viewModel::setNotificationReplyFollowReceivedSimEnabled,
+                        title = { Text(stringResource(R.string.settings_notification_reply_follow_received_sim_title)) },
+                        summary = { Text(stringResource(R.string.settings_notification_reply_follow_received_sim_summary)) },
+                        icon = { Icon(Icons.Rounded.SimCard, contentDescription = null) },
                     )
                 },
             )))

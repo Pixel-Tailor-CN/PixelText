@@ -142,6 +142,7 @@ class SmsReceiver : BroadcastReceiver(), KoinComponent {
                                     SmsNotificationHelper.showSmsNotification(
                                         context = context, sender = sender, body = body, threadId = threadId,
                                         messageUri = insertedUri?.toString(),
+                                        subscriptionId = subId,
                                         displaySender = contactDataSource.getDisplayName(sender) ?: profile?.displayName ?: sender,
                                         avatarPath = profile?.avatarPath,
                                     )
@@ -159,7 +160,10 @@ class SmsReceiver : BroadcastReceiver(), KoinComponent {
                                     } catch (error: Exception) {
                                         Log.e(TAG, "spam scheduling failed message_id=$messageId", error)
                                         if (deferNotification) runCatching {
-                                            SmsNotificationHelper.showSmsNotification(context, sender, body, threadId, insertedUri.toString())
+                                            SmsNotificationHelper.showSmsNotification(
+                                                context, sender, body, threadId, insertedUri.toString(),
+                                                subscriptionId = subId,
+                                            )
                                         }
                                     }
                                 }

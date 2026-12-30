@@ -32,8 +32,10 @@ import org.koin.core.component.inject
 import vip.mystery0.pixel.text.BuildConfig
 import vip.mystery0.pixel.text.R
 import vip.mystery0.pixel.text.domain.repository.MessageRepository
+import vip.mystery0.pixel.text.domain.settings.AppSettingsRepository
 import vip.mystery0.pixel.text.notification.SmsNotificationHelper
 import vip.mystery0.pixel.text.smartspacer.SmartspacerIntegration
+import vip.mystery0.pixel.text.util.SimInfoProvider
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -44,6 +46,7 @@ import java.util.concurrent.atomic.AtomicInteger
  */
 class NotificationActionReceiver : BroadcastReceiver(), KoinComponent {
     private val messageRepository: MessageRepository by inject()
+    private val settingsRepository: AppSettingsRepository by inject()
 
     companion object {
         private const val TAG = "NotificationActionReceiver"
@@ -80,6 +83,7 @@ class NotificationActionReceiver : BroadcastReceiver(), KoinComponent {
 
         /** Intent extra：回复目标的手机号 / 发件人地址 */
         const val EXTRA_REPLY_ADDRESS = "extra_reply_address"
+        const val EXTRA_REPLY_SUBSCRIPTION_ID = "extra_reply_subscription_id"
 
         /** Intent extra：待复制的验证码 */
         const val EXTRA_VERIFICATION_CODE = "extra_verification_code"
@@ -141,7 +145,10 @@ class NotificationActionReceiver : BroadcastReceiver(), KoinComponent {
 
                 if (!replyText.isNullOrBlank() && !address.isNullOrBlank()) {
                     markThreadAsReadAsync(context, threadId)
-                    val sent = sendSmsReply(context, notificationId, address, replyText)
+                    val replySubId = intent.getIntExtra(
+                        EXTRA_REPLY_SUBSCRIPTION_ID, SubscriptionManager.INVALID_SUBSCRIPTION_ID,
+                    )
+                    val sent = sendSmsReply(context, notificationId, address, replyText, replySubId)
                     // 发送后必须更新通知，否则系统会一直显示转圈进度条
                     val localized = vip.mystery0.pixel.text.util.AppLocaleManager.localizedContext(context)
                     if (sent) {
@@ -158,7 +165,7 @@ class NotificationActionReceiver : BroadcastReceiver(), KoinComponent {
                         )
                     }
                 } else {
-                    Log.w(TAG, "reply skipped: replyText=$replyText, address=$address")
+                    Log.w(TAG, "reply skipped reason=missing_text_or_address")
                     cancelNotification(context, notificationId)
                 }
             }
@@ -263,6 +270,28 @@ class NotificationActionReceiver : BroadcastReceiver(), KoinComponent {
         }
     }
 
+    private fun resolveReplyManager(context: Context, replySubId: Int): Pair<SmsManager, Int> {
+        val base = context.getSystemService(SmsManager::class.java)
+        if (settingsRepository.isNotificationReplyFollowReceivedSimEnabled() &&
+            replySubId != SubscriptionManager.INVALID_SUBSCRIPTION_ID && replySubId >= 0
+        ) {
+            val canReadSims = ContextCompat.checkSelfPermission(
+                context, Manifest.permission.READ_PHONE_STATE,
+            ) == PackageManager.PERMISSION_GRANTED
+            try {
+                if (!canReadSims || SimInfoProvider.getActiveSimList(context).any { it.subscriptionId == replySubId }) {
+                    return base.createForSubscriptionId(replySubId) to replySubId
+                }
+            } catch (error: RuntimeException) {
+                Log.w(TAG, "reply sim unavailable error=${error.javaClass.simpleName}")
+            }
+        }
+        // 仅在发送前回退，避免平台已接收发送请求后重复发送。
+        val defaultSubId = SubscriptionManager.getDefaultSmsSubscriptionId()
+        val manager = if (defaultSubId >= 0) base.createForSubscriptionId(defaultSubId) else base
+        return manager to defaultSubId
+    }
+
     /**
      * 使用 [SmsManager] 发送回复短信，自动处理超过 160 字符的长短信分段。
      *
@@ -275,26 +304,20 @@ class NotificationActionReceiver : BroadcastReceiver(), KoinComponent {
         context: Context,
         notificationId: Int,
         recipient: String,
-        text: String
+        text: String,
+        replySubId: Int,
     ): Boolean {
         val roles = context.getSystemService(RoleManager::class.java)
         if (roles?.isRoleHeld(RoleManager.ROLE_SMS) != true ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED
         ) {
-            Log.w(TAG, "reply skipped: sms role or send permission unavailable")
+            Log.w(TAG, "reply skipped reason=missing_role_or_send_permission")
             return false
         }
         var messageUri: Uri? = null
         return try {
-            val defaultSubId = SubscriptionManager.getDefaultSmsSubscriptionId()
-            val baseSmsManager: SmsManager = context.getSystemService(SmsManager::class.java)
-            val smsManager = if (defaultSubId != SubscriptionManager.INVALID_SUBSCRIPTION_ID) {
-                baseSmsManager.createForSubscriptionId(defaultSubId)
-            } else {
-                Log.w(TAG, "default sms subscription unavailable, using system sms manager")
-                baseSmsManager
-            }
-            messageUri = saveReplyOutboxToDb(context, recipient, text, defaultSubId)
+            val (smsManager, resolvedSubId) = resolveReplyManager(context, replySubId)
+            messageUri = saveReplyOutboxToDb(context, recipient, text, resolvedSubId)
             val requestId = replyRequestCounter.incrementAndGet()
 
             val parts = smsManager.divideMessage(text)
@@ -359,7 +382,7 @@ class NotificationActionReceiver : BroadcastReceiver(), KoinComponent {
             }
             true
         } catch (e: Exception) {
-            Log.e(TAG, "failed to send reply to $recipient", e)
+            Log.e(TAG, "reply send failed error=${e.javaClass.simpleName}")
             updateReplySendResult(
                 context = context,
                 messageUri = messageUri?.toString(),
@@ -371,7 +394,7 @@ class NotificationActionReceiver : BroadcastReceiver(), KoinComponent {
     }
 
     /**
-     * 将已发出的短信写入系统 SMS 数据库的 Sent 目录（content://sms/sent）。
+     * 按实际发送卡写入系统短信发件箱，待发送结果回执更新状态。
      *
      * 作为默认短信应用，[SmsManager] 只负责发送无线信号，数据库持久化由应用自行负责。
      * 不写入数据库会导致：其他短信应用看不到、本应用重启后记录丢失、对话 thread_id 无法正确关联。
@@ -392,13 +415,13 @@ class NotificationActionReceiver : BroadcastReceiver(), KoinComponent {
                 put(Telephony.Sms.READ, 1)
                 put(Telephony.Sms.SEEN, 1)
                 put(Telephony.Sms.TYPE, Telephony.Sms.MESSAGE_TYPE_OUTBOX)
-                if (subId != SubscriptionManager.INVALID_SUBSCRIPTION_ID) {
+                if (subId != SubscriptionManager.INVALID_SUBSCRIPTION_ID && subId >= 0) {
                     put(Telephony.Sms.SUBSCRIPTION_ID, subId)
                 }
             }
             return context.contentResolver.insert(Telephony.Sms.CONTENT_URI, values)
         } catch (e: Exception) {
-            Log.e(TAG, "failed to save reply outbox message", e)
+            Log.e(TAG, "reply outbox save failed error=${e.javaClass.simpleName}")
             return null
         }
     }

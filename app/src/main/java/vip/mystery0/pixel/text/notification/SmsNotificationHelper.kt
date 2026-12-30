@@ -13,6 +13,7 @@ import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
 import android.os.Build
 import android.provider.Telephony
+import android.telephony.SubscriptionManager
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -82,6 +83,7 @@ object SmsNotificationHelper {
         silent: Boolean = false,
         updateExistingOnly: Boolean = false,
         isSpam: Boolean = false,
+        subscriptionId: Int = SubscriptionManager.INVALID_SUBSCRIPTION_ID,
     ) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (
@@ -153,6 +155,7 @@ object SmsNotificationHelper {
             putExtra(NotificationActionReceiver.EXTRA_NOTIFICATION_ID, notificationId)
             putExtra(NotificationActionReceiver.EXTRA_THREAD_ID, threadId)
             putExtra(NotificationActionReceiver.EXTRA_REPLY_ADDRESS, sender)
+            putExtra(NotificationActionReceiver.EXTRA_REPLY_SUBSCRIPTION_ID, subscriptionId)
         }
         val replyPendingIntent = PendingIntent.getBroadcast(
             context,

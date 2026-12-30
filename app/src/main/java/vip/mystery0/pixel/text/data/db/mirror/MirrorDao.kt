@@ -47,6 +47,14 @@ abstract class MirrorDao {
     """)
     abstract suspend fun threadPage(threadId: Long, filter: Int, limit: Int, offset: Int): List<MirrorMessageRecord>
 
+    // 先取最新收件记录，再由仓库判断卡号是否有效，避免误用更早的收件卡。
+    @Query("""
+        SELECT subscriptionId FROM mirror_message WHERE threadId=:threadId AND boxType=1 AND
+            (:filter=0 OR (:filter=1 AND (isSpam=0 OR isSpam IS NULL)) OR (:filter=2 AND isSpam=1))
+        ORDER BY timestamp DESC, localId DESC LIMIT 1
+    """)
+    abstract suspend fun latestReceivedSubId(threadId: Long, filter: Int): Int?
+
     // 仅订阅关联表失效，无需为每次变化解码整段历史。
     @Query("SELECT COUNT(*) FROM mirror_message m LEFT JOIN mirror_attachment a ON a.localId=m.localId LEFT JOIN mms_text_index tx ON tx.localId=m.localId WHERE m.threadId=:threadId")
     abstract fun observeThreadChanges(threadId: Long): Flow<Long>

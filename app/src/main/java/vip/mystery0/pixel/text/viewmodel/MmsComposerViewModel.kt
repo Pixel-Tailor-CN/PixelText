@@ -42,9 +42,29 @@ class MmsComposerViewModel(
     private var work: Job? = null
     private var opened = false
     private var editGeneration = 0L
+    private var preferredSubId: Int? = null
+    private var manualSimSelected = false
+    private var explicitDraft = false
+    private var refreshJob: Job? = null
+
+    private fun MmsDraft.isBlankDraft(): Boolean =
+        body.isBlank() && subject.isBlank() && attachments.isEmpty() &&
+            originRequestId == null && possibleDuplicateOf == null
+
+    private fun resolveSubscription(sims: List<SimInfo>): Int {
+        preferredSubId?.let { preferred ->
+            if (sims.any { it.subscriptionId == preferred }) return preferred
+        }
+        val default = SimInfoProvider.getDefaultSmsSubscriptionId()
+        return sims.firstOrNull { it.subscriptionId == default }?.subscriptionId
+            ?: sims.singleOrNull()?.subscriptionId ?: -1
+    }
+
     fun open(recipient: String, body: String = "", subject: String = "", uris: List<Uri> = emptyList(), inputError: String? = null, resendRequestId: String? = null, existingDraftId: String? = null, isExternalInput: Boolean = false, preferredSubId: Int? = null) {
         if (opened) return
         opened = true
+        this.preferredSubId = preferredSubId
+        explicitDraft = resendRequestId != null || existingDraftId != null
         work = viewModelScope.launch {
             mutableState.value = mutableState.value.copy(busy = true)
             try {
@@ -56,12 +76,11 @@ class MmsComposerViewModel(
                     else -> repository.openDraft(recipient)
                 }
                 savedState["mmsDraftId"] = draft.id
+                manualSimSelected = savedState.get<String>("manualSimDraftId") == draft.id
                 val sims = SimInfoProvider.getActiveSimList(getApplication())
-                // 已存的无效订阅绝不换卡；仅全新草稿应用有效系统默认或唯一激活卡。
-                if (draft.revision == 0L && draft.subscriptionId < 0) {
-                    val default = SimInfoProvider.getDefaultSmsSubscriptionId()
-                    val subId = preferredSubId ?: (sims.firstOrNull { it.subscriptionId == default }?.subscriptionId
-                        ?: sims.singleOrNull()?.subscriptionId ?: -1)
+                mutableState.value = mutableState.value.copy(sims = sims, simPermissionGranted = hasSimPermission())
+                if (draft.revision == 0L && draft.subscriptionId < 0 && draft.isBlankDraft() && !explicitDraft) {
+                    val subId = resolveSubscription(sims)
                     val app = getApplication<Application>()
                     val attachmentErrors = setOf(
                         app.getString(R.string.sys_mms_ext_invalid_input),
@@ -70,9 +89,11 @@ class MmsComposerViewModel(
                     )
                     draft = repository.saveDraft(draft.copy(body = body, subject = subject, subscriptionId = subId, importError = inputError?.takeIf { it in attachmentErrors }), 0L) ?: draft
                 }
-                mutableState.value = State(draft = draft, sims = sims, simPermissionGranted = hasSimPermission(), error = inputError,
+                mutableState.value = mutableState.value.copy(draft = draft, busy = false, error = inputError,
                     possibleDuplicateOf = draft.possibleDuplicateOf,
                     importBlocked = draft.importError != null)
+                // 打开和首次保存都可能挂起，以最新偏好和卡列表校正已落库的空草稿。
+                applySubscriptionDefault()
                 // 重建页面不重复导入分享，也不重建发送命令。
                 if (restored == null && uris.isNotEmpty()) importAttachments(uris)
             } catch (cancelled: CancellationException) { throw cancelled }
@@ -83,20 +104,47 @@ class MmsComposerViewModel(
         getApplication(), Manifest.permission.READ_PHONE_STATE,
     ) == PackageManager.PERMISSION_GRANTED
 
+    fun updatePreferredSubscription(subId: Int?) {
+        preferredSubId = subId
+        applySubscriptionDefault()
+    }
+
+    fun selectSim(subId: Int) {
+        val current = mutableState.value
+        val draft = current.draft ?: return
+        if (current.busy || current.accepted || current.sims.none { it.subscriptionId == subId }) return
+        manualSimSelected = true
+        savedState["manualSimDraftId"] = draft.id
+        if (draft.subscriptionId != subId) edit { it.copy(subscriptionId = subId) }
+    }
+
+    private fun applySubscriptionDefault(refreshOnly: Boolean = false) {
+        val current = mutableState.value
+        val draft = current.draft ?: return
+        if (current.busy || current.accepted || current.discarded) return
+        val automatic = !explicitDraft && !manualSimSelected && draft.isBlankDraft()
+        if (refreshOnly) {
+            // 授权或卡列表变化时只补齐未选卡，或替换空草稿中已失效的自动选择。
+            if (draft.subscriptionId >= 0 &&
+                (!automatic || current.sims.any { it.subscriptionId == draft.subscriptionId })) return
+        } else if (!automatic) return
+
+        val target = resolveSubscription(current.sims)
+        // 与输入法编辑共用串行保存和版本合并，避免异步保存覆盖后续输入。
+        if (target != draft.subscriptionId) edit { it.copy(subscriptionId = target) }
+    }
+
     fun refreshSims() {
-        viewModelScope.launch {
+        refreshJob?.cancel()
+        refreshJob = viewModelScope.launch {
             val sims = withContext(Dispatchers.IO) { SimInfoProvider.getActiveSimList(getApplication()) }
             val current = mutableState.value
             mutableState.value = current.copy(sims = sims, simPermissionGranted = hasSimPermission(),
-                prepared = if (current.draft?.subscriptionId in sims.map { it.subscriptionId }) current.prepared else null)
-            // 授权后为尚未选卡的草稿补齐首次默认卡；不替换已有的明确订阅。
-            if (current.draft?.subscriptionId?.let { it < 0 } == true) {
-                val default = SimInfoProvider.getDefaultSmsSubscriptionId()
-                val selected = sims.firstOrNull { it.subscriptionId == default } ?: sims.singleOrNull()
-                if (selected != null) edit { it.copy(subscriptionId = selected.subscriptionId) }
-            }
+                prepared = current.prepared?.takeIf { sims.any { it.subscriptionId == current.draft?.subscriptionId } })
+            applySubscriptionDefault(refreshOnly = true)
         }
     }
+
     fun edit(transform: (MmsDraft) -> MmsDraft) {
         val state = mutableState.value
         if (state.busy) return
@@ -225,7 +273,7 @@ class MmsComposerViewModel(
                         smsSender.send(recipient, latest.body.trim(), latest.subscriptionId, draftKey = "${latest.id}:${latest.revision}")
                         // 接纳和草稿清理跨库，通过同版本发送键保证恢复时不重复发信。
                         runCatching { repository.discardDraft(latest.id, latest.revision) }
-                        savedState.remove<String>("mmsDraftId")
+                        clearSavedDraftIds()
                         mutableState.value = mutableState.value.copy(accepted = true)
                     }
                 } catch (cancelled: CancellationException) { throw cancelled }
@@ -233,6 +281,11 @@ class MmsComposerViewModel(
                 finally { mutableState.value = mutableState.value.copy(busy = false) }
             }
         }
+    }
+
+    private fun clearSavedDraftIds() {
+        savedState.remove<String>("mmsDraftId")
+        savedState.remove<String>("manualSimDraftId")
     }
 
     fun startNextMessage() {
@@ -253,7 +306,7 @@ class MmsComposerViewModel(
                 mutableState.value = state.copy(busy = true, error = null)
                 try {
                     coordinator.accept(draft.id, draft.revision, snapshot, state.possibleDuplicateOf)
-                    savedState.remove<String>("mmsDraftId")
+                    clearSavedDraftIds()
                     mutableState.value = mutableState.value.copy(accepted = true)
                 } catch (cancelled: CancellationException) { throw cancelled }
                 catch (error: Exception) { mutableState.value = mutableState.value.copy(error = safeError(error), prepared = null) }
@@ -266,7 +319,8 @@ class MmsComposerViewModel(
         viewModelScope.launch { edits.withLock {
             val draft = mutableState.value.draft ?: return@withLock
             if (repository.discardDraft(draft.id, draft.revision)) {
-                savedState.remove<String>("mmsDraftId"); coordinator.scheduleRecovery()
+                clearSavedDraftIds()
+                coordinator.scheduleRecovery()
                 mutableState.value = mutableState.value.copy(discarded = true)
             }
         } }

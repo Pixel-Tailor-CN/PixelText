@@ -219,6 +219,12 @@ class MessageRepositoryImpl(
         })
     }.distinctUntilChanged().flowOn(Dispatchers.IO)
 
+    override suspend fun getLatestReceivedSubId(threadId: Long, contentFilter: ConversationContentFilter): Int? {
+        if (threadId < 0) return null
+        spamRepository.ensureReady()
+        return mirror.queryLatestReceivedSubId(threadId, contentFilter)
+    }
+
     override fun getMessagesByThread(
         threadId: Long, limit: Int, offset: Int, contentFilter: ConversationContentFilter,
     ): Flow<List<MessageModel>> = flow {

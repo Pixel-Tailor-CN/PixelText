@@ -11,6 +11,7 @@ interface MessageMirrorRepository {
     suspend fun getMessage(key: SourceMessageKey): MirrorMessageModel?
     fun observeMessage(key: SourceMessageKey): Flow<MirrorMessageModel?>
     suspend fun queryThreadMessages(threadId: Long, limit: Int, offset: Int, filter: ConversationContentFilter): List<MirrorMessageModel>
+    suspend fun queryLatestReceivedSubId(threadId: Long, filter: ConversationContentFilter): Int?
     fun observeThreadChanges(threadId: Long): Flow<Unit>
     fun observeMmsMessages(): Flow<List<MirrorMessageModel>>
     suspend fun getConversationMessagesByIds(messageIds: Collection<Long>): List<ConversationMessageSnapshot>

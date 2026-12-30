@@ -243,6 +243,7 @@ fun ConversationDetailScreen(
     }
 
     val uiState by viewModel.uiState.collectAsState()
+    val latestReceivedSubId by viewModel.latestReceivedSubId.collectAsState()
     // 状态属于会话页面，而不是会被 Loading/Error 替换的列表分支。
     val listState = rememberSaveable(threadId, address, effectiveContentFilter, saver = LazyListState.Saver) {
         LazyListState()
@@ -752,6 +753,7 @@ fun ConversationDetailScreen(
                     .forEach { vip.mystery0.pixel.text.ui.message.mms.OutgoingMmsStatus(it) }
                 vip.mystery0.pixel.text.ui.message.mms.MessageComposer(
                     recipient = address,
+                    preferredSubId = if (appSettings.replyFollowReceivedSimEnabled) latestReceivedSubId else null,
                     initialBody = initialMessageText,
                     isExternalInput = initialMessageText.isNotEmpty(),
                     sessionKey = "$threadId-$address",
