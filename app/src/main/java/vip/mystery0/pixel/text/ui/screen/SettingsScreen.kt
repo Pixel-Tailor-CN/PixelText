@@ -981,6 +981,19 @@ fun SettingsScreen(
                     )
                 },
             )))
+            add(SettingsSection("resources_attribution", resources.getString(R.string.settings_section_resources_attribution), listOf(
+                SettingsEntry("sender_profile_source") {
+                    Preference(
+                        external = true,
+                        title = { Text(stringResource(R.string.settings_sender_profile_source_title)) },
+                        summary = { Text(stringResource(R.string.settings_sender_profile_source_summary)) },
+                        icon = { Icon(Icons.Rounded.Badge, contentDescription = null) },
+                        onClick = {
+                            context.openUrl("https://github.com/metowolf/vCards")
+                        },
+                    )
+                },
+            )))
         }
         SettingsCategory.BACKUP -> buildList {
             add(SettingsSection("backup", null, listOf(
@@ -1100,6 +1113,17 @@ fun SettingsScreen(
                         icon = { Icon(Icons.Rounded.Code, contentDescription = null) },
                         showChevron = true,
                         onClick = onNavigateToOpenSource,
+                    )
+                },
+                SettingsEntry("about_sender_profile_source") {
+                    Preference(
+                        external = true,
+                        title = { Text(stringResource(R.string.settings_sender_profile_source_title)) },
+                        summary = { Text(stringResource(R.string.settings_sender_profile_source_summary)) },
+                        icon = { Icon(Icons.Rounded.Badge, contentDescription = null) },
+                        onClick = {
+                            context.openUrl("https://github.com/metowolf/vCards")
+                        },
                     )
                 },
                 SettingsEntry("diagnostic_logs") {

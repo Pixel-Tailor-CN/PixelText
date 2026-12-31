@@ -216,6 +216,9 @@
     <string name="settings_sender_profile_title">Sender names &amp; avatars</string>
     <string name="settings_sender_profile_version_summary">Version: %1$s</string>
     <string name="settings_sender_profile_none_summary">Not installed</string>
+    <string name="settings_section_resources_attribution">Attribution</string>
+    <string name="settings_sender_profile_source_title">Sender profile data source</string>
+    <string name="settings_sender_profile_source_summary">Names and avatars are sourced from metowolf/vCards. Brand names and logos belong to their respective owners.</string>
     <string name="settings_section_resources_updates">Update settings</string>
     <string name="settings_resource_update_title">Check for resource updates</string>
     <string name="settings_resource_update_available_summary">Update available: Model %1$s, Rules %2$s</string>

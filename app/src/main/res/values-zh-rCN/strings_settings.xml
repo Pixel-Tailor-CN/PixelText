@@ -216,6 +216,9 @@
     <string name="settings_sender_profile_title">发件方名称与头像</string>
     <string name="settings_sender_profile_version_summary">当前版本：%1$s</string>
     <string name="settings_sender_profile_none_summary">未安装</string>
+    <string name="settings_section_resources_attribution">致谢与来源</string>
+    <string name="settings_sender_profile_source_title">发件方资料来源</string>
+    <string name="settings_sender_profile_source_summary">名称与头像数据来源于开源项目 metowolf/vCards，品牌名称与图标权利归原企业所有</string>
     <string name="settings_section_resources_updates">更新设置</string>
     <string name="settings_resource_update_title">检查资源更新</string>
     <string name="settings_resource_update_available_summary">发现可安装资源：模型 %1$s，规则 %2$s</string>

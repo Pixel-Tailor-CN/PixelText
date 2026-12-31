@@ -140,6 +140,8 @@ Release APK / AAB 构建：
 
 MMS 解析器的 AOSP 来源、本地修改及相关依赖的许可声明见 [第三方来源与许可](docs/licenses/README.md)。
 
+发件方名称与头像资料上游来源于开源项目 [metowolf/vCards](https://github.com/metowolf/vCards)；各机构/品牌的名称与图标权利归原企业所有。
+
 ## 开发者
 
 Pixel Text 属于 **Mystery00** 的 Pixel 工具矩阵成员。
