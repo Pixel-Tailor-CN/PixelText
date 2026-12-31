@@ -254,8 +254,8 @@ class MmsPlaybackController(context: Context, private val mirror: MessageMirrorR
     }
 
     /** 镜像删除回调可来自 IO；实际停止始终排入播放器主线程。 */
-    fun onMessageDeleted(key: SourceMessageKey) {
-        main.post { if (state.value.partKey?.message == key) stop() }
+    fun onMessagesDeleted(keys: Set<SourceMessageKey>) {
+        main.post { if (state.value.partKey?.message in keys) stop() }
     }
 
     private fun releaseCurrent() {

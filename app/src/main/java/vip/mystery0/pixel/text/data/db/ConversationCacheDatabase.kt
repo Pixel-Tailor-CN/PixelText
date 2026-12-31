@@ -131,6 +131,9 @@ data class SenderProfileMatchRow(
 
 @Dao
 interface SenderProfileDao {
+    @Query("SELECT active_version FROM sender_profile_state WHERE id = 1")
+    fun observeActiveVersion(): kotlinx.coroutines.flow.Flow<String?>
+
     @Query("SELECT * FROM sender_profile_state WHERE id = 1")
     suspend fun getState(): SenderProfileStateEntity?
 

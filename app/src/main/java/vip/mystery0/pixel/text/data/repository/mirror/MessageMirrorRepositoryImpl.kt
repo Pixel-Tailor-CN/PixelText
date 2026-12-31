@@ -25,6 +25,12 @@ import vip.mystery0.pixel.text.domain.repository.ConversationContentFilter
 import vip.mystery0.pixel.text.domain.repository.MessageMirrorRepository
 import vip.mystery0.pixel.text.util.AppStrings
 
+internal fun decodeRecipientIds(snapshot: String?): Set<Long> {
+    if (snapshot == null) return emptySet()
+    val ids = runCatching { ProviderRowSnapshot.decode(snapshot).string("recipient_ids") }.getOrNull()
+    return ids.orEmpty().split(' ').mapNotNull { it.toLongOrNull()?.takeIf { id -> id > 0 } }.toSet()
+}
+
 class MessageMirrorRepositoryImpl(
     private val database: MessageMirrorDatabase,
     private val store: MirrorAttachmentStore,
@@ -82,11 +88,28 @@ class MessageMirrorRepositoryImpl(
         if (query.threadIds?.isEmpty() == true || query.limit == 0) return@withContext emptyList()
         database.withTransaction {
             val rows = dao.filteredConversations(sql)
+            val recipientIds = rows.associate { row ->
+                row.threadId to decodeRecipientIds(row.threadSnapshot)
+            }
+            val canonical = buildMap {
+                val needed = rows.flatMapTo(mutableSetOf()) { row ->
+                    val ids = recipientIds.getValue(row.threadId)
+                    if (row.latestIsMms || ids.size > 1) ids else emptySet()
+                }
+                needed.chunked(500).forEach { batch ->
+                    dao.canonicalAddresses(batch).forEach { row ->
+                        row.address?.takeIf { it.isNotBlank() }?.let { put(row.sourceId, it) }
+                    }
+                }
+            }
+            val mmsAddresses = mutableMapOf<Long, List<Pair<Int?, String?>>>()
             val mms = buildMap {
                 // 聚合和最新彩信读取使用同一事务，避免两次查询之间删除或更新消息。
                 for (batch in rows.filter { it.latestIsMms }.map { it.localId }.chunked(500)) {
                     currentCoroutineContext().ensureActive()
                     dao.conversationMmsByLocalIds(batch).forEach { record ->
+                        mmsAddresses[record.message.localId] = record.addresses.sortedBy { it.ordinal }
+                            .map { it.type to it.address }
                         put(record.message.localId, record.toModel().toMessageModel())
                     }
                 }
@@ -94,9 +117,14 @@ class MessageMirrorRepositoryImpl(
             rows.map { row ->
                 currentCoroutineContext().ensureActive()
                 val latestMms = if (row.latestIsMms) requireNotNull(mms[row.localId]) else null
+                val ids = recipientIds.getValue(row.threadId)
+                val addresses = mmsAddresses[row.localId].orEmpty()
                 ConversationModel(
+                    groupRecipients = resolveGroupRecipients(ids, canonical, addresses),
                     threadId = row.threadId,
-                    address = latestMms?.sender ?: row.address.orEmpty(),
+                    address = if (latestMms == null) row.address.orEmpty() else {
+                        resolveMmsPeerAddress(latestMms.isReceived, ids, canonical, addresses).orEmpty()
+                    },
                     snippet = latestMms?.let { it.mmsSummary ?: it.content } ?: row.snippet.orEmpty(),
                     timestamp = row.timestamp ?: 0,
                     unreadCount = row.unreadCount,

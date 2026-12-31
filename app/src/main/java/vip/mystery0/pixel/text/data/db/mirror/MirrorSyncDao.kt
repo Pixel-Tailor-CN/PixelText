@@ -17,12 +17,16 @@ abstract class MirrorSyncDao {
     @Query("SELECT * FROM mirror_sync_state WHERE collection=:collection") abstract suspend fun state(collection: String): MirrorSyncStateEntity?
     @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun putState(entity: MirrorSyncStateEntity)
     @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun markDirty(entity: MirrorDirtyEntity)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun markDirtyBatch(entries: List<MirrorDirtyEntity>)
     @Query("SELECT * FROM mirror_sync_dirty LIMIT 200") abstract suspend fun dirtyBatch(): List<MirrorDirtyEntity>
     @Query("SELECT * FROM mirror_sync_dirty WHERE transport='SMS' LIMIT 200") abstract suspend fun smsBackupDirtyBatch(): List<MirrorDirtyEntity>
     @Query("SELECT * FROM mirror_sync_dirty WHERE `key`=:key") abstract suspend fun dirty(key: String): MirrorDirtyEntity?
     @Query("DELETE FROM mirror_sync_dirty WHERE `key`=:key AND token=:token") abstract suspend fun acknowledge(key: String, token: String)
     @Query("SELECT COUNT(*) FROM mirror_sync_dirty") abstract suspend fun dirtyCount(): Int
     @Query("SELECT COUNT(*) FROM mirror_sync_dirty") abstract fun observeDirtyCount(): Flow<Int>
+    @Query("SELECT * FROM mirror_thread_source WHERE sourceId IN (:ids)")
+    abstract suspend fun threadSources(ids: List<Long>): List<MirrorThreadSourceEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun putThreads(rows: List<MirrorThreadSourceEntity>)
     @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun putCanonical(rows: List<MirrorCanonicalAddressEntity>)
     @Query("DELETE FROM mirror_thread_source") abstract suspend fun clearThreads()

@@ -14,7 +14,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import vip.mystery0.pixel.text.MainActivity
 import vip.mystery0.pixel.text.R
-import vip.mystery0.pixel.text.domain.hub.ResourceUpdateDetail
+import vip.mystery0.pixel.text.domain.hub.CombinedResourceUpdateSummary
 
 object ResourceUpdateNotificationHelper {
     const val CHANNEL_ID_RESOURCE_UPDATES = "channel_resource_updates"
@@ -36,35 +36,43 @@ object ResourceUpdateNotificationHelper {
     }
 
     @SuppressLint("MissingPermission")
-    fun showUpdateAvailable(context: Context, detail: ResourceUpdateDetail) {
+    fun showUpdateAvailable(context: Context, summary: CombinedResourceUpdateSummary) {
+        if (!summary.hasUpdate) return
         if (!canPostNotifications(context)) return
         val localized = vip.mystery0.pixel.text.util.AppLocaleManager.localizedContext(context)
         createNotificationChannel(context)
         cancel(context)
 
-        val contentText = localized.getString(R.string.sys_resource_update_available_text)
+        val detail = summary.resources
+        val version = summary.profileVersion
+        val title = when {
+            version == null -> R.string.sys_resource_update_available_title
+            detail == null -> R.string.service_profile_update_title
+            else -> R.string.service_combined_update_title
+        }
+        val versions = listOfNotNull(
+            detail?.let { localized.getString(R.string.sys_resource_update_available_subtext, it.modelVersion, it.ruleVersion) },
+            version?.let { localized.getString(R.string.service_profile_version, it) },
+        ).joinToString(" · ")
+        val contentText = if (version == null) localized.getString(R.string.sys_resource_update_available_text)
+            else versions
         val contentIntent = PendingIntent.getActivity(
             context,
             NOTIFICATION_ID_RESOURCE_UPDATE,
             Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
                 putExtra(MainActivity.EXTRA_OPEN_SETTINGS, true)
-                putExtra(MainActivity.EXTRA_TRIGGER_RESOURCE_UPDATE_CHECK, true)
+                putExtra(MainActivity.EXTRA_TRIGGER_RESOURCE_UPDATE_CHECK, detail != null)
+                putExtra(MainActivity.EXTRA_TRIGGER_SENDER_PROFILE_UPDATE_CHECK, version != null)
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val notification = NotificationCompat.Builder(context, CHANNEL_ID_RESOURCE_UPDATES)
             .setSmallIcon(R.drawable.ic_notification_sms)
-            .setContentTitle(localized.getString(R.string.sys_resource_update_available_title))
+            .setContentTitle(localized.getString(title))
             .setContentText(contentText)
             .setStyle(NotificationCompat.BigTextStyle().bigText(contentText))
-            .setSubText(
-                localized.getString(
-                    R.string.sys_resource_update_available_subtext,
-                    detail.modelVersion,
-                    detail.ruleVersion,
-                )
-            )
+            .setSubText(versions.takeIf { version == null })
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)

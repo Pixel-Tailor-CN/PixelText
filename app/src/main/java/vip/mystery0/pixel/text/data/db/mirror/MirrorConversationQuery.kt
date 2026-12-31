@@ -75,8 +75,9 @@ internal object MirrorConversationQuery {
                 ORDER BY timestamp DESC, localId DESC $pagePagination
             )
             SELECT p.localId, p.threadId, p.timestamp, p.transport='MMS' AS latestIsMms,
-                p.unreadCount, p.containsMms, s.address, s.body AS snippet
+                p.unreadCount, p.containsMms, s.address, s.body AS snippet, t.rawSnapshot AS threadSnapshot
             FROM page p LEFT JOIN mirror_sms s ON s.localId=p.localId AND p.transport='SMS'
+            LEFT JOIN mirror_thread_source t ON t.sourceId=p.threadId
             ORDER BY p.timestamp DESC, p.localId DESC
         """.trimIndent())
     }

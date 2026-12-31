@@ -21,6 +21,7 @@ class ContactDataSource(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val cacheVersion = MutableStateFlow(0)
     val changes = cacheVersion.asStateFlow()
+    @Volatile
     private var warmUpJob: Job? = null
     @Volatile
     private var contactNameCacheLoaded = false
@@ -34,6 +35,16 @@ class ContactDataSource(
             ensureContactNameCacheLoaded()
             cacheVersion.value += 1
         }
+    }
+
+    /** 有权限时等待完整缓存。查询失败时中止删除，不能把失败视为空通讯录。 */
+    suspend fun ensureLoaded() = withContext(Dispatchers.IO) {
+        if (context.checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+            return@withContext
+        }
+        warmUp()
+        warmUpJob?.join()
+        check(contactNameCacheLoaded) { "contact cache unavailable" }
     }
 
     /** 一次权限检查后批量读取缓存，避免会话列表逐条调用系统权限服务。 */
@@ -90,7 +101,7 @@ class ContactDataSource(
                         contactNameCache.putIfAbsent(key, displayName)
                     }
                 }
-            }
+            } ?: return
             contactNameCacheLoaded = true
         } catch (e: SecurityException) {
             Log.w(CONTACT_TAG, "missing contacts permission while loading contact names", e)
@@ -103,6 +114,7 @@ class ContactDataSource(
         val normalized = PhoneNumberUtils.normalizeNumber(number)
         val digits = number.filter { it.isDigit() }
         val withoutChinaCountryCode = when {
+            normalized.startsWith("+86") -> normalized.removePrefix("+86")
             digits.startsWith("0086") -> digits.removePrefix("0086")
             digits.startsWith("86") && digits.length > 11 -> digits.removePrefix("86")
             else -> digits

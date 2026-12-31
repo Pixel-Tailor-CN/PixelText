@@ -8,7 +8,6 @@ import android.util.Log
 import android.os.SystemClock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.withLock
@@ -28,9 +27,32 @@ class MessageMirrorSynchronizer(
 ) {
     private val dao get() = database.mirrorDao()
     private val sync get() = database.syncDao()
-    var onMessageDeleted: (suspend (SourceMessageKey) -> Unit)? = null
+    var onMessagesDeleted: (suspend (Set<SourceMessageKey>) -> Unit)? = null
     /** 镜像删除事务成功后同步失效，清除删除前回调挂起期间的新派生缓存。 */
-    var onMessageDeletionCommitted: ((SourceMessageKey) -> Unit)? = null
+    var onMessageDeletionCommitted: ((Set<SourceMessageKey>) -> Unit)? = null
+
+    private val deletion = MirrorDeletionBatch(
+        existing = source::existingSourceIds,
+        cleanup = { keys -> onMessagesDeleted?.invoke(keys) },
+        delete = { transport, records -> dao.deleteConfirmedBatch(transport, records) },
+        committed = { keys -> onMessageDeletionCommitted?.invoke(keys) },
+        retry = { keys ->
+            sync.markDirtyBatch(keys.map { key ->
+                MirrorDirtyEntity("${key.transport}:${key.sourceId}", key.transport.name, key.sourceId, UUID.randomUUID().toString())
+            })
+        },
+    )
+
+    /** 在系统删除与镜像确认之间不允许增量或全量对账插入，文件清理由既有队列接管。 */
+    suspend fun deleteMessages(
+        messageIds: Set<Long>,
+        deleteFromProvider: (Set<Long>) -> Int,
+    ): Int = withContext(Dispatchers.IO) {
+        deletion.deleteMessages(messageIds, MirrorSynchronizationLock.mutex, { ids ->
+            source.requireAccess()
+            deleteFromProvider(ids)
+        }, dao::deletionCandidates)
+    }
 
     /** 不等待扫描锁，确保扫描中的 Provider 事件可以立即持久化。 */
     suspend fun markDirty(key: SourceMessageKey?, verifyAttachments: Boolean = false) {
@@ -344,42 +366,26 @@ class MessageMirrorSynchronizer(
         while (true) {
             val candidates = dao.missingCandidates(transport.name, generation, afterLocalId)
             if (candidates.isEmpty()) break
-            for (candidate in candidates) {
-                currentCoroutineContext().ensureActive()
-                if (SystemClock.elapsedRealtime() >= deadline) return false
-                val key = SourceMessageKey(transport, candidate.sourceId)
-                // URI 精确存在性复查没有箱、thread、时间或业务分类筛选。
+            currentCoroutineContext().ensureActive()
+            if (SystemClock.elapsedRealtime() >= deadline) return false
+            val completed = deletion.confirm(
+                transport, candidates, withinBudget = { SystemClock.elapsedRealtime() < deadline },
+            ) { key ->
                 when (val result = source.readMessage(key)) {
-                    is SourceRead.Failure -> markDirty(key)
+                    is SourceRead.Failure -> result
                     is SourceRead.Success -> {
                         val present = result.value
-                        if (present != null) dao.replaceStructure(present.copy(message = present.message.copy(generation = generation)))
-                        else deleteConfirmed(candidate, key)
+                        if (present != null) {
+                            dao.replaceStructure(present.copy(message = present.message.copy(generation = generation)))
+                        }
+                        SourceRead.Success(present != null)
                     }
                 }
             }
+            if (!completed) return false
             afterLocalId = candidates.last().localId
         }
         return true
-    }
-
-    private suspend fun deleteConfirmed(record: MirrorMessageEntity, key: SourceMessageKey): Boolean {
-        // 派生缓存清理失败时保留源记录与 dirty，下一轮重试。
-        try {
-            onMessageDeleted?.invoke(key)
-            currentCoroutineContext().ensureActive()
-            // 将已确认的本地删除与同步失效作为短临界段完成，避免事务提交后因取消漏掉失效。
-            return withContext(NonCancellable) {
-                dao.deleteConfirmed(record.localId, record.revision).also { deleted ->
-                    if (deleted) onMessageDeletionCommitted?.invoke(key)
-                }
-            }
-        } catch (error: CancellationException) {
-            throw error
-        } catch (_: Exception) {
-            markDirty(key)
-            return false
-        }
     }
 
     private suspend fun refreshOne(key: SourceMessageKey): Boolean {
@@ -392,8 +398,8 @@ class MessageMirrorSynchronizer(
             is SourceRead.Success -> {
                 val present = result.value
                 if (present == null) {
-                    val old = dao.get(key.transport.name, key.sourceId)?.message
-                    if (old != null && !deleteConfirmed(old, key)) return false
+                    val old = dao.deletionCandidates(key.transport.name, listOf(key.sourceId))
+                    if (old.isNotEmpty() && !deletion.deleteVerified(key.transport, old, setOf(key.sourceId))) return false
                 } else {
                     val generation = sync.state(key.transport.name)?.generation ?: 0
                     dao.replaceStructure(present.copy(message = present.message.copy(generation = generation)))

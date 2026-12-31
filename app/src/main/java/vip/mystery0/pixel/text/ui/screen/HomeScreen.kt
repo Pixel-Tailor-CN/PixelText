@@ -13,6 +13,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
@@ -91,6 +92,7 @@ fun HomeScreen(
     onNavigateToSearch: () -> Unit,
     onNavigateToMock: () -> Unit,
     onNavigateToArchive: () -> Unit,
+    onNavigateToServices: () -> Unit,
     onNavigateToSpam: () -> Unit,
     onNavigateToSettings: () -> Unit,
     onNavigateToDeveloperSupport: () -> Unit,
@@ -109,6 +111,7 @@ fun HomeScreen(
     var isConversationFloatingActionButtonVisible by remember { mutableStateOf(false) }
     var showNewChatSheet by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
+    val serviceUndoHost = remember { SnackbarHostState() }
     val startChat = { showNewChatSheet = true }
 
     androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
@@ -169,10 +172,12 @@ fun HomeScreen(
                     onNavigateToDeveloperSupport = onNavigateToDeveloperSupport,
                     viewModel = conversationListViewModel,
                     snackbarHostState = snackbarHostState,
+                    serviceUndoHost = serviceUndoHost,
                     onNavigateToDetail = onNavigateToDetail,
                     onNavigateToSearch = onNavigateToSearch,
                     onNavigateToMock = onNavigateToMock,
                     onNavigateToArchive = onNavigateToArchive,
+                    onNavigateToServices = onNavigateToServices,
                     onNavigateToSpam = onNavigateToSpam,
                     onNavigateToSettings = onNavigateToSettings,
                     onNavigateToDiagnosticReport = onNavigateToDiagnosticReport,
@@ -333,13 +338,15 @@ fun HomeScreen(
             )
         }
 
-        SnackbarHost(
-            hostState = snackbarHostState,
+        Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
                 .padding(bottom = snackbarBottomPadding),
-        )
+        ) {
+            SnackbarHost(snackbarHostState)
+            SnackbarHost(serviceUndoHost)
+        }
     }
 
     if (showNewChatSheet) {

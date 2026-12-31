@@ -1,6 +1,7 @@
 package vip.mystery0.pixel.text.data.backup
 
 import android.content.Context
+import vip.mystery0.pixel.text.domain.settings.defaultLabelTemplate
 import vip.mystery0.pixel.text.R
 import vip.mystery0.pixel.text.data.repository.AppSettingsRepositoryImpl
 import vip.mystery0.pixel.text.domain.settings.AppSettingsKeys
@@ -32,15 +33,7 @@ internal class BackupSettingsMapper(
             return false
         }
         val prefs = context.getSharedPreferences(AppSettingsKeys.PREFS_NAME, Context.MODE_PRIVATE)
-        val entries = PORTABLE_PREFERENCE_SPECS.map { spec ->
-            val value = when (spec.type) {
-                "boolean" -> prefs.getBoolean(spec.key, spec.value.toBooleanStrict()).toString()
-                "int" -> prefs.getInt(spec.key, spec.value.toInt()).toString()
-                "long" -> prefs.getLong(spec.key, spec.value.toLong()).toString()
-                else -> prefs.getString(spec.key, spec.value) ?: spec.value
-            }
-            spec.copy(value = value)
-        }
+        val entries = exportPortablePreferences(prefs.all) { it.defaultLabelTemplate() }
         val filters = smartspacer.getSettings(null)
         return try {
             flow.exportIfSelected(

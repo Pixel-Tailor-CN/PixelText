@@ -48,7 +48,9 @@ class PixelTextHubClient(
     }
 
     suspend fun fetchManifest(): HubResourceManifest = withContext(Dispatchers.IO) {
-        bodyOrThrow(service.fetchManifest(BuildConfig.VERSION_CODE, 2)).toDomain()
+        val response = service.fetchManifest(BuildConfig.VERSION_CODE, 2)
+        if (response.code() == 204) HubResourceManifest(rules = null, spamModel = null)
+        else bodyOrThrow(response).toDomain()
     }
 
     suspend fun fetchReleaseManifest(releaseId: Long): HubResourceManifest = withContext(Dispatchers.IO) {

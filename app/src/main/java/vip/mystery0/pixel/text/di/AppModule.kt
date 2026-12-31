@@ -84,6 +84,7 @@ import vip.mystery0.pixel.text.ui.theme.HighTextContrastMonitor
 import vip.mystery0.pixel.text.viewmodel.ArchivedConversationListViewModel
 import vip.mystery0.pixel.text.viewmodel.ConversationDetailViewModel
 import vip.mystery0.pixel.text.viewmodel.ConversationListViewModel
+import vip.mystery0.pixel.text.viewmodel.ServiceMessageListDeletionStateMachine
 import vip.mystery0.pixel.text.viewmodel.KeywordSpamViewModel
 import vip.mystery0.pixel.text.viewmodel.SampleSubmissionViewModel
 import vip.mystery0.pixel.text.viewmodel.SampleReportListViewModel
@@ -186,6 +187,10 @@ val appModule = module {
     single<ThemeImageColorExtractor> { ThemePhotoColorExtractor(ThemePhotoReader(androidContext())::read) }
     single { BundledResourceVersionProvider(androidContext()) }
     single { HubResourceStore(androidContext()) }
+    single<vip.mystery0.pixel.text.domain.repository.ServiceMessagePromptRepository> {
+        vip.mystery0.pixel.text.data.repository.ServiceMessagePromptRepositoryImpl(androidContext())
+    }
+    viewModel { vip.mystery0.pixel.text.viewmodel.ServiceMessageEnableViewModel(get(), get(), get()) }
     single { SenderProfileStore(androidContext()) }
     single { PixelTextHubClient(PixelTextHubClient.DEFAULT_BASE_URL) }
     single<vip.mystery0.pixel.text.domain.repository.DiagnosticLogRepository> {
@@ -242,23 +247,27 @@ val appModule = module {
     single { vip.mystery0.pixel.text.mms.MmsIncomingPduHandler(androidContext(), get(), get(), get()) }
     single {
         MessageMirrorSynchronizer(get(), get(), get()).apply {
-            onMessageDeletionCommitted = { key ->
-                if (key.transport == MessageTransport.MMS) {
+            onMessageDeletionCommitted = { keys ->
+                val mms = keys.filterTo(mutableSetOf()) { it.transport == MessageTransport.MMS }
+                if (mms.isNotEmpty()) {
+                    val ids = mms.mapTo(mutableSetOf()) { it.sourceId }
                     CoroutineScope(Dispatchers.IO).launch {
                         val outgoing = get<vip.mystery0.pixel.text.data.repository.OutgoingMmsRepository>()
-                        outgoing.all().filter { it.sourceId == key.sourceId }.forEach { outgoing.markDeleted(it.requestId) }
+                        outgoing.all().filter { it.sourceId in ids }.forEach { outgoing.markDeleted(it.requestId) }
                         get<vip.mystery0.pixel.text.mms.outgoing.MmsSendCoordinator>().scheduleRecovery()
                     }
+                    val content = get<MmsContentRepositoryImpl>()
+                    mms.forEach(content::invalidate)
+                    get<MmsPlaybackController>().onMessagesDeleted(mms)
                 }
-                get<MmsContentRepositoryImpl>().invalidate(key)
-                get<MmsPlaybackController>().onMessageDeleted(key)
             }
-            onMessageDeleted = { key ->
-                val id = if (key.transport == MessageTransport.SMS) key.sourceId else -key.sourceId
-                get<SpamRepository>().delete(setOf(id))
-                if (key.transport == MessageTransport.SMS) {
-                    get<VerificationCodeRepository>().deleteMessageIds(listOf(id))
+            onMessagesDeleted = { keys ->
+                val ids = keys.mapTo(mutableSetOf()) { key ->
+                    if (key.transport == MessageTransport.SMS) key.sourceId else -key.sourceId
                 }
+                get<SpamRepository>().delete(ids)
+                val smsIds = keys.filter { it.transport == MessageTransport.SMS }.map { it.sourceId }
+                if (smsIds.isNotEmpty()) get<VerificationCodeRepository>().deleteMessageIds(smsIds)
             }
         }
     }
@@ -349,6 +358,7 @@ val appModule = module {
             get(),
             get(),
             get(),
+            get(),
             androidContext()
         )
     }
@@ -356,7 +366,20 @@ val appModule = module {
     viewModel { vip.mystery0.pixel.text.viewmodel.MmsContentViewModel(get()) }
     viewModel { KeywordSpamViewModel(get(), get()) }
     viewModel { vip.mystery0.pixel.text.viewmodel.SenderWhitelistViewModel(get(), androidApplication()) }
-    viewModel { ConversationListViewModel(get(), get(), get(), get()) }
+    viewModel { vip.mystery0.pixel.text.viewmodel.ServiceMessageMoveViewModel(get()) }
+    single {
+        val repository = get<MessageRepository>()
+        ServiceMessageListDeletionStateMachine(
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+            snapshot = repository::serviceDeletionSnapshot,
+            nowMillis = android.os.SystemClock::elapsedRealtime,
+            delayMillis = { kotlinx.coroutines.delay(it) },
+            deleteThreads = repository::deleteThreads,
+            refresh = repository::refreshConversations,
+        )
+    }
+    viewModel { vip.mystery0.pixel.text.viewmodel.ServiceMessageListViewModel(get(), get(), get(), get(), get()) }
+    viewModel { ConversationListViewModel(get(), get(), get(), get(), get()) }
     viewModel { ArchivedConversationListViewModel(get()) }
     viewModel { SpamConversationListViewModel(get(), get(), get(), androidContext()) }
     viewModel { ConversationDetailViewModel(get(), get(), androidApplication(), get(), get(), get(), get(), get()) }

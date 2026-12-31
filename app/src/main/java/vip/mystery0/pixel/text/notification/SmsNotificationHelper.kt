@@ -420,6 +420,16 @@ object SmsNotificationHelper {
     }
 
     fun cancelThreadNotifications(context: Context, threadIds: Set<Long>) {
-        threadIds.forEach { cancelThreadNotification(context, it) }
+        if (threadIds.size <= 1) {
+            threadIds.forEach { cancelThreadNotification(context, it) }
+            return
+        }
+        // 清空分组只需读取一次系统通知快照，避免按会话反复跨进程查询。
+        val manager = context.getSystemService(NotificationManager::class.java)
+        val legacyIds = threadIds.filter { it > 0 }.mapTo(mutableSetOf()) { it.toInt() }
+        manager.activeNotifications.forEach { active ->
+            val id = active.notification.extras.getLong("pixeltext_thread_id")
+            if (id in threadIds || (id == 0L && active.id in legacyIds)) manager.cancel(active.id)
+        }
     }
 }

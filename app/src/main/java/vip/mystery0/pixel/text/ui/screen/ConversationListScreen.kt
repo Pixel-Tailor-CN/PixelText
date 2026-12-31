@@ -1,6 +1,12 @@
 package vip.mystery0.pixel.text.ui.screen
 
 import android.Manifest
+import vip.mystery0.pixel.text.domain.model.ServiceMessageSummary
+import vip.mystery0.pixel.text.domain.service.ServiceMessageOverride
+import vip.mystery0.pixel.text.domain.service.ServiceMessagePromptPolicy
+import vip.mystery0.pixel.text.ui.component.ServiceMessagePromptCard
+import vip.mystery0.pixel.text.viewmodel.EnableState
+import vip.mystery0.pixel.text.viewmodel.ServiceMessageEnableViewModel
 import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -92,6 +98,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -124,6 +131,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -219,10 +227,12 @@ private const val CONVERSATION_SWIPE_THRESHOLD_FRACTION = 0.5f
 fun ConversationListScreen(
     viewModel: ConversationListViewModel = koinViewModel(),
     snackbarHostState: SnackbarHostState,
+    serviceUndoHost: SnackbarHostState,
     onNavigateToDetail: (Long, String) -> Unit,
     onNavigateToSearch: () -> Unit,
     onNavigateToMock: () -> Unit,
     onNavigateToArchive: () -> Unit,
+    onNavigateToServices: () -> Unit,
     onNavigateToSpam: () -> Unit,
     onNavigateToSettings: () -> Unit,
     onNavigateToDeveloperSupport: () -> Unit = {},
@@ -235,6 +245,17 @@ fun ConversationListScreen(
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
+    val coordinator = koinViewModel<ServiceMessageEnableViewModel>()
+    val serviceState by coordinator.prompt.collectAsState()
+    val installed by coordinator.installed.collectAsState()
+    val enableState by coordinator.state.collectAsState()
+    ServiceDeleteFeedback(viewModel.serviceDeletion, snackbarHostState, serviceUndoHost)
+    val move = rememberServiceMove(snackbarHostState)
+    ServiceEnableDialog(coordinator)
+    LifecycleResumeEffect(Unit) {
+        coordinator.visit()
+        onPauseOrDispose {}
+    }
     val promptEntryToken by engagementPromptViewModel.entryToken.collectAsState()
     val promptVisible by engagementPromptViewModel.visible.collectAsState()
     LifecycleResumeEffect(allowEngagementPrompt) {
@@ -370,6 +391,12 @@ fun ConversationListScreen(
     }
     var previousSuccessfulFirstThreadId by remember { mutableStateOf<Long?>(null) }
     val successfulConversations = (uiState as? ConversationListUiState.Success)?.conversations
+    val partition = (uiState as? ConversationListUiState.Success)?.partition
+    LaunchedEffect(successfulConversations) {
+        if (successfulConversations != null && selectedThreadIds.isNotEmpty()) {
+            selectedThreadIds = selectedThreadIds.intersect(successfulConversations.map { it.threadId }.toSet())
+        }
+    }
     val latestSuccessfulConversations by rememberUpdatedState(successfulConversations)
     val currentSuccessfulFirstThreadId = successfulConversations?.firstOrNull()?.threadId
     val conversationSwipeGesturesEnabled = !selectionMode && !listState.isScrollInProgress
@@ -403,13 +430,61 @@ fun ConversationListScreen(
     var showOverflowMenu by remember { mutableStateOf(false) }
     var deleteCandidateThreadIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
 
-    val promptAllowedNow = allowEngagementPrompt && hasPermission && !selectionMode &&
+    val promptAllowedNow = enableState == EnableState.Idle && allowEngagementPrompt && hasPermission && !selectionMode &&
         !showReadSmsPermissionDialog && !showOverflowMenu && deleteCandidateThreadIds.isEmpty() && markAllReadProgress == null &&
         (initialization?.isCurrent != false) && uiState is ConversationListUiState.Success
+    var evaluatedEntry by remember { mutableIntStateOf(0) }
     LaunchedEffect(promptEntryToken, promptAllowedNow) {
-        if (promptEntryToken > 0 && promptAllowedNow) engagementPromptViewModel.showIfEligible()
+        if (promptEntryToken > 0 && promptAllowedNow) {
+            engagementPromptViewModel.showIfEligible()
+            evaluatedEntry = promptEntryToken
+        }
     }
     val showPrompt = promptVisible && promptAllowedNow
+    var promptNow by remember(serviceState.firstShownAt) { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(serviceState.firstShownAt, promptAllowedNow) {
+        promptNow = System.currentTimeMillis()
+        if (serviceState.firstShownAt in 1..promptNow) {
+            val remaining = ServiceMessagePromptPolicy.LIFETIME - (promptNow - serviceState.firstShownAt)
+            if (remaining > 0) delay(remaining.milliseconds)
+            promptNow = System.currentTimeMillis()
+        }
+    }
+    val showServicePrompt = partition != null && ServiceMessagePromptPolicy.eligible(
+        serviceState, partition.candidates, promptNow, settings.serviceMessagesFoldEnabled,
+        ready = initialization?.isCurrent == true && installed != null && hasPermission,
+        blocked = !promptAllowedNow || showPrompt || promptEntryToken == 0 || evaluatedEntry != promptEntryToken,
+    )
+    // 新增置顶内容时仅在原本位于列表开头的情况下跟随，避免稳定键把新行挤出视口。
+    val leadingKey = when {
+        showPrompt -> "engagement_prompt"
+        showServicePrompt -> "service_prompt"
+        partition?.showServiceEntryAtTop == true -> "service_messages"
+        else -> null
+    }
+    val followNewEntry = remember(leadingKey) {
+        leadingKey != null && !listState.isScrollInProgress &&
+            listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
+    }
+    LaunchedEffect(leadingKey) {
+        if (followNewEntry) listState.requestScrollToItem(0)
+    }
+    LaunchedEffect(showServicePrompt, listState, serviceState.firstShownAt) {
+        if (showServicePrompt && serviceState.firstShownAt == 0L) snapshotFlow {
+            listState.layoutInfo.visibleItemsInfo.any { it.key == "service_prompt" && it.size > 0 }
+        }.collect { visible -> if (visible) coordinator.markShown() }
+    }
+    fun collapseServices() {
+        coordinator.pin(false)
+        coroutineScope.launch {
+            if (snackbarHostState.showSnackbar(
+                    resources.getString(R.string.service_collapsed),
+                    resources.getString(R.string.conv_undo),
+                    duration = SnackbarDuration.Short,
+                ) == SnackbarResult.ActionPerformed) coordinator.pin(true)
+        }
+    }
+
     LaunchedEffect(showPrompt, listState) {
         if (showPrompt) snapshotFlow {
             listState.layoutInfo.visibleItemsInfo.any { it.key == "engagement_prompt" && it.size > 0 }
@@ -512,6 +587,15 @@ fun ConversationListScreen(
                     },
                     actions = {
                         if (selectionMode) {
+                            if (settings.serviceMessagesFoldEnabled) {
+                                IconButton(onClick = {
+                                    val rows = successfulConversations.orEmpty().filter { it.threadId in selectedThreadIds }
+                                    selectedThreadIds = emptySet()
+                                    move(rows, ServiceMessageOverride.SERVICE)
+                                }) {
+                                    Icon(painterResource(R.drawable.ic_service_messages), stringResource(R.string.service_move_in))
+                                }
+                            }
                             IconButton(
                                 onClick = {
                                     val selected = selectedThreadIds
@@ -545,6 +629,11 @@ fun ConversationListScreen(
                                 showDebugMenu = showDebugMenu,
                                 onMockClicked = onNavigateToMock,
                                 onArchiveClicked = onNavigateToArchive,
+                                onServicesClicked = onNavigateToServices.takeIf {
+                                    partition?.showServiceEntryInMenu == true ||
+                                        (partition == null && settings.serviceMessagesFoldEnabled)
+                                },
+                                serviceUnread = partition?.serviceUnreadCount ?: 0,
                                 onSpamClicked = onNavigateToSpam,
                                 onMarkAllReadClicked = viewModel::markAllConversationsAsRead,
                                 onSettingsClicked = onNavigateToSettings,
@@ -632,7 +721,7 @@ fun ConversationListScreen(
                         }
 
                         is ConversationListUiState.Success -> {
-                            if (state.conversations.isEmpty()) {
+                            if (state.conversations.isEmpty() && !state.partition.showServiceEntryAtTop) {
                                 val emptyContent: @Composable (Boolean) -> Unit = { fillContainer ->
                                     ThemedBackdropOverlay(
                                         hasBackgroundImage = listStyle.hasBackgroundImage,
@@ -687,6 +776,29 @@ fun ConversationListScreen(
                                 ) {
                                     if (showPrompt) {
                                         item(key = "engagement_prompt") { promptCard() }
+                                    } else if (showServicePrompt) {
+                                        item(key = "service_prompt") {
+                                            ServiceMessagePromptCard(
+                                                count = state.partition.candidates.candidateCount,
+                                                installed = installed == true,
+                                                onEnable = { coordinator.enable() },
+                                                onDismiss = coordinator::dismissPrompt,
+                                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                            )
+                                        }
+                                    }
+                                    if (state.partition.showServiceEntryAtTop) {
+                                        item(key = "service_messages") {
+                                            ServiceMessagesPinnedRow(
+                                                summary = requireNotNull(state.partition.serviceSummary),
+                                                style = listStyle,
+                                                enabled = !selectionMode,
+                                                gesturesEnabled = conversationSwipeGesturesEnabled,
+                                                onOpen = onNavigateToServices,
+                                                onRead = { viewModel.markServiceRead() },
+                                                onCollapse = ::collapseServices,
+                                            )
+                                        }
                                     }
                                     items(
                                         state.conversations,
@@ -912,41 +1024,18 @@ fun ConversationListScreen(
 }
 
 @Composable
-private fun SwipeableConversationItem(
-    modifier: Modifier = Modifier,
-    conversation: ConversationModel,
-    selected: Boolean,
-    listStyle: ResolvedConversationListStyle,
-    rightSwipeAction: ConversationSwipeAction,
-    leftSwipeAction: ConversationSwipeAction,
+private fun ConversationSwipeBox(
+    state: SwipeToDismissBoxState,
     gesturesEnabled: Boolean,
-    onSwipeAction: (ConversationSwipeAction, ConversationModel) -> Unit,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit
+    rightSwipeEnabled: Boolean,
+    leftSwipeEnabled: Boolean,
+    modifier: Modifier = Modifier,
+    backgroundContent: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
+    content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
 ) {
-    // 滑动是瞬时手势，撤销或重建列表时不能恢复已消费的删除/归档状态。
-    val dismissState = remember(conversation.threadId) {
-        SwipeToDismissBoxState(SwipeToDismissBoxValue.Settled) { distance ->
-            distance * CONVERSATION_SWIPE_THRESHOLD_FRACTION
-        }
-    }
     val touchSlop = LocalViewConfiguration.current.touchSlop
-    val rightSwipeEnabled = rightSwipeAction != ConversationSwipeAction.NONE
-    val leftSwipeEnabled = leftSwipeAction != ConversationSwipeAction.NONE
-    var lockedGestureDirection by remember(conversation.threadId) {
+    var lockedGestureDirection by remember(state) {
         mutableStateOf<ConversationSwipeGestureDirection?>(null)
-    }
-
-    if (!rightSwipeEnabled && !leftSwipeEnabled) {
-        ConversationItem(
-            modifier = modifier,
-            conversation = conversation,
-            selected = selected,
-            listStyle = listStyle,
-            onClick = onClick,
-            onLongClick = onLongClick
-        )
-        return
     }
 
     LaunchedEffect(gesturesEnabled) {
@@ -956,8 +1045,8 @@ private fun SwipeableConversationItem(
     }
 
     SwipeToDismissBox(
-        state = dismissState,
-        modifier = modifier.pointerInput(gesturesEnabled, conversation.threadId, touchSlop) {
+        state = state,
+        modifier = modifier.pointerInput(gesturesEnabled, state, touchSlop) {
             if (!gesturesEnabled) {
                 return@pointerInput
             }
@@ -1000,6 +1089,50 @@ private fun SwipeableConversationItem(
         enableDismissFromEndToStart = leftSwipeEnabled,
         gesturesEnabled = gesturesEnabled &&
                 lockedGestureDirection != ConversationSwipeGestureDirection.Vertical,
+        backgroundContent = backgroundContent,
+        content = content,
+    )
+}
+
+@Composable
+internal fun SwipeableConversationItem(
+    modifier: Modifier = Modifier,
+    conversation: ConversationModel,
+    selected: Boolean,
+    listStyle: ResolvedConversationListStyle,
+    rightSwipeAction: ConversationSwipeAction,
+    leftSwipeAction: ConversationSwipeAction,
+    gesturesEnabled: Boolean,
+    onSwipeAction: (ConversationSwipeAction, ConversationModel) -> Unit,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit
+) {
+    // 滑动是瞬时手势，撤销或重建列表时不能恢复已消费的删除/归档状态。
+    val dismissState = remember(conversation.threadId) {
+        SwipeToDismissBoxState(SwipeToDismissBoxValue.Settled) { distance ->
+            distance * CONVERSATION_SWIPE_THRESHOLD_FRACTION
+        }
+    }
+    val rightSwipeEnabled = rightSwipeAction != ConversationSwipeAction.NONE
+    val leftSwipeEnabled = leftSwipeAction != ConversationSwipeAction.NONE
+    if (!rightSwipeEnabled && !leftSwipeEnabled) {
+        ConversationItem(
+            modifier = modifier,
+            conversation = conversation,
+            selected = selected,
+            listStyle = listStyle,
+            onClick = onClick,
+            onLongClick = onLongClick
+        )
+        return
+    }
+
+    ConversationSwipeBox(
+        state = dismissState,
+        modifier = modifier,
+        gesturesEnabled = gesturesEnabled,
+        rightSwipeEnabled = rightSwipeEnabled,
+        leftSwipeEnabled = leftSwipeEnabled,
         backgroundContent = {
             ConversationSwipeActionBackground(
                 state = dismissState,
@@ -1166,6 +1299,108 @@ fun ConversationItem(
         colorScheme = MaterialTheme.colorScheme,
         highTextContrastEnabled = highTextContrast,
     )
+    ConversationRow(
+        modifier, title, conversation.timestamp, conversation.snippet, conversation.unreadCount,
+        conversation.isMms, conversation.hasMms, selected, resolvedStyle, rowBackgroundOverride,
+        service = false, enabled = true, onClick = onClick, onLongClick = onLongClick,
+    ) {
+        SenderAvatar(
+            identifier = conversation.address,
+            avatarPath = conversation.avatarPath,
+            avatarSha256 = conversation.avatarSha256,
+            selected = selected,
+        )
+    }
+}
+
+@Composable
+private fun ServiceMessagesPinnedRow(
+    summary: ServiceMessageSummary,
+    style: ResolvedConversationListStyle,
+    enabled: Boolean,
+    gesturesEnabled: Boolean,
+    onOpen: () -> Unit,
+    onRead: () -> Unit,
+    onCollapse: () -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val swipe = remember {
+        SwipeToDismissBoxState(SwipeToDismissBoxValue.Settled) { it * CONVERSATION_SWIPE_THRESHOLD_FRACTION }
+    }
+    val direction by remember(swipe) { derivedStateOf { swipe.dismissDirection } }
+    LaunchedEffect(swipe.settledValue) {
+        if (swipe.settledValue == SwipeToDismissBoxValue.EndToStart) {
+            onCollapse()
+            swipe.reset()
+        }
+    }
+    Box {
+        ConversationSwipeBox(
+            state = swipe,
+            rightSwipeEnabled = false,
+            leftSwipeEnabled = true,
+            gesturesEnabled = gesturesEnabled,
+            backgroundContent = {
+                if (direction != SwipeToDismissBoxValue.Settled) Box(
+                    Modifier.fillMaxSize().conversationRowMargins(style).clip(style.rowShape())
+                    .background(MaterialTheme.colorScheme.secondaryContainer).padding(horizontal = 16.dp),
+                    contentAlignment = Alignment.CenterEnd) {
+                    Text(stringResource(R.string.service_collapse), color = MaterialTheme.colorScheme.onSecondaryContainer)
+                }
+            },
+        ) {
+            val snippet = if (summary.latestIsMms) stringResource(R.string.conv_mms_snippet_prefix, summary.latestSnippet).trim()
+                else summary.latestSnippet
+            ConversationRow(
+                Modifier, stringResource(R.string.service_title), summary.latestTimestamp,
+                stringResource(R.string.service_snippet, summary.latestDisplayName, snippet), summary.unreadCount,
+                isMms = false, hasMms = false, selected = false, resolvedStyle = style,
+                rowBackgroundOverride = if (direction == SwipeToDismissBoxValue.Settled) null
+                    else style.opaqueRowBackgroundColor,
+                service = true, enabled = enabled, onClick = onOpen, onLongClick = { expanded = true },
+            ) {
+                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.secondaryContainer, CircleShape),
+                    contentAlignment = Alignment.Center) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_service_messages),
+                        contentDescription = null,
+                        modifier = Modifier.size(26.dp),
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    )
+                }
+            }
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            if (summary.unreadCount > 0) DropdownMenuItem(
+                text = { Text(stringResource(R.string.conv_menu_mark_all_read)) },
+                onClick = { expanded = false; onRead() },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.service_collapse)) },
+                onClick = { expanded = false; onCollapse() },
+            )
+        }
+    }
+}
+
+@Composable
+private fun ConversationRow(
+    modifier: Modifier,
+    title: String,
+    timestamp: Long,
+    snippet: String,
+    unreadCount: Int,
+    isMms: Boolean,
+    hasMms: Boolean,
+    selected: Boolean,
+    resolvedStyle: ResolvedConversationListStyle,
+    rowBackgroundOverride: Color?,
+    service: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    avatar: @Composable () -> Unit,
+) {
     val containerColor = rowBackgroundOverride ?: if (selected) {
         resolvedStyle.selectedRowBackgroundColor
     } else {
@@ -1179,14 +1414,14 @@ fun ConversationItem(
     }
     val timestampColor = if (selected) {
         resolvedStyle.selectedRowContentColor
-    } else if (conversation.unreadCount > 0) {
+    } else if (unreadCount > 0) {
         resolvedStyle.unreadTimestampColor
     } else {
         resolvedStyle.readTimestampColor
     }
     val summaryColor = if (selected) {
         resolvedStyle.selectedRowContentColor
-    } else if (conversation.unreadCount > 0) {
+    } else if (unreadCount > 0) {
         resolvedStyle.unreadSummaryColor
     } else {
         resolvedStyle.readSummaryColor
@@ -1214,6 +1449,7 @@ fun ConversationItem(
                 .background(containerColor, rowShape)
                 .then(borderModifier)
                 .combinedClickable(
+                    enabled = enabled,
                     onClick = onClick,
                     onLongClick = onLongClick
                 )
@@ -1221,14 +1457,8 @@ fun ConversationItem(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(modifier = Modifier.size(48.dp)) {
-                SenderAvatar(
-                    identifier = conversation.address,
-                    avatarPath = conversation.avatarPath,
-                    avatarSha256 = conversation.avatarSha256,
-                    selected = selected,
-                )
-
-                if (!selected && conversation.unreadCount > 0) {
+                avatar()
+                if (!selected && !service && unreadCount > 0) {
                     Box(
                         modifier = Modifier
                             .size(12.dp)
@@ -1250,7 +1480,7 @@ fun ConversationItem(
                 ) {
                     Text(
                         text = title,
-                        style = if (conversation.unreadCount > 0) MaterialTheme.typography.bodyLarge.copy(
+                        style = if (unreadCount > 0) MaterialTheme.typography.bodyLarge.copy(
                             fontWeight = FontWeight.Bold
                         ) else MaterialTheme.typography.bodyLarge,
                         color = senderColor,
@@ -1260,7 +1490,7 @@ fun ConversationItem(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = formatTimeShort(conversation.timestamp),
+                        text = formatTimeShort(timestamp),
                         style = MaterialTheme.typography.labelSmall,
                         color = timestampColor,
                         softWrap = false,
@@ -1269,7 +1499,7 @@ fun ConversationItem(
                 }
                 Spacer(modifier = Modifier.height(2.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (conversation.hasMms) {
+                    if (hasMms) {
                         Surface(
                             shape = RoundedCornerShape(4.dp),
                             color = MaterialTheme.colorScheme.secondaryContainer,
@@ -1284,10 +1514,10 @@ fun ConversationItem(
                         }
                     }
                     Text(
-                        text = if (conversation.isMms) {
-                            stringResource(R.string.conv_mms_snippet_prefix, conversation.snippet).trim()
+                        text = if (isMms) {
+                            stringResource(R.string.conv_mms_snippet_prefix, snippet).trim()
                         } else {
-                            conversation.snippet
+                            snippet
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         color = summaryColor,
@@ -1295,6 +1525,10 @@ fun ConversationItem(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
+                    if (service && unreadCount > 0) {
+                        Spacer(Modifier.width(8.dp))
+                        ServiceBadge(unreadCount)
+                    }
                 }
             }
         }
@@ -1322,6 +1556,8 @@ fun HomeOverflowMenuButton(
     onMarkAllReadClicked: () -> Unit,
     onSettingsClicked: () -> Unit,
     onSetDefaultSmsAppClicked: () -> Unit,
+    onServicesClicked: (() -> Unit)? = null,
+    serviceUnread: Int = 0,
 ) {
     val renderState = LocalResolvedThemeRenderState.current
     val menuCorner = (renderState?.shapes?.containerCornerDp ?: 20.dp).coerceIn(14.dp, 22.dp)
@@ -1386,6 +1622,15 @@ fun HomeOverflowMenuButton(
                 )
             }
 
+            if (onServicesClicked != null) DropdownMenuItem(
+                text = { Text(stringResource(R.string.service_title), style = itemTextStyle) },
+                leadingIcon = {
+                    Icon(painterResource(R.drawable.ic_service_messages), null, tint = MaterialTheme.colorScheme.primary)
+                },
+                trailingIcon = if (serviceUnread > 0) ({ ServiceBadge(serviceUnread) }) else null,
+                contentPadding = itemPadding,
+                onClick = { onExpandedChange(false); onServicesClicked() },
+            )
             DropdownMenuItem(
                 text = {
                     Text(

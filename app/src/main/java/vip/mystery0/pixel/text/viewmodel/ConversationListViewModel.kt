@@ -12,6 +12,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.SharingStarted
@@ -22,17 +23,20 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import vip.mystery0.pixel.text.R
 import vip.mystery0.pixel.text.domain.model.ConversationModel
+import vip.mystery0.pixel.text.domain.model.ConversationPartition
+import vip.mystery0.pixel.text.domain.model.partitionConversations
 import vip.mystery0.pixel.text.domain.repository.MessageRepository
 import vip.mystery0.pixel.text.domain.settings.AppSettingsRepository
 import vip.mystery0.pixel.text.util.AppStrings
 
 private const val TAG = "ConversationListVM"
 
-class ConversationListViewModel(
-    private val repository: MessageRepository,
+open class ConversationListViewModel(
+    protected val repository: MessageRepository,
     settingsRepository: AppSettingsRepository,
     initializationRepository: DataInitializationRepository,
-    private val initializationScheduler: DataInitializationScheduler
+    private val initializationScheduler: DataInitializationScheduler,
+    val serviceDeletion: ServiceMessageListDeletionStateMachine,
 ) : ViewModel() {
     private val _uiState =
         MutableStateFlow<ConversationListUiState>(ConversationListUiState.Loading)
@@ -71,6 +75,20 @@ class ConversationListViewModel(
     private var conversationSubscriptionJob: Job? = null
     private var isLoading = false
     private var isRefreshingLoaded = false
+
+    init {
+        viewModelScope.launch {
+            serviceDeletion.pendingDeleteThreadIds.collect {
+                if (_uiState.value is ConversationListUiState.Success) replaceConversations(latestConversations)
+            }
+        }
+        // 展示偏好只影响本地分区，不能触发镜像重查或覆盖待删除状态。
+        viewModelScope.launch {
+            settings.map { it.serviceMessagesFoldEnabled to it.serviceMessagesCollapsedToMenu }
+                .distinctUntilChanged()
+                .collect { if (_uiState.value is ConversationListUiState.Success) publish() }
+        }
+    }
 
     fun loadConversations(force: Boolean = false) {
         if (isLoading) return
@@ -209,12 +227,21 @@ class ConversationListViewModel(
     }
 
     fun markAllConversationsAsRead() {
-        if (_markAllReadProgress.value != null) return
         val unreadThreadIds = allConversations
             .filter { it.unreadCount > 0 }
             .map { it.threadId }
             .toSet()
 
+        markRead(unreadThreadIds)
+    }
+
+    fun markServiceRead(selected: Set<Long>? = null) {
+        val summary = (_uiState.value as? ConversationListUiState.Success)?.partition?.serviceSummary ?: return
+        markRead(summary.readTargets(selected))
+    }
+
+    private fun markRead(unreadThreadIds: Set<Long>) {
+        if (_markAllReadProgress.value != null) return
         if (unreadThreadIds.isEmpty()) {
             _markAllReadResultEvents.trySend(MarkAllReadResultEvent.NoUnread)
             return
@@ -225,13 +252,10 @@ class ConversationListViewModel(
         viewModelScope.launch {
             val completedThreadIds = mutableSetOf<Long>()
             runCatching {
-                unreadThreadIds.forEach { threadId ->
-                    repository.markThreadAsRead(threadId)
-                    completedThreadIds += threadId
-                    _markAllReadProgress.value = MarkAllReadProgress(
-                        completed = completedThreadIds.size,
-                        total = unreadThreadIds.size
-                    )
+                unreadThreadIds.chunked(400).forEach { batch ->
+                    repository.markThreadsAsRead(batch.toSet())
+                    completedThreadIds += batch
+                    _markAllReadProgress.value = MarkAllReadProgress(completedThreadIds.size, unreadThreadIds.size)
                 }
             }.onSuccess {
                 markLoadedConversationsAsRead(completedThreadIds)
@@ -297,35 +321,48 @@ class ConversationListViewModel(
     }
 
     fun restorePendingDelete(threadIds: Set<Long>) {
+        releasePendingDelete(threadIds)
+        refreshSilent()
+    }
+
+    private fun releasePendingDelete(threadIds: Set<Long>) {
         if (threadIds.isEmpty()) return
         pendingDeletedThreadIds.removeAll(threadIds)
         replaceConversations(latestConversations)
-        refreshSilent()
+    }
+
+    private fun publish() {
+        val options = settings.value
+        _uiState.value = ConversationListUiState.Success(partitionConversations(
+            allConversations.toList(), options.serviceMessagesFoldEnabled, options.serviceMessagesCollapsedToMenu,
+        ))
     }
 
     private fun replaceConversations(conversations: List<ConversationModel>) {
         latestConversations = conversations
+        val servicePending = serviceDeletion.pendingDeleteThreadIds.value
         val visibleList = conversations
             .filterNot {
-                it.threadId in pendingDeletedThreadIds ||
+                it.threadId in servicePending ||
+                        it.threadId in pendingDeletedThreadIds ||
                         it.threadId in pendingArchivedThreadIds
             }
             .distinctBy { it.threadId }
         allConversations.clear()
         allConversations.addAll(visibleList)
-        _uiState.value = ConversationListUiState.Success(allConversations.toList())
+        publish()
     }
 
     private fun removeLoadedConversations(threadIds: Set<Long>) {
         allConversations.removeAll { it.threadId in threadIds }
-        _uiState.value = ConversationListUiState.Success(allConversations.toList())
+        publish()
     }
 
     private fun restoreLoadedConversation(conversation: ConversationModel) {
         allConversations.removeAll { it.threadId == conversation.threadId }
         allConversations += conversation
         allConversations.sortByDescending { it.timestamp }
-        _uiState.value = ConversationListUiState.Success(allConversations.toList())
+        publish()
     }
 
     private fun markLoadedConversationsAsRead(threadIds: Set<Long>) {
@@ -333,7 +370,7 @@ class ConversationListViewModel(
             if (conversation.threadId in threadIds) conversation.copy(unreadCount = 0)
             else conversation
         }
-        _uiState.value = ConversationListUiState.Success(allConversations.toList())
+        publish()
     }
 
     private fun markLoadedConversationAsUnread(threadId: Long) {
@@ -344,7 +381,7 @@ class ConversationListViewModel(
                 conversation
             }
         }
-        _uiState.value = ConversationListUiState.Success(allConversations.toList())
+        publish()
     }
 
     private companion object {
@@ -355,7 +392,9 @@ class ConversationListViewModel(
 
 sealed class ConversationListUiState {
     data object Loading : ConversationListUiState()
-    data class Success(val conversations: List<ConversationModel>) : ConversationListUiState()
+    data class Success(val partition: ConversationPartition) : ConversationListUiState() {
+        val conversations get() = partition.personalConversations
+    }
     data class Error(val message: String) : ConversationListUiState()
 }
 

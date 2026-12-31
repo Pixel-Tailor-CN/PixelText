@@ -96,9 +96,11 @@ class SpamRepositoryImpl(
         // 分类列随镜像消息删除；此回调也可能已持有同步锁，不再发起同步或导入。
         if (messageIds.isEmpty()) return
         withContext(Dispatchers.IO) {
-            val current = messages.keys(messageIds)
-            learning.linkedMessageKeys().filter { it.sourceId in messageIds && current[it.sourceId] != it }
-                .forEach { learning.unlinkMessage(it) }
+            val linked = learning.linkedMessageKeys().filter { it.sourceId in messageIds }
+            if (linked.isEmpty()) return@withContext
+            val current = messages.keys(linked.map { it.sourceId })
+            val removed = linked.filter { current[it.sourceId] != it }
+            if (removed.isNotEmpty()) learning.forgetDeletedMessages(removed)
         }
     }
 

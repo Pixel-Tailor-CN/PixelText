@@ -9,7 +9,6 @@ import vip.mystery0.pixel.text.domain.settings.NotificationQuickActionType
 import vip.mystery0.pixel.text.domain.settings.SmsNotificationIcon
 import vip.mystery0.pixel.text.domain.settings.SpamAutoAction
 import vip.mystery0.pixel.text.domain.settings.defaultEnabled
-import vip.mystery0.pixel.text.domain.settings.defaultLabelTemplate
 import vip.mystery0.pixel.text.domain.settings.defaultOrder
 import vip.mystery0.pixel.text.domain.settings.preferenceEnabledKey
 import vip.mystery0.pixel.text.domain.settings.preferenceLabelKey
@@ -24,6 +23,8 @@ internal val PORTABLE_PREFERENCE_SHAPES: List<PortablePreference> = buildList {
     fun bool(key: String, value: Boolean) {
         add(PortablePreference(key, "boolean", value.toString()))
     }
+    bool(AppSettingsKeys.KEY_SERVICE_FOLD, false)
+    bool(AppSettingsKeys.KEY_SERVICE_COLLAPSED, false)
     bool("auto_download_mms", false)
     bool("spam_detection_enabled", true)
     bool("mute_spam_notifications_enabled", false)
@@ -68,6 +69,8 @@ internal val PORTABLE_PREFERENCE_SHAPES: List<PortablePreference> = buildList {
 
 /** 兼容旧版备份：允许旧备份缺少后续新增的偏好，恢复时回退默认值。 */
 internal val OPTIONAL_PORTABLE_PREFERENCE_KEYS: Set<String> = buildSet {
+    add(AppSettingsKeys.KEY_SERVICE_FOLD)
+    add(AppSettingsKeys.KEY_SERVICE_COLLAPSED)
     add(AppSettingsKeys.KEY_REPLY_FOLLOW_RECEIVED_SIM)
     add(AppSettingsKeys.KEY_NOTIFICATION_REPLY_FOLLOW_RECEIVED_SIM)
     add(NotificationQuickActionType.DELETE.preferenceLabelKey())
@@ -81,16 +84,20 @@ private val REQUIRED_PORTABLE_PREFERENCE_KEYS: Set<String> =
 private val PORTABLE_PREFERENCE_SHAPE_BY_KEY: Map<String, PortablePreference> =
     PORTABLE_PREFERENCE_SHAPES.associateBy { it.key }
 
-/**
- * Android 导出默认值：快捷动作标签使用资源文案。
- * 只有真正导出时才读取 AppStrings，不参与 JVM 校验。
- */
-internal val PORTABLE_PREFERENCE_SPECS: List<PortablePreference>
-    get() = PORTABLE_PREFERENCE_SHAPES.map { spec ->
-        val labelType = NotificationQuickActionType.entries
-            .firstOrNull { it.preferenceLabelKey() == spec.key }
-        if (labelType == null) spec else spec.copy(value = labelType.defaultLabelTemplate())
-    }
+/** 从固定白名单导出，只有没有保存过的快捷动作标签需要读取本地化文案。 */
+internal fun exportPortablePreferences(
+    values: Map<String, *>,
+    defaultLabel: (NotificationQuickActionType) -> String,
+): List<PortablePreference> = PORTABLE_PREFERENCE_SHAPES.map { spec ->
+    val value = values[spec.key]
+    val fallback = NotificationQuickActionType.entries.firstOrNull { it.preferenceLabelKey() == spec.key }
+    spec.copy(value = when (spec.type) {
+        "boolean" -> (value as Boolean?)?.toString()
+        "int" -> (value as Int?)?.toString()
+        "long" -> (value as Long?)?.toString()
+        else -> (value as String?) ?: fallback?.let(defaultLabel)
+    } ?: spec.value)
+}
 
 /** 校验偏好键、类型、范围与枚举；任何多余、缺失或重复键都拒绝。 */
 internal fun validatePortablePreferences(

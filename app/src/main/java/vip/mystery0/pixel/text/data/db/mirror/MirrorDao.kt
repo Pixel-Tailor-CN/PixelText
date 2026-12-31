@@ -77,6 +77,9 @@ abstract class MirrorDao {
     @Transaction @Query("SELECT * FROM mirror_message WHERE transport='MMS' AND localId IN (:localIds)")
     abstract suspend fun conversationMmsByLocalIds(localIds: List<Long>): List<MirrorMessageRecord>
 
+    @Query("SELECT sourceId, address FROM mirror_canonical_address WHERE sourceId IN (:ids)")
+    abstract suspend fun canonicalAddresses(ids: List<Long>): List<CanonicalAddressRow>
+
     @RawQuery
     abstract suspend fun filteredConversations(query: SupportSQLiteQuery): List<MirrorFilteredConversationRow>
 
@@ -88,11 +91,18 @@ abstract class MirrorDao {
 
     @RawQuery(observedEntities = [MirrorMessageEntity::class, MirrorSmsEntity::class,
         MirrorMmsEntity::class, MirrorAddressEntity::class, MirrorPartEntity::class,
-        MirrorAttachmentEntity::class, MmsTextIndexEntity::class, ArchivedConversationEntity::class])
+        MirrorAttachmentEntity::class, MmsTextIndexEntity::class, MirrorThreadSourceEntity::class,
+        MirrorCanonicalAddressEntity::class, ArchivedConversationEntity::class])
     abstract fun observeConversationChanges(query: SupportSQLiteQuery): Flow<Int>
 
-    @Query("SELECT * FROM mirror_message WHERE transport=:transport AND generation != :generation AND localId > :afterLocalId ORDER BY localId LIMIT 200")
-    abstract suspend fun missingCandidates(transport: String, generation: Long, afterLocalId: Long): List<MirrorMessageEntity>
+    @Query("SELECT localId, revision, sourceId FROM mirror_message WHERE transport=:transport AND generation != :generation AND localId > :afterLocalId ORDER BY localId LIMIT 200")
+    abstract suspend fun missingCandidates(transport: String, generation: Long, afterLocalId: Long): List<MirrorDeletionCandidate>
+
+    @Query("SELECT localId, revision, sourceId FROM mirror_message WHERE transport=:transport AND sourceId IN (:ids)")
+    abstract suspend fun deletionCandidates(transport: String, ids: List<Long>): List<MirrorDeletionCandidate>
+
+    @Query("SELECT localId, revision, sourceId FROM mirror_message WHERE transport=:transport AND localId IN (:ids)")
+    protected abstract suspend fun currentCandidates(transport: String, ids: List<Long>): List<MirrorDeletionCandidate>
 
     @Insert abstract suspend fun insertMessage(entity: MirrorMessageEntity): Long
     @Query("DELETE FROM mms_text_index WHERE localId=:localId")
@@ -124,7 +134,15 @@ abstract class MirrorDao {
     abstract suspend fun completeSpamContentChange(generation: Long): Int
     @Query("DELETE FROM mirror_mms_address WHERE localId=:localId") abstract suspend fun deleteAddresses(localId: Long)
     @Query("DELETE FROM mirror_mms_part WHERE localId=:localId") abstract suspend fun deleteParts(localId: Long)
-    @Query("DELETE FROM mirror_message WHERE localId=:localId") abstract suspend fun deleteMessage(localId: Long)
+    @Query("DELETE FROM mirror_message WHERE localId IN (:ids)")
+    protected abstract suspend fun deleteMessagesByLocalId(ids: List<Long>): Int
+
+    @Query("""
+        INSERT OR IGNORE INTO mirror_file_cleanup(relativePath, attempts)
+        SELECT DISTINCT relativePath, 0 FROM mirror_attachment
+        WHERE localId IN (:ids) AND relativePath IS NOT NULL
+    """)
+    protected abstract suspend fun enqueueDeletedAttachments(ids: List<Long>)
 
     /** 只在子结构完整时替换；Provider 与文件读写始终在事务外进行。 */
     @Transaction
@@ -194,12 +212,19 @@ abstract class MirrorDao {
     }
 
     @Transaction
-    open suspend fun deleteConfirmed(localId: Long, revision: Long): Boolean {
-        val record = getLocal(localId) ?: return false
-        if (record.message.revision != revision) return false
-        record.attachments.mapNotNull { it.relativePath }.forEach { enqueueCleanup(MirrorFileCleanupEntity(it)) }
-        deleteMessage(localId)
-        return true
+    open suspend fun deleteConfirmedBatch(
+        transport: String,
+        records: List<MirrorDeletionCandidate>,
+    ): List<MirrorDeletionCandidate> {
+        if (records.isEmpty()) return emptyList()
+        // 同一写事务内重读并校验行身份，不加载正文、彩信子表或附件内容。
+        val current = currentCandidates(transport, records.map { it.localId })
+        val confirmed = matchingDeletionCandidates(records, current)
+        if (confirmed.isEmpty()) return emptyList()
+        val ids = confirmed.map { it.localId }
+        if (transport == "MMS") enqueueDeletedAttachments(ids)
+        check(deleteMessagesByLocalId(ids) == ids.size) { "mirror delete count mismatch" }
+        return confirmed
     }
 
     @Query("SELECT a.* FROM mirror_attachment a JOIN mirror_message m ON m.localId=a.localId WHERE m.structureComplete=1 AND a.state IN ('SOURCE_PRESENT','COPY_FAILED','SOURCE_UNREADABLE') AND a.retryAfter <= :now ORDER BY a.retryAfter, a.localId LIMIT 100")
@@ -251,3 +276,5 @@ abstract class MirrorDao {
     @Query("SELECT COUNT(*) FROM mirror_attachment WHERE state IN ('COPY_FAILED','SOURCE_UNREADABLE')") abstract fun observeAttachmentFailures(): Flow<Int>
     @Query("SELECT COUNT(*) FROM mirror_attachment WHERE state IN ('SOURCE_PRESENT','COPYING')") abstract fun observePendingAttachments(): Flow<Int>
 }
+
+data class CanonicalAddressRow(val sourceId: Long, val address: String?)

@@ -1,16 +1,16 @@
 # 云端发件方资料 App 端设计
 
-## 当前实现核对（2026-11-07）
+## 当前实现核对（2026-12-31）
 
-以下以当前 Android 源码为准；服务端响应示例是协议约定，不代表本轮访问或验证了服务端。原设计中的损坏版本自动回退、资料变更自动刷新和更新时间展示尚未形成完整实现，不作为已交付能力。
+以下以当前 Android 源码为准；服务端响应示例是协议约定，不代表本轮访问或验证了服务端。原设计中的损坏版本自动回退和更新时间展示尚未形成完整实现，不作为已交付能力。
 
-- `data/db/ConversationCacheDatabase.kt` 当前为 v3，保留资料 generation/state/profile/number 表；消息列表已由 `MessageMirrorDatabase` v7 的 `MirrorConversationQuery` 聚合，`MessageRepositoryImpl.enrichWithSenderProfiles()` 再批量查询资料并补充联系人名称。
-- 当前没有订阅资料表变化来触发上述列表投影；安装成功会更新设置页版本状态，列表在下一次查询时读取新资料。旧会话缓存的 DAO、联表结果类型和转换函数已删除；为保持现有数据库结构兼容，仍保留 `cached_conversation` 与 `conversation_cache_metadata` 表及其实体。
+- `data/db/ConversationCacheDatabase.kt` 当前为 v3，保留资料 generation/state/profile/number 表；消息列表已由 `MessageMirrorDatabase` v8 的 `MirrorConversationQuery` 聚合，`MessageRepositoryImpl.enrichWithSenderProfiles()` 再批量查询资料并补充联系人名称。
+- 首页和服务信息页通过 `observeActiveVersion()` 订阅活动版本。安装成功后，列表自动重算发件方展示与分组，设置页同步显示版本。旧会话缓存的 DAO、联表结果类型和转换函数已删除；为保持现有数据库结构兼容，仍保留 `cached_conversation` 与 `conversation_cache_metadata` 表及其实体。
 - `SenderProfileRepository` 保留 active/previous 两代，但没有启动校验或自动切换 previous 的路径。头像解码失败由 `SenderAvatar` 回退默认图标；不能据此声称整个损坏版本自动恢复。
 - `SenderProfileStore` 返回并入库的是私有头像**绝对路径**。ZIP 内引用仍为相对路径，号码逐字精确匹配，无全量常驻 Map。
 - 通知在已有异步链路中等待本地 `findByNumber()` 查询；没有独立的资料预加载就绪状态，也不会为资料更新重建已发通知。
 
-源码入口均相对 `app/src/main/java/vip/mystery0/pixel/text/`。历史验收清单只表示验证要求，本轮仅做文档与源码核对。
+源码入口均相对 `app/src/main/java/vip/mystery0/pixel/text/`。验收清单只表示验证要求。
 
 ## 1. 文档范围
 
@@ -21,7 +21,7 @@
 - 按服务端下发的号码字符串在本地直接精确匹配。
 - 合并联系人、云端资料和原始号码的展示优先级。
 - 在会话列表、详情和通知中显示名称与头像。
-- 第一版仅支持用户手动检查和安装更新，保留上一代资料，并在头像不可用时降级默认图标；版本自动回退尚未实现。
+- 支持手动检查与可选的后台清单检查，安装仍由用户确认。保留上一代资料，并在头像不可用时降级默认图标；版本自动回退尚未实现。
 
 服务端资料录入、手动发布、COS 上传和公共接口实现位于：
 
@@ -207,13 +207,13 @@ data class SenderProfileNumberEntity(
 
 ## 6. 地址匹配
 
-App 不做号码语义规范化，也不生成候选 Key。匹配时直接使用 Android/Telephony 提供的发件地址字符串查询服务端资料包中的号码索引：
+资料库查询不做号码语义规范化，也不生成候选 Key。服务信息的本地覆写键、号码形态兜底与该查询相互独立。匹配时直接使用 Android/Telephony 提供的发件地址字符串查询服务端资料包中的号码索引：
 
 ```kotlin
 profilesByNumber[address]
 ```
 
-App 明确不执行：
+资料库精确匹配明确不执行：
 
 - `+86`、`0086` 或其他国家区号截取。
 - 空格、短横线、括号等分隔符删除。
@@ -294,7 +294,7 @@ Room 中由单行 `sender_profile_state` 的 `active_version` 和 `previous_vers
 7. 将头像移到 `versions/{version}/avatars/`，数据库保存最终私有文件绝对路径。
 8. 开启 Room Transaction，插入新 generation、标签和号码。
 9. 读取当前 state，将旧 `active_version` 写入 `previous_version`，将新版本写入 `active_version`。
-10. 提交事务后设置页更新安装版本；消息列表下次聚合时批量读取新资料，当前未观察资料表触发主列表自动刷新。
+10. 提交事务后，活动版本变化触发设置页和首页会话列表刷新。
 11. 保留 active 和 previous generation，后台删除更老的数据库记录和头像目录。
 
 头像正式版本目录必须在数据库事务前准备完成。数据库导入失败时 active 状态保持不变，并删除本次无引用头像目录。
@@ -325,7 +325,7 @@ ZIP 中允许：
 
 主列表、归档与骚扰列表先由镜像库的 `MirrorConversationQuery` 聚合消息，再由 `MessageRepositoryImpl.enrichWithSenderProfiles()` 批量补充资料与联系人名称。详情和通知使用单号码查询。搜索结果目前补充 SIM 和骚扰判定，不额外显示云端头像。
 
-旧 `CachedConversationDao`、`CachedConversationWithSenderProfile` 及其联表观察方法已删除，旧缓存表和实体仅为数据库结构兼容而保留。当前列表没有订阅资料表变化，因此不能把资料表失效通知等同于主列表立即刷新。资料安装不调用 `fullSync()`，也不刷写 `cached_conversation`。
+旧 `CachedConversationDao`、`CachedConversationWithSenderProfile` 及其联表观察方法已删除，旧缓存表和实体仅为数据库结构兼容而保留。主列表订阅活动版本和手动归属覆写，归档与骚扰列表在下次查询时加载。资料安装不调用 `fullSync()`，也不刷写 `cached_conversation`。
 
 ## 10. UI 与通知接入
 
@@ -388,10 +388,11 @@ data class ConversationModel(
 
 ## 11. 更新策略
 
-第一版只支持设置页手动更新：
+设置页支持手动检查。用户开启「自动检查资源更新」后，复用 `ResourceUpdateCheckWorker`，仅当已安装资料或已开启服务信息时才查询发件方清单。
 
-- 不创建 WorkManager、Worker 或 Scheduler。
-- App 启动时不请求 manifest，也不自动检查更新。
+- 规则与模型清单和发件方清单并行检查。至少一路成功时记录检查时间，仅在所有待查项均异常时重试。
+- 一条通知汇总可用版本，点击后直达资源设置页。两项同时更新时，先展示规则与模型结果，关闭后展示发件方结果。后台不下载资料包。
+- 开启服务信息但没有资料时，用户可确认下载并开启。备份恢复后缺少资料时，服务信息页提供补下载入口。
 - 用户点击“检查发件方资料更新”后请求最新 manifest。
 - 无稳定版本、版本相同或最低 App Version Code 不满足时显示明确结果，不下载。
 - 发现不同且兼容的远端版本后，展示版本、大小和发布说明，由用户确认安装。
@@ -412,7 +413,7 @@ data class ConversationModel(
 - “检查发件方资料更新”操作。
 - 检查中、可更新、下载进度、安装成功和失败状态。
 
-第一版不增加自动更新开关、仅 Wi-Fi 选项或后台检查时间配置。App 不提供“恢复上一版本”设置。上一有效 generation 目前仅被保留，尚未实现 active 数据损坏或头像缺失时的自动切换。业务数据错误由服务端管理后台回滚公共稳定版本。
+发件方资料沿用资源自动检查开关和检查周期，没有独立的自动下载选项。App 不提供“恢复上一版本”设置。上一有效 generation 目前仅被保留，尚未实现 active 数据损坏或头像缺失时的自动切换。业务数据错误由服务端管理后台回滚公共稳定版本。
 
 ## 13. 安全与隐私
 
@@ -438,8 +439,8 @@ sender avatar decode failed
 
 | 场景 | 行为 |
 | --- | --- |
-| manifest 网络失败 | 保留当前版本，设置页显示检查失败，不后台重试 |
-| 服务端返回 204 | 保留当前版本并返回无稳定版本提示；不持久记录检查时间 |
+| manifest 网络失败 | 保留当前版本，手动检查显示失败，后台按双路检查结果决定是否重试 |
+| 服务端返回 204 | 保留当前版本，自动检查计作成功无更新，手动检查提示无稳定版本 |
 | App 版本过低 | 不下载，设置页提示升级 |
 | CDN 返回 401/403 | 重新请求一次 manifest，元数据一致时使用新签名地址重试一次 |
 | 其他 CDN 下载失败 | 删除 `.part`，保留当前版本 |
@@ -480,7 +481,7 @@ sender avatar decode failed
 - 资料已加载时，主列表、归档、骚扰列表、详情和后续通知展示一致。
 - 通知等待当前异步链路内的本地资料查询，无匹配或查询异常时按调用者策略降级，不追溯更新旧通知。
 - 更新失败、包损坏和无网络不影响短信基础功能。
-- 资料版本变化后，当前列表是否立即刷新仍是待补齐能力；重新查询可读取新资料。
+- 活动版本变化后，首页与服务信息列表自动刷新，已发通知不追溯更新。
 - Room 和 App 私有头像目录保留 active 与 previous generation；当前没有自动故障恢复或用户手动切换入口。
 - 云端名称和头像信息不写入 `CachedConversationEntity`、`ArchivedConversationEntity` 或 Telephony Provider，只通过 active generation 联表动态获得并填充到 `ConversationModel`。
 - 本次不为未来签名分组设计额外模型；后续签名分组以 `messageId` 为关联单位并单独重构。

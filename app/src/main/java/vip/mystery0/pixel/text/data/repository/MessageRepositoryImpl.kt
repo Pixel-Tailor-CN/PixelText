@@ -1,6 +1,9 @@
 package vip.mystery0.pixel.text.data.repository
 
 
+import androidx.room.withTransaction
+import vip.mystery0.pixel.text.data.db.mirror.ServiceMessageOverrideEntity
+import vip.mystery0.pixel.text.domain.service.ServiceMessageClassifier
 import android.content.Context
 import android.util.Log
 import kotlinx.coroutines.CancellationException
@@ -23,6 +26,8 @@ import vip.mystery0.pixel.text.data.db.toArchivedConversationEntity
 import vip.mystery0.pixel.text.data.source.ContactDataSource
 import vip.mystery0.pixel.text.data.source.TelephonyDataSource
 import vip.mystery0.pixel.text.data.source.requireSmsAccess
+import vip.mystery0.pixel.text.domain.model.ServiceDeletionSnapshot
+import vip.mystery0.pixel.text.domain.service.ServiceMessageOverride
 import vip.mystery0.pixel.text.domain.model.ConversationModel
 import vip.mystery0.pixel.text.domain.model.MessageModel
 import vip.mystery0.pixel.text.domain.model.mirror.ConversationListQuery
@@ -30,6 +35,7 @@ import vip.mystery0.pixel.text.domain.model.ParsedResult
 import vip.mystery0.pixel.text.domain.parser.MessageParser
 import vip.mystery0.pixel.text.domain.repository.ConversationContentFilter
 import vip.mystery0.pixel.text.domain.repository.MessageMirrorRepository
+import vip.mystery0.pixel.text.data.repository.mirror.MessageMirrorSynchronizer
 import vip.mystery0.pixel.text.data.repository.mirror.toMessageModel
 import vip.mystery0.pixel.text.domain.repository.MessageRepository
 import vip.mystery0.pixel.text.domain.repository.VerificationCodeRepository
@@ -47,16 +53,18 @@ class MessageRepositoryImpl(
     private val messageParser: MessageParser,
     private val spamRepository: SpamRepository,
     private val settingsRepository: AppSettingsRepository,
-    database: MessageMirrorDatabase,
+    private val database: MessageMirrorDatabase,
     val conversationCacheRepository: ConversationCacheRepository,
     private val senderProfileRepository: SenderProfileRepository,
     private val verificationCodeRepository: VerificationCodeRepository,
     private val mirror: MessageMirrorRepository,
+    private val synchronizer: MessageMirrorSynchronizer,
     private val context: Context
 ) : MessageRepository {
 
 
 
+    private val overrides = database.serviceMessageOverrideDao()
     private val archiveDao = database.archivedConversationDao()
 
     override fun startCacheObserving() {
@@ -77,6 +85,7 @@ class MessageRepositoryImpl(
     }
 
     override fun getAllConversations(): Flow<List<ConversationModel>> = channelFlow {
+        contactDataSource.warmUp()
         // 首屏只读本地镜像，不等待 Provider 同步；同步写入镜像后会话表变化会自动重新发布。
         launch {
             try {
@@ -90,28 +99,28 @@ class MessageRepositoryImpl(
                 MessageMirrorScheduler(context).schedule()
             }
         }
-        combine(
-            mirror.observeConversationChanges(),
-            settingsRepository.settings,
-            contactDataSource.changes,
-        ) { _, settings, _ -> settings.spamIsolationEnabled }
-            .conflate()
-            .map { isolationEnabled ->
-                // 表变化只触发一次聚合，避免先读取整张摘要列表再重新过滤分组。
-                enrichWithSenderProfiles(
-                    mirror.queryConversations(
-                        ConversationListQuery(
-                            contentFilter = if (isolationEnabled) {
-                                ConversationContentFilter.NORMAL
-                            } else ConversationContentFilter.ALL,
-                            archiveFilter = ConversationArchiveFilter.UNARCHIVED,
-                            incomingUnreadOnly = !isolationEnabled,
-                        )
-                    )
-                )
-            }
-            .collect { send(it) }
+        observeVisibleConversations().collect { send(it) }
     }.flowOn(Dispatchers.IO)
+
+    private fun visibleQuery(isolationEnabled: Boolean, ids: List<Long>? = null) = ConversationListQuery(
+        threadIds = ids,
+        contentFilter = if (isolationEnabled) ConversationContentFilter.NORMAL else ConversationContentFilter.ALL,
+        archiveFilter = ConversationArchiveFilter.UNARCHIVED,
+        incomingUnreadOnly = !isolationEnabled,
+    )
+
+    // 详情与列表共用观察源，归档、通讯录和地址映射更新都会触发重新判定。
+    private fun observeVisibleConversations(ids: List<Long>? = null) = combine(
+        mirror.observeConversationChanges(),
+        settingsRepository.settings.map { it.spamIsolationEnabled }.distinctUntilChanged(),
+        contactDataSource.changes,
+        senderProfileRepository.observeActiveVersion().distinctUntilChanged(),
+        overrides.observeAll(),
+    ) { _, isolate, _, _, rows -> isolate to rows }
+        .conflate()
+        .map { (isolate, rows) ->
+            enrichWithSenderProfiles(mirror.queryConversations(visibleQuery(isolate, ids)), rows)
+        }
 
     override fun getArchivedConversations(limit: Int, offset: Int): Flow<List<ConversationModel>> =
         flow {
@@ -182,12 +191,12 @@ class MessageRepositoryImpl(
         return withContext(Dispatchers.IO) {
             context.requireSmsAccess()
             val threadIds = telephonyDataSource.getThreadIdsForMessages(messageIds)
-            val deletedCount = telephonyDataSource.deleteMessages(messageIds)
-            val requestedSmsIds = messageIds.filterTo(mutableSetOf()) { it > 0 }
-            val existingSmsIds = telephonyDataSource.existingSmsMessageIds(requestedSmsIds)
-            verificationCodeRepository.deleteMessageIds(requestedSmsIds - existingSmsIds)
-            spamRepository.delete(messageIds)
-            conversationCacheRepository.syncLocalChanges()
+            val deletedCount = try {
+                synchronizer.deleteMessages(messageIds, telephonyDataSource::deleteMessages)
+            } finally {
+                // 系统可能已完成部分写入，即使后续失败也保留完整对账入口。
+                conversationCacheRepository.syncLocalChanges()
+            }
             SmsNotificationHelper.cancelThreadNotifications(context, threadIds)
             SmartspacerIntegration.notifyChanged(context)
             deletedCount
@@ -265,14 +274,73 @@ class MessageRepositoryImpl(
         }
     }
 
+    override fun observeConversation(threadId: Long): Flow<ConversationModel?> = flow {
+        contactDataSource.warmUp()
+        emitAll(observeVisibleConversations(listOf(threadId)).map { it.singleOrNull() })
+    }.distinctUntilChanged().flowOn(Dispatchers.IO)
+
+    override suspend fun setServiceMessageOverride(
+        addressKeys: Collection<String>, classification: ServiceMessageOverride,
+    ) = restoreServiceMessageOverrides(addressKeys.associateWith { classification })
+
+    override suspend fun clearServiceMessageOverride(addressKeys: Collection<String>) =
+        restoreServiceMessageOverrides(addressKeys.associateWith { null })
+
+    override suspend fun restoreServiceMessageOverrides(previous: Map<String, ServiceMessageOverride?>) {
+        val now = System.currentTimeMillis()
+        database.withTransaction {
+            val remove = mutableListOf<String>()
+            val rows = previous.mapNotNull { (key, classification) ->
+                require(key.isNotBlank())
+                if (classification == null) {
+                    remove += key
+                    null
+                } else ServiceMessageOverrideEntity(key, classification.name, now)
+            }
+            remove.chunked(500).forEach { overrides.delete(it) }
+            if (rows.isNotEmpty()) overrides.upsert(rows)
+        }
+    }
+
+    override suspend fun serviceDeletionSnapshot(threadIds: Set<Long>): ServiceDeletionSnapshot {
+        if (threadIds.isEmpty() || !settingsRepository.isServiceMessagesFoldEnabled()) {
+            return ServiceDeletionSnapshot(emptySet())
+        }
+        contactDataSource.ensureLoaded()
+        val isolate = settingsRepository.isSpamIsolationEnabled()
+        val current = enrichWithSenderProfiles(mirror.queryConversations(visibleQuery(isolate, threadIds.toList())))
+        val ids = current.filter { it.isService }.map { it.threadId }
+        return database.withTransaction {
+            ServiceDeletionSnapshot(ids.chunked(500).flatMap { overrides.visibleMessageIds(it, isolate) }.toSet())
+        }
+    }
+
+    override suspend fun deleteThreads(snapshot: ServiceDeletionSnapshot) {
+        val remaining = snapshot.remaining(serviceDeletionSnapshot(snapshot.threadIds))
+        if (remaining.isNotEmpty()) deleteMessages(remaining)
+    }
+
     private suspend fun enrichWithSenderProfiles(
         conversations: List<ConversationModel>,
+        rows: List<ServiceMessageOverrideEntity>? = null,
     ): List<ConversationModel> {
+        val manual = (rows ?: overrides.getAll()).associate { row ->
+            row.addressKey to ServiceMessageOverride.entries.find { it.name == row.classification }
+        }
         val profiles = senderProfileRepository.findByNumbers(conversations.map { it.address })
         val contactNames = contactDataSource.getCachedDisplayNames(conversations.map { it.address })
         return conversations.map { conversation ->
             val profile = profiles[conversation.address]
+            val override = conversation.overrideAddress?.let(manual::get)
+            val decision = ServiceMessageClassifier.classify(
+                conversation.address, override,
+                isGroup = conversation.groupRecipients != null,
+                isContact = conversation.address in contactNames,
+                hasProfile = profile != null,
+            )
             conversation.copy(
+                serviceOverride = override,
+                isService = decision.isService,
                 displayName = contactNames[conversation.address]
                     ?: profile?.displayName
                     ?: conversation.displayName,

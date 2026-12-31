@@ -220,8 +220,8 @@
     <string name="settings_resource_update_title">检查资源更新</string>
     <string name="settings_resource_update_available_summary">发现可安装资源：模型 %1$s，规则 %2$s</string>
     <string name="settings_resource_auto_check_title">自动检查资源更新</string>
-    <string name="settings_resource_auto_check_summary">仅提醒，不自动下载</string>
-    <string name="settings_resource_auto_check_no_notif">仅检查，不自动下载；通知权限未开启</string>
+    <string name="settings_resource_auto_check_summary">检查规则、模型与发件方资料，仅提醒，不自动下载</string>
+    <string name="settings_resource_auto_check_no_notif">检查规则、模型与发件方资料，不自动下载。通知权限未开启</string>
     <string name="settings_resource_check_interval_title">检查间隔时间</string>
     <string name="settings_resource_check_interval_hours_single">每 %1$d 小时</string>
     <string name="settings_resource_check_interval_hours_plural">每 %1$d 小时</string>

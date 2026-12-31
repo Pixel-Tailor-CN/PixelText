@@ -23,10 +23,12 @@ import vip.mystery0.pixel.text.data.db.VerificationCodeMetadataEntity
         MirrorThreadSourceEntity::class, MirrorCanonicalAddressEntity::class, MirrorSyncStateEntity::class,
         MirrorDirtyEntity::class, MirrorFileCleanupEntity::class, MmsDownloadRequestEntity::class, MmsTextIndexEntity::class, DataInitializationEntity::class,
         BlockedKeywordEntity::class, SenderWhitelistRuleEntity::class, VerificationCodeIndexEntity::class,
-        VerificationCodeMetadataEntity::class, SmsScanStateEntity::class, ArchivedConversationEntity::class],
-    version = 7, exportSchema = true,
+        VerificationCodeMetadataEntity::class, SmsScanStateEntity::class, ArchivedConversationEntity::class,
+        ServiceMessageOverrideEntity::class],
+    version = 8, exportSchema = true,
 )
 abstract class MessageMirrorDatabase : RoomDatabase() {
+    abstract fun serviceMessageOverrideDao(): ServiceMessageOverrideDao
     abstract fun mirrorDao(): MirrorDao
     abstract fun syncDao(): MirrorSyncDao
     abstract fun searchDao(): MirrorSearchDao
@@ -56,11 +58,23 @@ abstract class MessageMirrorDatabase : RoomDatabase() {
             return Room.databaseBuilder(
                 context.applicationContext, MessageMirrorDatabase::class.java, DATABASE_NAME,
             ).addMigrations(MIGRATION_1_2, MirrorSearchMigration, DataInitializationMigration,
-                MIGRATION_4_5, MIGRATION_5_6, merge)
+                MIGRATION_4_5, MIGRATION_5_6, merge, MIGRATION_7_8)
                 .addCallback(object : Callback() {
                     override fun onCreate(db: SupportSQLiteDatabase) = merge.importLegacy(db)
                     override fun onOpen(db: SupportSQLiteDatabase) = merge.cleanImportedFiles(db)
                 }).build()
+        }
+
+        val MIGRATION_7_8 = object : androidx.room.migration.Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS service_message_override (
+                        addressKey TEXT NOT NULL PRIMARY KEY,
+                        classification TEXT NOT NULL,
+                        updatedAt INTEGER NOT NULL
+                    )
+                """.trimIndent())
+            }
         }
 
         val MIGRATION_5_6 = object : androidx.room.migration.Migration(5, 6) {

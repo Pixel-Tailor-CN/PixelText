@@ -55,6 +55,33 @@ class TelephonyMirrorSource(context: Context) {
         }
     }
 
+    /** 精确复查系统身份，不附加会话、时间、消息箱或分类过滤。失败不能当成空结果。 */
+    suspend fun existingSourceIds(
+        transport: MessageTransport,
+        sourceIds: Collection<Long>,
+    ): SourceRead<Set<Long>> {
+        val found = mutableSetOf<Long>()
+        val uri = "content://${transport.name.lowercase()}".toUri()
+        for (batch in sourceIds.distinct().chunked(500)) {
+            val result = query(
+                uri, "_id IN (${batch.joinToString(",") { "?" }})",
+                batch.map(Long::toString).toTypedArray(), projection = arrayOf("_id"),
+            )
+            when (result) {
+                is SourceRead.Failure -> return result
+                is SourceRead.Success -> {
+                    if ("_id" !in result.columns) return SourceRead.Failure("missing_source_id")
+                    val requested = batch.toHashSet()
+                    for (row in result.value) {
+                        val id = row.long("_id") ?: return SourceRead.Failure("invalid_source_id")
+                        if (id !in requested || !found.add(id)) return SourceRead.Failure("unexpected_source_id")
+                    }
+                }
+            }
+        }
+        return SourceRead.Success(found)
+    }
+
     suspend fun readSmsPage(afterId: Long?, limit: Int = 200): SourceRead<List<ProviderRowSnapshot>> =
         readPage("sms", afterId, limit)
 
@@ -100,6 +127,17 @@ class TelephonyMirrorSource(context: Context) {
             parts.value.sortedWith(compareBy<ProviderRowSnapshot> { it.int("seq") }.thenBy { it.long("_id") }),
         ), addresses.columns.map { "addr.$it" }.toSet() + parts.columns.map { "part.$it" })
     }
+
+    // 增量补齐只取身份列，不读取线程摘要。仅拼接来自镜像的 Long 型 ID。
+    suspend fun readThreads(ids: Set<Long>) = query(
+        "content://mms-sms/conversations?simple=true".toUri(),
+        "_id IN (" + ids.joinToString(",") + ")", projection = arrayOf("_id", "recipient_ids"),
+    )
+
+    suspend fun readCanonicalAddresses(ids: Set<Long>) = query(
+        "content://mms-sms/canonical-addresses".toUri(),
+        "_id IN (" + ids.joinToString(",") + ")", projection = arrayOf("_id", "address"),
+    )
 
     suspend fun readThreadSources(): ThreadSources = ThreadSources(
         query("content://mms-sms/conversations?simple=true".toUri()),
@@ -159,7 +197,7 @@ class TelephonyMirrorSource(context: Context) {
 
     private suspend fun query(
         uri: Uri, selection: String? = null, args: Array<String>? = null, sortOrder: String? = null,
-        maxRows: Int = Int.MAX_VALUE,
+        maxRows: Int = Int.MAX_VALUE, projection: Array<String>? = null,
     ): SourceRead<List<ProviderRowSnapshot>> = withContext(Dispatchers.IO) {
         suspendCancellableCoroutine { continuation ->
             val signal = CancellationSignal()
@@ -172,7 +210,7 @@ class TelephonyMirrorSource(context: Context) {
                     sortOrder?.let { putString(ContentResolver.QUERY_ARG_SQL_SORT_ORDER, it) }
                     if (maxRows != Int.MAX_VALUE) putInt(ContentResolver.QUERY_ARG_LIMIT, maxRows)
                 }
-                val cursor = resolver.query(uri, null, queryArgs, signal)
+                val cursor = resolver.query(uri, projection, queryArgs, signal)
                     ?: throw IllegalStateException("null_cursor")
                 cursor.use {
                     val columns = it.columnNames.toSet()

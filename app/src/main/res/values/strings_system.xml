@@ -145,7 +145,7 @@
 
     <!-- 通知与后台 -->
     <string name="sys_channel_resource_updates_name">Resource updates</string>
-    <string name="sys_channel_resource_updates_desc">Notifications for rule and model resource updates</string>
+    <string name="sys_channel_resource_updates_desc">Notifications for rule, model and sender profile updates</string>
     <string name="sys_resource_update_available_title">Resource update available</string>
     <string name="sys_resource_update_available_text">New rule or model resources are available, tap to view</string>
     <string name="sys_resource_update_available_subtext">Model %1$s / Rules %2$s</string>

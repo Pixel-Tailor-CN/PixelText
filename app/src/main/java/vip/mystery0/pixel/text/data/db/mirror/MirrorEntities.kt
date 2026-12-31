@@ -142,4 +142,5 @@ data class MirrorFilteredConversationRow(
     val containsMms: Boolean,
     val address: String?,
     val snippet: String?,
+    val threadSnapshot: String?,
 )

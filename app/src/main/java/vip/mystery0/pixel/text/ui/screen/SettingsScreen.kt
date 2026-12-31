@@ -80,6 +80,7 @@ import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.FormatSize
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.SimCard
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.TextFields
@@ -285,12 +286,14 @@ fun SettingsScreen(
     onNavigateToDiagnosticReport: () -> Unit = {},
     onNavigateToSenderWhitelist: () -> Unit = {},
     onNavigateToThemes: () -> Unit = {},
-    resourceUpdateCheckRequestId: Long? = null,
+    updateRequest: vip.mystery0.pixel.text.ui.SettingsDeepLink? = null,
     onResourceUpdateCheckRequestConsumed: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
     val settingsScope = rememberCoroutineScope()
+    val serviceCoordinator = koinViewModel<vip.mystery0.pixel.text.viewmodel.ServiceMessageEnableViewModel>()
+    ServiceEnableDialog(serviceCoordinator)
     val themeLibraryRepository = koinInject<ThemeLibraryRepository>()
     val themeLibrary by themeLibraryRepository.library.collectAsStateWithLifecycle()
     val readingPrefs = themeLibrary.readingPreferences
@@ -397,6 +400,25 @@ fun SettingsScreen(
 
     fun sectionsFor(category: SettingsCategory?) = when (category) {
         SettingsCategory.MESSAGES -> buildList {
+            add(SettingsSection("service_messages", resources.getString(R.string.service_title), listOf(
+                SettingsEntry("service_fold") {
+                    SwitchPreference(
+                        value = settings.serviceMessagesFoldEnabled,
+                        onValueChange = { if (it) serviceCoordinator.enable() else serviceCoordinator.disable() },
+                        title = { Text(stringResource(R.string.service_fold)) },
+                        icon = { Icon(painterResource(R.drawable.ic_service_messages), contentDescription = null) },
+                    )
+                },
+                SettingsEntry("service_pin") {
+                    SwitchPreference(
+                        value = !settings.serviceMessagesCollapsedToMenu,
+                        enabled = settings.serviceMessagesFoldEnabled,
+                        onValueChange = serviceCoordinator::pin,
+                        title = { Text(stringResource(R.string.service_pin)) },
+                        icon = { Icon(Icons.Rounded.PushPin, contentDescription = null) },
+                    )
+                },
+            )))
             add(SettingsSection("message_cards", resources.getString(R.string.settings_section_message_cards), listOf(
                 SettingsEntry("smart_card") {
                     SwitchPreference(
@@ -1362,10 +1384,11 @@ fun SettingsScreen(
                 }
             }
         }
-        LaunchedEffect(resourceUpdateCheckRequestId) {
-            if (resourceUpdateCheckRequestId != null) {
+        LaunchedEffect(updateRequest?.requestId) {
+            if (updateRequest != null) {
                 selectCategory(SettingsCategory.RESOURCES)
-                viewModel.checkResourceUpdates()
+                if (updateRequest.triggerResourceUpdateCheck) viewModel.checkResourceUpdates()
+                if (updateRequest.triggerSenderProfileUpdateCheck) viewModel.checkSenderProfileUpdates()
                 onResourceUpdateCheckRequestConsumed()
             }
         }
@@ -1881,7 +1904,8 @@ fun SettingsScreen(
         )
     }
 
-    if (senderProfileUpdateState !is SenderProfileUpdateState.Idle) {
+    // 两路同时检查，规则弹层关闭后才展示发件方结果。
+    if (resourceUpdateState is ResourceUpdateState.Idle && senderProfileUpdateState !is SenderProfileUpdateState.Idle) {
         val busy = senderProfileUpdateState is SenderProfileUpdateState.Busy
         ModalBottomSheet(
             sheetState = rememberUpdateSheetState(busy),

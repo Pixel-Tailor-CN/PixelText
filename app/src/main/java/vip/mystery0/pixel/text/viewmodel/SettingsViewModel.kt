@@ -68,7 +68,7 @@ class SettingsViewModel(
 
     init {
         viewModelScope.launch {
-            _senderProfileVersion.value = senderProfileRepository.currentVersion()
+            senderProfileRepository.observeActiveVersion().collect { _senderProfileVersion.value = it }
         }
     }
 

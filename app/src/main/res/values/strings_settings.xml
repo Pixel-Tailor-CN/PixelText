@@ -220,8 +220,8 @@
     <string name="settings_resource_update_title">Check for resource updates</string>
     <string name="settings_resource_update_available_summary">Update available: Model %1$s, Rules %2$s</string>
     <string name="settings_resource_auto_check_title">Auto-check for updates</string>
-    <string name="settings_resource_auto_check_summary">Notify only, no auto-download</string>
-    <string name="settings_resource_auto_check_no_notif">Check only, no auto-download; notifications disabled</string>
+    <string name="settings_resource_auto_check_summary">Check rules, models and sender profiles. No automatic downloads.</string>
+    <string name="settings_resource_auto_check_no_notif">Check rules, models and sender profiles without downloading. Notifications are off.</string>
     <string name="settings_resource_check_interval_title">Check interval</string>
     <string name="settings_resource_check_interval_hours_single">Every %1$d hour</string>
     <string name="settings_resource_check_interval_hours_plural">Every %1$d hours</string>

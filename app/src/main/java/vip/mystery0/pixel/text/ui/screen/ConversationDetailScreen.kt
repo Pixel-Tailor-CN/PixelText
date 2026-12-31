@@ -729,6 +729,11 @@ fun ConversationDetailScreen(
                         ) {
                             Icon(Icons.Rounded.Call, contentDescription = stringResource(R.string.conv_cd_call))
                         }
+                        if (appSettings.serviceMessagesFoldEnabled && threadId > 0 &&
+                            effectiveContentFilter != ConversationContentFilter.SPAM
+                        ) {
+                            ConversationServiceMenu(threadId, snackbarHostState)
+                        }
                     },
                     scrollBehavior = scrollBehavior,
                     colors = TopAppBarDefaults.topAppBarColors(

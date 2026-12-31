@@ -93,6 +93,7 @@ data class ConversationDeepLink(
 
 data class SettingsDeepLink(
     val triggerResourceUpdateCheck: Boolean,
+    val triggerSenderProfileUpdateCheck: Boolean = false,
     val requestId: Long,
 )
 
@@ -124,7 +125,7 @@ fun AppNavigation(
             dismissButton = { androidx.compose.material3.TextButton(onClick = { showRestoreNotice = false }) { androidx.compose.material3.Text(stringResource(R.string.settings_action_later)) } },
         )
     }
-    var resourceUpdateCheckRequestId by remember { mutableStateOf<Long?>(null) }
+    var updateRequest by remember { mutableStateOf<SettingsDeepLink?>(null) }
 
     // 收到外部 deep link 时，直接跳转到对应会话详情
     LaunchedEffect(pendingDeepLink) {
@@ -146,9 +147,7 @@ fun AppNavigation(
     // 资源更新通知只进入设置页，并把一次性检查请求交给设置页处理。
     LaunchedEffect(pendingSettingsDeepLink) {
         val link = pendingSettingsDeepLink ?: return@LaunchedEffect
-        resourceUpdateCheckRequestId = link
-            .takeIf { it.triggerResourceUpdateCheck }
-            ?.requestId
+        updateRequest = link.takeIf { it.triggerResourceUpdateCheck || it.triggerSenderProfileUpdateCheck }
         navController.navigate("settings") {
             launchSingleTop = true
         }
@@ -175,6 +174,7 @@ fun AppNavigation(
                 onNavigateToMock = {
                     navController.navigate("mock_messages")
                 },
+                onNavigateToServices = { navController.navigate("service_messages") },
                 onNavigateToArchive = {
                     navController.navigate("archived_conversations")
                 },
@@ -189,6 +189,12 @@ fun AppNavigation(
                         diagnosticReportRoute(source, exceptionType, exceptionSummary),
                     )
                 },
+            )
+        }
+        composable("service_messages") {
+            vip.mystery0.pixel.text.ui.screen.ServiceMessageListScreen(
+                onNavigateBack = { navController.popBackStack() },
+                onNavigateToDetail = { id, address -> navController.navigate(conversationDetailRoute(id, address)) },
             )
         }
         composable("archived_conversations") {
@@ -277,9 +283,9 @@ fun AppNavigation(
                     navController.navigate("keyword_spam")
                 },
                 onNavigateToThemes = { navController.navigate(THEME_LIBRARY_ROUTE) },
-                resourceUpdateCheckRequestId = resourceUpdateCheckRequestId,
+                updateRequest = updateRequest,
                 onResourceUpdateCheckRequestConsumed = {
-                    resourceUpdateCheckRequestId = null
+                    updateRequest = null
                 },
             )
         }

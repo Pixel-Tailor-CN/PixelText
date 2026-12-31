@@ -36,6 +36,7 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_ADDRESS = "extra_address"
         const val EXTRA_IS_SPAM = "extra_is_spam"
         const val EXTRA_OPEN_SETTINGS = "extra_open_settings"
+        const val EXTRA_TRIGGER_SENDER_PROFILE_UPDATE_CHECK = "extra_trigger_sender_profile_update_check"
         const val EXTRA_TRIGGER_RESOURCE_UPDATE_CHECK =
             "extra_trigger_resource_update_check"
     }
@@ -105,6 +106,7 @@ class MainActivity : ComponentActivity() {
     private fun parseSettingsDeepLink(intent: Intent?): SettingsDeepLink? {
         if (intent?.getBooleanExtra(EXTRA_OPEN_SETTINGS, false) != true) return null
         return SettingsDeepLink(
+            triggerSenderProfileUpdateCheck = intent.getBooleanExtra(EXTRA_TRIGGER_SENDER_PROFILE_UPDATE_CHECK, false),
             triggerResourceUpdateCheck =
                 intent.getBooleanExtra(EXTRA_TRIGGER_RESOURCE_UPDATE_CHECK, false),
             requestId = System.nanoTime()

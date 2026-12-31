@@ -28,6 +28,8 @@ class SenderProfileRepository(
 ) {
     private val dao = database.senderProfileDao()
 
+    fun observeActiveVersion(): kotlinx.coroutines.flow.Flow<String?> = dao.observeActiveVersion()
+
     suspend fun currentVersion(): String? = withContext(Dispatchers.IO) {
         dao.getState()?.activeVersion
     }
@@ -131,7 +133,14 @@ class SenderProfileRepository(
         withContext(Dispatchers.IO) {
             val distinct = addresses.filter { it.isNotBlank() }.distinct()
             if (distinct.isEmpty()) return@withContext emptyMap()
-            dao.findActiveByNumbers(distinct).associate { it.number to it.toDomain() }
+            // 线程数量可能超过设备 SQLite 的绑定参数上限，仍以批量方式精确匹配。
+            database.withTransaction {
+                buildMap {
+                    distinct.chunked(500).forEach { batch ->
+                        dao.findActiveByNumbers(batch).forEach { put(it.number, it.toDomain()) }
+                    }
+                }
+            }
         }
 
     private suspend fun download(

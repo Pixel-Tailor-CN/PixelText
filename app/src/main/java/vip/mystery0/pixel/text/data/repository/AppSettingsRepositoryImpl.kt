@@ -63,6 +63,16 @@ class AppSettingsRepositoryImpl(context: Context) : AppSettingsRepository {
         updatePrefs { putString(AppSettingsKeys.KEY_SPAM_AUTO_ACTION, action.storageValue) }
     }
 
+    override fun setServiceMessagesFoldEnabled(enabled: Boolean) {
+        updatePrefs { putBoolean(AppSettingsKeys.KEY_SERVICE_FOLD, enabled) }
+    }
+
+    override fun setServiceMessagesCollapsedToMenu(collapsed: Boolean) {
+        updatePrefs { putBoolean(AppSettingsKeys.KEY_SERVICE_COLLAPSED, collapsed) }
+    }
+
+    override fun isServiceMessagesFoldEnabled() = prefs.getBoolean(AppSettingsKeys.KEY_SERVICE_FOLD, false)
+
     override fun setSpamIsolationEnabled(enabled: Boolean) {
         updatePrefs { putBoolean(AppSettingsKeys.KEY_SPAM_ISOLATION_ENABLED, enabled) }
     }
@@ -419,6 +429,8 @@ class AppSettingsRepositoryImpl(context: Context) : AppSettingsRepository {
             spamDetectionEnabled = isSpamDetectionEnabled(),
             muteSpamNotificationsEnabled = isMuteSpamNotificationsEnabled(),
             spamAutoAction = getSpamAutoAction(),
+            serviceMessagesFoldEnabled = isServiceMessagesFoldEnabled(),
+            serviceMessagesCollapsedToMenu = prefs.getBoolean(AppSettingsKeys.KEY_SERVICE_COLLAPSED, false),
             spamIsolationEnabled = isSpamIsolationEnabled(),
             showSpamContentByDefault = isShowSpamContentByDefault(),
             smartCardEnabled = isSmartCardEnabled(),

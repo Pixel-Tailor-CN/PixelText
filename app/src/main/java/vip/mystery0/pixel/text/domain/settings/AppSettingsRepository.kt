@@ -9,6 +9,8 @@ data class AppSettings(
     val muteSpamNotificationsEnabled: Boolean =
         AppSettingsKeys.DEFAULT_MUTE_SPAM_NOTIFICATIONS_ENABLED,
     val spamAutoAction: SpamAutoAction = AppSettingsKeys.DEFAULT_SPAM_AUTO_ACTION,
+    val serviceMessagesFoldEnabled: Boolean = false,
+    val serviceMessagesCollapsedToMenu: Boolean = false,
     val spamIsolationEnabled: Boolean = AppSettingsKeys.DEFAULT_SPAM_ISOLATION_ENABLED,
     val showSpamContentByDefault: Boolean =
         AppSettingsKeys.DEFAULT_SHOW_SPAM_CONTENT_BY_DEFAULT,
@@ -100,6 +102,9 @@ interface AppSettingsRepository {
     fun setSpamDetectionEnabled(enabled: Boolean)
     fun setMuteSpamNotificationsEnabled(enabled: Boolean)
     fun setSpamAutoAction(action: SpamAutoAction)
+    fun setServiceMessagesFoldEnabled(enabled: Boolean)
+    fun setServiceMessagesCollapsedToMenu(collapsed: Boolean)
+    fun isServiceMessagesFoldEnabled(): Boolean
     fun setSpamIsolationEnabled(enabled: Boolean)
     fun setShowSpamContentByDefault(enabled: Boolean)
     fun setSmartCardEnabled(enabled: Boolean)
@@ -165,6 +170,8 @@ object AppSettingsKeys {
     const val KEY_SPAM_AUTO_ACTION = "spam_auto_action"
     const val KEY_HIDE_FULLY_SPAM_CONVERSATIONS_ENABLED =
         "hide_fully_spam_conversations_enabled"
+    const val KEY_SERVICE_FOLD = "service_messages_fold_enabled"
+    const val KEY_SERVICE_COLLAPSED = "service_messages_collapsed_to_menu"
     const val KEY_SPAM_ISOLATION_ENABLED = "spam_isolation_enabled"
     const val KEY_SHOW_SPAM_CONTENT_BY_DEFAULT = "show_spam_content_by_default"
     const val KEY_SMART_CARD_ENABLED = "smart_card_enabled"

@@ -145,7 +145,7 @@
 
     <!-- 通知与后台 -->
     <string name="sys_channel_resource_updates_name">资源更新</string>
-    <string name="sys_channel_resource_updates_desc">规则和模型资源更新提醒</string>
+    <string name="sys_channel_resource_updates_desc">规则、模型与发件方资料更新提醒</string>
     <string name="sys_resource_update_available_title">发现资源更新</string>
     <string name="sys_resource_update_available_text">有新的规则或模型资源可用，点按查看</string>
     <string name="sys_resource_update_available_subtext">模型 %1$s / 规则 %2$s</string>
